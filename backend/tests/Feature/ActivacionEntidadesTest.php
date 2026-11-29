@@ -47,7 +47,7 @@ class ActivacionEntidadesTest extends TestCase
         $master = $this->master();
 
         return $this->crearJerarquia(array_merge_recursive([
-            'banca' => ['master_id' => $master->id],
+            'banca' => ['master_id' => $this->masterEntityFor($master)->id],
         ], $overrides));
     }
 
@@ -68,7 +68,7 @@ class ActivacionEntidadesTest extends TestCase
     public function test_toggle_banca_invierte_active()
     {
         $master = $this->master();
-        $banca = Banca::factory()->create(['active' => true, 'master_id' => $master->id]);
+        $banca = Banca::factory()->create(['active' => true, 'master_id' => $this->masterEntityFor($master)->id]);
 
         $this->actingAs($this->master(), 'sanctum')
             ->patchJson("/api/v1/bancas/{$banca->id}/toggle", ['reason_code' => 'business_decision'])
@@ -88,7 +88,7 @@ class ActivacionEntidadesTest extends TestCase
     public function test_toggle_grupo_invierte_active()
     {
         $master = $this->master();
-        $banca = Banca::factory()->create(['master_id' => $master->id]);
+        $banca = Banca::factory()->create(['master_id' => $this->masterEntityFor($master)->id]);
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
 
         $this->actingAs($this->master(), 'sanctum')

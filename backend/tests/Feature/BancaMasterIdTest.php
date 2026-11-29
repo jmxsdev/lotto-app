@@ -9,11 +9,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * CORRECCIÓN DE AUDITORÍA (PR 6) — validación de rol del master en bancas.
- *
- * BancaController aceptaba cualquier master_id (usuario sin rol master).
- * Ahora master_id debe apuntar a un usuario con rol master → 422 si no.
- * Aplica en store y update.
+ * `master_id` de una banca apunta a `masters.id` (entidad), no a `users.id`.
+ * Un id que no existe en `masters` devuelve 422 en store y update.
  */
 class BancaMasterIdTest extends TestCase
 {
@@ -41,23 +38,13 @@ class BancaMasterIdTest extends TestCase
         return $master;
     }
 
-    private function noMasterUser(): User
+    public function test_store_rechaza_master_id_que_no_es_entidad_master()
     {
-        $user = User::where('email', 'banca@lotto.com')->first();
-        $user->assignRole('banca');
-
-        return $user;
-    }
-
-    public function test_store_rechaza_master_id_de_usuario_sin_rol_master()
-    {
-        $noMaster = $this->noMasterUser();
-
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/bancas', [
                 'name' => 'Banca Sin Master Valido',
                 'code' => 'BMNV01',
-                'master_id' => $noMaster->id,
+                'master_id' => PHP_INT_MAX,
                 'user_name' => 'Usuario Banca',
                 'user_email' => 'banca-mnv@test.com',
                 'user_password' => 'password123',
@@ -69,34 +56,33 @@ class BancaMasterIdTest extends TestCase
         $this->assertDatabaseMissing('bancas', ['code' => 'BMNV01']);
     }
 
-    public function test_store_acepta_master_id_de_usuario_con_rol_master()
+    public function test_store_acepta_master_id_de_entidad_master()
     {
-        $master = $this->masterUser();
+        $masterEntity = $this->masterEntityFor($this->masterUser());
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/bancas', [
                 'name' => 'Banca Master Valido',
                 'code' => 'BMV01',
-                'master_id' => $master->id,
+                'master_id' => $masterEntity->id,
                 'user_name' => 'Usuario Banca',
                 'user_email' => 'banca-mv@test.com',
                 'user_password' => 'password123',
             ]);
 
         $response->assertStatus(201)
-            ->assertJsonPath('banca.master_id', $master->id);
+            ->assertJsonPath('banca.master_id', $masterEntity->id);
 
-        $this->assertDatabaseHas('bancas', ['code' => 'BMV01', 'master_id' => $master->id]);
+        $this->assertDatabaseHas('bancas', ['code' => 'BMV01', 'master_id' => $masterEntity->id]);
     }
 
-    public function test_update_rechaza_master_id_de_usuario_sin_rol_master()
+    public function test_update_rechaza_master_id_que_no_es_entidad_master()
     {
         $super = $this->superUser();
-        $noMaster = $this->noMasterUser();
-        $banca = Banca::factory()->create(['active' => true]);
+        $banca = Banca::factory()->create(['active' => true, 'master_id' => null]);
 
         $response = $this->actingAs($super, 'sanctum')
-            ->putJson('/api/v1/bancas/'.$banca->id, ['master_id' => $noMaster->id]);
+            ->putJson('/api/v1/bancas/'.$banca->id, ['master_id' => PHP_INT_MAX]);
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors('master_id');
@@ -104,16 +90,16 @@ class BancaMasterIdTest extends TestCase
         $this->assertNull($banca->fresh()->master_id);
     }
 
-    public function test_update_acepta_master_id_de_usuario_con_rol_master()
+    public function test_update_acepta_master_id_de_entidad_master()
     {
         $super = $this->superUser();
-        $master = $this->masterUser();
+        $masterEntity = $this->masterEntityFor($this->masterUser());
         $banca = Banca::factory()->create(['active' => true]);
 
         $response = $this->actingAs($super, 'sanctum')
-            ->putJson('/api/v1/bancas/'.$banca->id, ['master_id' => $master->id]);
+            ->putJson('/api/v1/bancas/'.$banca->id, ['master_id' => $masterEntity->id]);
 
         $response->assertStatus(200)
-            ->assertJsonPath('master_id', $master->id);
+            ->assertJsonPath('master_id', $masterEntity->id);
     }
 }

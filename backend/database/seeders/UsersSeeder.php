@@ -5,6 +5,8 @@ namespace Database\Seeders;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Master;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -33,11 +35,35 @@ class UsersSeeder extends Seeder
         ]);
         $master->assignRole('master');
 
+        // Entidades raíz del seed: la banca necesita un master_id válido
+        // antes de que corra EntidadesRaizSeeder.
+        $superEntity = SuperMaster::updateOrCreate(
+            ['code' => 'SM-'.$super->id],
+            [
+                'name' => $super->name,
+                'active' => true,
+                'created_by' => null,
+            ],
+        );
+
+        $masterEntity = Master::updateOrCreate(
+            [
+                'super_master_id' => $superEntity->id,
+                'code' => 'M-'.$master->id,
+            ],
+            [
+                'name' => $master->name,
+                'active' => true,
+                'created_by' => $super->id,
+            ],
+        );
+
         // Banca (necesitamos una banca existente, la creamos antes)
         $banca = Banca::create([
             'name' => 'Banca Test',
             'code' => 'BT001',
             'created_by' => $super->id,
+            'master_id' => $masterEntity->id,
         ]);
         $bancaUser = User::create([
             'created_by' => $master->id,

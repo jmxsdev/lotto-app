@@ -66,7 +66,7 @@ class TicketsAuthorizationTest extends TestCase
         $user = User::factory()->withRole($rol)->create($atributos);
 
         if ($rol === 'master') {
-            $banca->update(['master_id' => $user->id]);
+            $banca->update(['master_id' => $this->masterEntityFor($user)->id]);
         }
 
         return [$user, $banca, $grupo, $taquilla];

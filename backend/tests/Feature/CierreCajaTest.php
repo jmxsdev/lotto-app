@@ -56,7 +56,7 @@ class CierreCajaTest extends TestCase
         $master = User::where('email', 'master@lotto.com')->first();
         $master->assignRole('master');
         // F2: el master administra la banca sembrada (ya no es global)
-        Banca::where('code', 'BT001')->update(['master_id' => $master->id]);
+        Banca::where('code', 'BT001')->update(['master_id' => $this->masterEntityFor($master)->id]);
 
         return $master;
     }

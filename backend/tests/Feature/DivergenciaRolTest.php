@@ -124,7 +124,7 @@ class DivergenciaRolTest extends TestCase
         [$bancaAjena, $grupoAjeno, $taquillaAjena] = $this->crearCadena('CA');
 
         $master = User::factory()->withRole('master')->create();
-        Banca::whereKey($bancaMia->id)->update(['master_id' => $master->id]);
+        Banca::whereKey($bancaMia->id)->update(['master_id' => $this->masterEntityFor($master)->id]);
 
         $juego = $this->crearJuego();
         // Suma cero por cadena (10 + 20 + 100) para que existan las 3 filas.

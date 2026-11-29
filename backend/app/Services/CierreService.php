@@ -277,16 +277,17 @@ class CierreService
         }
 
         $bancaId = $taquilla->grupo?->banca_id;
-        $masterId = $bancaId !== null ? Banca::find($bancaId)?->master_id : null;
+        $banca = $bancaId !== null ? Banca::find($bancaId) : null;
+        $masterUserId = $banca?->master?->operador?->user_id;
 
         $candidatos = User::query()
-            ->where(function ($query) use ($bancaId, $masterId) {
+            ->where(function ($query) use ($bancaId, $masterUserId) {
                 if ($bancaId !== null) {
                     $query->orWhere(fn ($q) => $q->role('banca')->where('banca_id', $bancaId));
                 }
 
-                if ($masterId !== null) {
-                    $query->orWhere(fn ($q) => $q->where('id', $masterId)->role('master'));
+                if ($masterUserId !== null) {
+                    $query->orWhere(fn ($q) => $q->where('id', $masterUserId)->role('master'));
                 }
 
                 $query->orWhere(fn ($q) => $q->role('super_master'));

@@ -71,11 +71,7 @@ class BancaController extends Controller
             'monedas_permitidas.usd' => 'boolean',
             'vigencia_premios' => 'nullable|integer|min:1',
             'tiempo_eliminacion' => 'nullable|integer|min:1|max:120',
-            'master_id' => ['nullable', 'exists:users,id', function ($attribute, $value, $fail) {
-                if ($value !== null && ! User::where('id', $value)->role('master')->exists()) {
-                    $fail('El master seleccionado no tiene el rol master.');
-                }
-            }],
+            'master_id' => ['nullable', 'exists:masters,id'],
             'rif' => 'nullable|string|max:20',
             'email' => 'nullable|email',
             'telefono' => 'nullable|string|max:30',
@@ -105,9 +101,11 @@ class BancaController extends Controller
                 'tiempo_eliminacion' => $request->tiempo_eliminacion ?? null,
                 'active' => $request->active ?? true,
                 'created_by' => $authUser->id,
-                // Si el creador es un master, la banca queda administrada por él
-                // (coherente con el backfill F0: master_id = created_by).
-                'master_id' => $authUser->hasRole('master') ? $authUser->id : ($request->master_id ?? null),
+                // Si el creador es un master, la banca queda administrada por su
+                // entidad master; si no, se usa el master_id del request.
+                'master_id' => $authUser->hasRole('master')
+                    ? $authUser->master_entity_id
+                    : ($request->master_id ?? null),
                 'rif' => $request->rif,
                 'email' => $request->email,
                 'telefono' => $request->telefono,
@@ -187,11 +185,7 @@ class BancaController extends Controller
             'monedas_permitidas.usd' => 'boolean',
             'vigencia_premios' => 'nullable|integer|min:1',
             'tiempo_eliminacion' => 'nullable|integer|min:1|max:120',
-            'master_id' => ['nullable', 'exists:users,id', function ($attribute, $value, $fail) {
-                if ($value !== null && ! User::where('id', $value)->role('master')->exists()) {
-                    $fail('El master seleccionado no tiene el rol master.');
-                }
-            }],
+            'master_id' => ['nullable', 'exists:masters,id'],
             'rif' => 'nullable|string|max:20',
             'email' => 'nullable|email',
             'telefono' => 'nullable|string|max:30',

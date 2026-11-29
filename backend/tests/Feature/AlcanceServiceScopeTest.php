@@ -104,8 +104,8 @@ class AlcanceServiceScopeTest extends TestCase
         $this->masterSinBancas = User::factory()->withRole('master')->create();
         $this->sinRol = User::factory()->create();
 
-        $this->bancaA = Banca::factory()->create(['master_id' => $this->masterA->id]);
-        $this->bancaB = Banca::factory()->create(['master_id' => $this->masterB->id]);
+        $this->bancaA = Banca::factory()->create(['master_id' => $this->masterEntityFor($this->masterA)->id]);
+        $this->bancaB = Banca::factory()->create(['master_id' => $this->masterEntityFor($this->masterB)->id]);
 
         $this->grupoA = Grupo::factory()->create(['banca_id' => $this->bancaA->id]);
         $this->grupoB = Grupo::factory()->create(['banca_id' => $this->bancaB->id]);

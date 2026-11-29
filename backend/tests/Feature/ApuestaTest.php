@@ -235,7 +235,7 @@ class ApuestaTest extends TestCase
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
         // Banca propia del master: sus apuestas deben aparecer
-        $bancaPropia = Banca::factory()->create(['master_id' => $master->id]);
+        $bancaPropia = Banca::factory()->create(['master_id' => $this->masterEntityFor($master)->id]);
         $grupoPropio = Grupo::factory()->create(['banca_id' => $bancaPropia->id]);
         $taquilla1 = Taquilla::factory()->create(['grupo_id' => $grupoPropio->id]);
 

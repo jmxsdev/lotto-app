@@ -236,7 +236,7 @@ class AlcancePoliciesTest extends TestCase
      */
     private function crearArbol(User $master): array
     {
-        $banca = Banca::factory()->create(['master_id' => $master->id]);
+        $banca = Banca::factory()->create(['master_id' => $this->masterEntityFor($master)->id]);
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
         $agencia = Agencia::factory()->create(['grupo_id' => $grupo->id]);
         $taquilla = Taquilla::factory()->create([

@@ -284,7 +284,7 @@ class ComisionesApiTest extends TestCase
         $bancaMia = Banca::create([
             'name' => 'Banca del Master',
             'code' => 'BM'.uniqid(),
-            'master_id' => $master->id,
+            'master_id' => $this->masterEntityFor($master)->id,
             'active' => true,
         ]);
         $grupoMio = Grupo::create([
@@ -373,7 +373,7 @@ class ComisionesApiTest extends TestCase
         Banca::create([
             'name' => 'Banca del Master',
             'code' => 'BM'.uniqid(),
-            'master_id' => $master->id,
+            'master_id' => $this->masterEntityFor($master)->id,
             'active' => true,
         ]);
         $bancaAjena = Banca::create([
