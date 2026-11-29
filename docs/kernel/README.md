@@ -4,6 +4,17 @@ Documentación de los dos paquetes que se extraen del backend de lotería para
 reutilizarlos en otros productos Laravel (por ejemplo, apuestas deportivas) con
 la misma jerarquía de seis niveles.
 
+## Glosario
+
+Los términos canónicos, las convenciones de nombres y las reglas de integridad
+del vínculo operador están en [`glosario.md`](glosario.md).
+
+## Decisiones pendientes
+
+El borrado de usuarios que son operadores queda documentado en
+[`decisiones-pendientes.md`](decisiones-pendientes.md). Se decide antes de
+Fase 4; no bloquea el switch de Fase 2.
+
 ## Paquetes
 
 | Paquete | Contenido | Dependencias |
