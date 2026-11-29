@@ -34,7 +34,7 @@ final class HierarchyScopeContractTest extends TestCase
     private function bancaFor(User $master, string $code): Banca
     {
         return Banca::factory()->create([
-            'master_id' => $master->id,
+            'master_id' => $this->masterEntityFor($master)->id,
             'code' => $code,
         ]);
     }

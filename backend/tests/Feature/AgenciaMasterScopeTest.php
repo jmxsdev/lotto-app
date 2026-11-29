@@ -83,7 +83,7 @@ class AgenciaMasterScopeTest extends TestCase
     public function test_master_lista_solo_agencias_de_sus_bancas()
     {
         $master = $this->masterUser();
-        [, , $localPropio] = $this->crearJerarquia('Propia', $master->id);
+        [, , $localPropio] = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         [, , $localAjeno] = $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -98,7 +98,8 @@ class AgenciaMasterScopeTest extends TestCase
 
     public function test_master_sin_bancas_ve_cero_agencias()
     {
-        $master = $this->masterUser(); // sin master_id en ninguna banca
+        $master = User::factory()->withRole('master')->create();
+        $this->masterEntityFor($master); // entidad sin bancas
         $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -115,7 +116,7 @@ class AgenciaMasterScopeTest extends TestCase
     public function test_master_no_crea_agencia_en_grupo_de_otra_banca()
     {
         $master = $this->masterUser();
-        $this->crearJerarquia('Propia', $master->id);
+        $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         [, $grupoAjeno] = $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -131,7 +132,7 @@ class AgenciaMasterScopeTest extends TestCase
     public function test_master_no_edita_agencia_ajena()
     {
         $master = $this->masterUser();
-        $this->crearJerarquia('Propia', $master->id);
+        $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         [, , $localAjeno] = $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -145,7 +146,7 @@ class AgenciaMasterScopeTest extends TestCase
     public function test_master_no_elimina_agencia_ajena()
     {
         $master = $this->masterUser();
-        $this->crearJerarquia('Propia', $master->id);
+        $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         [, , $localAjeno] = $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -159,7 +160,7 @@ class AgenciaMasterScopeTest extends TestCase
     public function test_master_no_accede_al_detalle_de_agencia_ajena()
     {
         $master = $this->masterUser();
-        $this->crearJerarquia('Propia', $master->id);
+        $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         [, , $localAjeno] = $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -175,7 +176,7 @@ class AgenciaMasterScopeTest extends TestCase
     public function test_master_crea_edita_y_elimina_agencia_de_su_banca()
     {
         $master = $this->masterUser();
-        [$bancaPropia, $grupoPropio] = $this->crearJerarquia('Propia', $master->id);
+        [$bancaPropia, $grupoPropio] = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
 
         // Crear dentro de su alcance
         $response = $this->actingAs($master, 'sanctum')

@@ -124,23 +124,24 @@ class AgenciasBackfill extends Command
 
         foreach ($bancasSinMaster as $banca) {
             $creador = User::find($banca->created_by);
+            $masterId = $creador?->master_entity_id;
 
-            if (! $creador || ! $creador->hasRole('master')) {
+            if (! $creador || ! $creador->hasRole('master') || $masterId === null) {
                 $counts['bancas_master_skipped']++;
 
                 continue;
             }
 
             if ($dryRun) {
-                $this->line("[dry-run] Asignaría master {$creador->id} a la banca {$banca->id}");
+                $this->line("[dry-run] Asignaría master {$masterId} a la banca {$banca->id}");
                 $counts['bancas_master_asignadas']++;
 
                 continue;
             }
 
-            $banca->update(['master_id' => $creador->id]);
+            $banca->update(['master_id' => $masterId]);
             $counts['bancas_master_asignadas']++;
-            $this->line("Asignado master {$creador->id} a la banca {$banca->id}");
+            $this->line("Asignado master {$masterId} a la banca {$banca->id}");
         }
 
         $this->info(sprintf(

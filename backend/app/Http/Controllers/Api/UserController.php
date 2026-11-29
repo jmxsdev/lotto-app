@@ -79,7 +79,7 @@ class UserController extends Controller
             $query->role($filtros['role']);
         }
 
-        $users = $query->with('banca', 'grupo', 'taquilla', 'roles', 'bancas')->get();
+        $users = $query->with('banca', 'grupo', 'taquilla', 'roles', 'bancas', 'operador.entidad')->get();
 
         return response()->json($users);
     }

@@ -99,7 +99,7 @@ class AuditoriaLecturaTest extends TestCase
     public function test_master_ve_solo_los_eventos_de_sus_bancas(): void
     {
         $master = $this->userWithRole('master');
-        $propia = Banca::factory()->create(['master_id' => $master->id]);
+        $propia = Banca::factory()->create(['master_id' => $this->masterEntityFor($master)->id]);
         $ajena = Banca::factory()->create();
 
         $eventPropio = $this->event(['banca_id' => $propia->id]);

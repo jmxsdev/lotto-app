@@ -70,7 +70,7 @@ class PagoEgresoScopeTest extends TestCase
     private function masterDe(Banca $banca): User
     {
         $master = User::factory()->withRole('master')->create();
-        $banca->update(['master_id' => $master->id]);
+        $banca->update(['master_id' => $this->masterEntityFor($master)->id]);
 
         return $master;
     }

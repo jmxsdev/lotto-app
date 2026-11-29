@@ -79,7 +79,7 @@ class ApuestaScopePolicyTest extends TestCase
     public function test_master_ve_y_anula_una_apuesta_de_su_banca(): void
     {
         $master = $this->master();
-        [, , $taquilla] = $this->jerarquia($master->id);
+        [, , $taquilla] = $this->jerarquia($this->masterEntityFor($master)->id);
         $apuesta = $this->apuesta($taquilla);
 
         $this->assertTrue($this->policy->view($master, $apuesta));
@@ -100,7 +100,7 @@ class ApuestaScopePolicyTest extends TestCase
     public function test_master_no_ve_ni_anula_apuestas_de_banca_ajena(): void
     {
         $master = $this->master();
-        $this->jerarquia($master->id);
+        $this->jerarquia($this->masterEntityFor($master)->id);
         [, , $taquillaAjena] = $this->jerarquia();
         $apuestaAjena = $this->apuesta($taquillaAjena);
 

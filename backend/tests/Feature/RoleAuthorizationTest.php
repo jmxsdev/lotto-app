@@ -36,7 +36,7 @@ class RoleAuthorizationTest extends TestCase
         $master = User::where('email', 'master@lotto.com')->first();
         $master->assignRole('master');
         // F2: el master administra la banca sembrada y ve solo sus usuarios
-        Banca::where('code', 'BT001')->update(['master_id' => $master->id]);
+        Banca::where('code', 'BT001')->update(['master_id' => $this->masterEntityFor($master)->id]);
 
         $response = $this->actingAs($master, 'sanctum')
             ->getJson('/api/v1/users');
@@ -142,7 +142,7 @@ class RoleAuthorizationTest extends TestCase
     public function test_master_no_puede_eliminar_a_otro_master()
     {
         $master = User::where('email', 'master@lotto.com')->firstOrFail();
-        Banca::where('code', 'BT001')->update(['master_id' => $master->id]);
+        Banca::where('code', 'BT001')->update(['master_id' => $this->masterEntityFor($master)->id]);
 
         $otroMaster = User::factory()->withRole('master')->create();
 
@@ -201,7 +201,7 @@ class RoleAuthorizationTest extends TestCase
         $master->assignRole('master');
 
         // La banca es administrada por el master (F2: master ya no es global)
-        $banca = Banca::factory()->create(['name' => 'Banca Test', 'master_id' => $master->id, 'active' => true]);
+        $banca = Banca::factory()->create(['name' => 'Banca Test', 'master_id' => $this->masterEntityFor($master)->id, 'active' => true]);
         $grupo = Grupo::factory()->create(['name' => 'Grupo Test', 'banca_id' => $banca->id, 'active' => true]);
 
         $juego = Juego::first();

@@ -44,7 +44,7 @@ class LimitesEscrituraScopeTest extends TestCase
         $user->assignRole('master');
 
         // El master administra la banca sembrada (BT001) y su subárbol.
-        Banca::whereKey($this->bancaPropia()->id)->update(['master_id' => $user->id]);
+        Banca::whereKey($this->bancaPropia()->id)->update(['master_id' => $user->master_entity_id]);
 
         return $user;
     }

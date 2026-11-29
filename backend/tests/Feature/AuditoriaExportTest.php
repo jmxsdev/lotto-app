@@ -142,7 +142,7 @@ class AuditoriaExportTest extends TestCase
     public function test_master_solo_exporta_sus_bancas_y_super_master_todo(): void
     {
         $master = $this->userWithRole('master');
-        $propia = Banca::factory()->create(['master_id' => $master->id]);
+        $propia = Banca::factory()->create(['master_id' => $this->masterEntityFor($master)->id]);
         $ajena = Banca::factory()->create();
 
         $eventPropio = $this->event(['banca_id' => $propia->id]);

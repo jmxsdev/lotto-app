@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Master extends Model
@@ -26,6 +27,11 @@ class Master extends Model
     public function superMaster(): BelongsTo
     {
         return $this->belongsTo(SuperMaster::class);
+    }
+
+    public function bancas(): HasMany
+    {
+        return $this->hasMany(Banca::class, 'master_id');
     }
 
     public function creator(): BelongsTo

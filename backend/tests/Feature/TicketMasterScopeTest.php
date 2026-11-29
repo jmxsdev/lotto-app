@@ -93,7 +93,7 @@ class TicketMasterScopeTest extends TestCase
     public function test_master_solo_ve_tickets_de_sus_bancas(): void
     {
         $master = $this->master();
-        [, , $taquillaPropia] = $this->jerarquia($master->id);
+        [, , $taquillaPropia] = $this->jerarquia($this->masterEntityFor($master)->id);
         [, , $taquillaAjena] = $this->jerarquia();
 
         $ticketPropio = $this->ticket($taquillaPropia, 'MASTER-OWN');
@@ -124,7 +124,7 @@ class TicketMasterScopeTest extends TestCase
     public function test_master_consulta_ticket_ajeno_403(): void
     {
         $master = $this->master();
-        [, , $taquillaPropia] = $this->jerarquia($master->id);
+        [, , $taquillaPropia] = $this->jerarquia($this->masterEntityFor($master)->id);
         [, , $taquillaAjena] = $this->jerarquia();
 
         $ticketPropio = $this->ticket($taquillaPropia, 'MASTER-OWN');
@@ -173,7 +173,7 @@ class TicketMasterScopeTest extends TestCase
             'numeros_ganadores' => ['numero' => 0, 'nombre_animal' => 'Delfin'],
         ]);
 
-        [, , $taquillaPropia] = $this->jerarquia($master->id);
+        [, , $taquillaPropia] = $this->jerarquia($this->masterEntityFor($master)->id);
         [, , $taquillaAjena] = $this->jerarquia();
 
         $ticketPropio = $this->ticket($taquillaPropia, 'GANA-OWN');

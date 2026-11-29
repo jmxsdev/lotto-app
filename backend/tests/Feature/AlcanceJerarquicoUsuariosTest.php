@@ -38,7 +38,7 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
         $master = User::where('email', 'master@lotto.com')->firstOrFail();
 
         // El master administra la banca sembrada; sin ella solo vería creados.
-        Banca::where('code', 'BT001')->update(['master_id' => $master->id]);
+        Banca::where('code', 'BT001')->update(['master_id' => $this->masterEntityFor($master)->id]);
 
         return $master;
     }

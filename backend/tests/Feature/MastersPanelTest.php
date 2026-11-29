@@ -129,7 +129,7 @@ class MastersPanelTest extends TestCase
     public function test_master_con_banca_muestra_sus_bancas()
     {
         $master = $this->createMaster('master-con-banca@test.com');
-        Banca::factory()->create(['name' => 'Banca del Master', 'master_id' => $master->id, 'active' => true]);
+        Banca::factory()->create(['name' => 'Banca del Master', 'master_id' => $this->masterEntityFor($master)->id, 'active' => true]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->getJson('/api/v1/users?role=master');
@@ -199,7 +199,7 @@ class MastersPanelTest extends TestCase
     public function test_super_desvincula_banca_de_un_master()
     {
         $master = $this->createMaster('master-desvincula@test.com');
-        $banca = Banca::factory()->create(['master_id' => $master->id, 'active' => true]);
+        $banca = Banca::factory()->create(['master_id' => $this->masterEntityFor($master)->id, 'active' => true]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/bancas/'.$banca->id, ['master_id' => null]);

@@ -164,7 +164,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_master_lista_solo_sus_bancas()
     {
         $master = $this->masterUser();
-        $propia = $this->crearJerarquia('Propia', $master->id);
+        $propia = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         $ajena = $this->crearJerarquia('Ajena'); // sin master_id
 
         $response = $this->actingAs($master, 'sanctum')
@@ -180,7 +180,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_master_lista_solo_sus_grupos_y_taquillas()
     {
         $master = $this->masterUser();
-        $propia = $this->crearJerarquia('Propia', $master->id);
+        $propia = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         $ajena = $this->crearJerarquia('Ajena');
 
         // Grupos
@@ -203,7 +203,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_master_lista_solo_usuarios_de_sus_bancas()
     {
         $master = $this->masterUser();
-        $propia = $this->crearJerarquia('Propia', $master->id);
+        $propia = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         $ajena = $this->crearJerarquia('Ajena');
 
         $usuarioPropio = User::factory()->create([
@@ -233,7 +233,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_master_ve_solo_apuestas_de_sus_bancas()
     {
         $master = $this->masterUser();
-        $propia = $this->crearJerarquia('Propia', $master->id);
+        $propia = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         $ajena = $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -249,7 +249,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_master_ve_solo_cierres_de_sus_bancas()
     {
         $master = $this->masterUser();
-        $propia = $this->crearJerarquia('Propia', $master->id);
+        $propia = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         $ajena = $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -265,7 +265,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_master_ve_solo_limites_de_sus_bancas()
     {
         $master = $this->masterUser();
-        $propia = $this->crearJerarquia('Propia', $master->id);
+        $propia = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         $ajena = $this->crearJerarquia('Ajena');
         $juego = $this->juegoLotto();
 
@@ -287,7 +287,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_master_reportes_ventas_totales_solo_sus_bancas()
     {
         $master = $this->masterUser();
-        $propia = $this->crearJerarquia('Propia', $master->id);
+        $propia = $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -303,7 +303,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_master_estadisticas_rendimiento_solo_sus_bancas()
     {
         $master = $this->masterUser();
-        $this->crearJerarquia('Propia', $master->id);
+        $this->crearJerarquia('Propia', $this->masterEntityFor($master)->id);
         $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($master, 'sanctum')
@@ -322,7 +322,8 @@ class SuperBancaScopeTest extends TestCase
 
     public function test_master_sin_bancas_no_ve_entidades()
     {
-        $master = $this->masterUser(); // sin master_id en ninguna banca
+        $master = User::factory()->withRole('master')->create();
+        $this->masterEntityFor($master); // entidad sin bancas
         $this->crearJerarquia('Ajena');
 
         // Bancas: 200 con lista vacía
@@ -385,7 +386,7 @@ class SuperBancaScopeTest extends TestCase
     public function test_super_master_sigue_viendo_todo()
     {
         $super = $this->superUser();
-        $this->crearJerarquia('Propia', $this->masterUser()->id);
+        $this->crearJerarquia('Propia', $this->masterEntityFor($this->masterUser())->id);
         $this->crearJerarquia('Ajena');
 
         $response = $this->actingAs($super, 'sanctum')
