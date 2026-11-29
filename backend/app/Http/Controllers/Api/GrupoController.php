@@ -376,6 +376,10 @@ class GrupoController extends Controller
             return response()->json(['message' => 'No se puede eliminar el grupo porque tiene taquillas asociadas.'], 422);
         }
 
+        if ($grupo->agencias()->count() > 0) {
+            return response()->json(['message' => 'No se puede eliminar el grupo porque tiene agencias asociadas.'], 422);
+        }
+
         $before = $this->grupoSnapshot($grupo);
         $scope = $this->scopeResolver->forModel($grupo);
         [$reason, $reasonText] = $this->auditReason($request);

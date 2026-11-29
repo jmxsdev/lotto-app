@@ -301,6 +301,19 @@ class TerminologiaTest extends TestCase
             ->assertJsonPath('message', 'No se puede eliminar el grupo porque tiene taquillas asociadas.');
     }
 
+    public function test_eliminar_grupo_con_agencias_mensaje_agencias()
+    {
+        $banca = Banca::factory()->create();
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
+        Agencia::factory()->create(['grupo_id' => $grupo->id]);
+
+        $response = $this->actingAs($this->superUser(), 'sanctum')
+            ->deleteJson('/api/v1/grupos/'.$grupo->id);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('message', 'No se puede eliminar el grupo porque tiene agencias asociadas.');
+    }
+
     public function test_crear_apuesta_sin_taquilla_mensaje()
     {
         $juego = Juego::where('slug', 'lotto-activo')->first();
