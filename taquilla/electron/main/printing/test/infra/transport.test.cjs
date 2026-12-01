@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sendRaw } = require('../../dist/infra/transport.js');
+const { sendRaw, buildWindowsRawScript } = require('../../dist/infra/transport.js');
 
 const hex = (buffer) => [...buffer].map((byte) => byte.toString(16).padStart(2, '0')).join(' ');
 
@@ -57,4 +57,14 @@ test('un modulo sin sendRawCommand produce E_TRANSPORT_UNAVAILABLE', async () =>
     sendRaw('POS-58', Buffer.from('x'), { posPrinter: {} }),
     (error) => error.code === 'E_TRANSPORT_UNAVAILABLE',
   );
+});
+
+test('el script Windows usa WritePrinter RAW, SendFile y escapa comillas simples', () => {
+  const script = buildWindowsRawScript("POS'58", "C:\\Temp\\lotto's.bin");
+  assert.ok(script.includes('pDatatype = "RAW"'));
+  assert.ok(script.includes('StartDocPrinter'));
+  assert.ok(script.includes('WritePrinter'));
+  assert.ok(script.includes('SendFile'));
+  assert.ok(script.includes("[LottoRawPrinter]::SendFile('POS''58', 'lotto_ticket', 'C:\\Temp\\lotto''s.bin')"));
+  assert.ok(script.includes("$ErrorActionPreference = 'Stop'"));
 });
