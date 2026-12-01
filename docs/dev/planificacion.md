@@ -295,6 +295,7 @@ backend/tests/Fixtures/animalitos_page.html
 - **Persistencia**: `userData/printer-config.json` es la única fuente; se eliminaron las variables de entorno de impresión.
 - **Fallos**: venta, reimpresión, historial, ganadores, cierre y reporte muestran el error y ofrecen configurar la impresora; el ticket ya creado y el snapshot de reimpresión se conservan.
 - **Verificación**: `pnpm test:printing` (103/103) y E2E (12/12) verdes. Queda pendiente la prueba en una térmica física de 58 mm; el E2E stubea los canales de impresión.
+- **Transporte Windows (2.1.2)**: la app empaquetada reportaba éxito sin imprimir porque `PrintQueue.AddJob()` usaba el datatype del driver (EMF/XPS) y descartaba ESC/POS; ahora `transport.ts` usa `StartDocPrinter` con datatype `RAW` + `WritePrinter`. La prueba física con el helper Win32 en una POS-58 confirmó la impresión raw; `pnpm test:printing` (104/104) verde.
 
 
 ---

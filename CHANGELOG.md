@@ -5,6 +5,15 @@ Todas las versiones notables de la Taquilla se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) y el
 versionado es [SemVer](https://semver.org/lang/es/).
 
+## [2.1.2] — 2026-12-01
+
+### Corregido
+
+- **Impresión raw en Windows**: el transporte usa `StartDocPrinter` con datatype
+  `RAW` + `WritePrinter` (Win32) en lugar de `PrintQueue.AddJob()`, que dependía
+  del datatype por defecto del driver y descartaba los bytes ESC/POS en colas
+  EMF/XPS. Mismos mensajes, códigos de error y contrato IPC.
+
 ## [2.1.1] — 2026-11-19
 
 Release de Taquilla que hace configurable la impresora térmica desde la app y

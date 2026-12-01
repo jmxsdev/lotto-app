@@ -196,6 +196,7 @@ lotto-app/                           # Raíz del proyecto
 - **Fuente única**: `userData/printer-config.json` es la única fuente de configuración. No se leen variables de entorno de impresión. El guardado valida el nombre contra las impresoras enumeradas y escribe con `temp + rename` (atómico); los fallos devuelven `E_CONFIG_WRITE_FAILED`.
 - **IPC**: `print:list-printers`, `print:get-config`, `print:set-config` y `print:test` exponen la configuración al renderer; `print-ticket`, `print-cierre` y `print-reporte` siguen siendo los canales de impresión de documentos.
 - **Fallos visibles**: `window.showPrintFailure` (`MainLayout.astro`) centraliza el aviso. `E_PRINTER_UNCONFIGURED` y `E_PRINTER_NOT_FOUND` ofrecen «Configurar impresora»; el resto muestra el mensaje. En la venta, el ticket creado y el snapshot `ultimoTicket` se conservan aunque la impresión falle.
+- **Transporte**: en Windows los bytes ESC/POS se envían con `StartDocPrinter` (datatype `RAW`) + `WritePrinter` desde un helper C# compilado por PowerShell; en Linux/macOS se usa `electron-pos-printer` (`lp -o raw`). `PrintQueue.AddJob()` dependía del datatype del driver y descartaba ESC/POS en colas EMF/XPS. Los errores conservan los códigos `E_TRANSPORT_*` y no se reintenta automáticamente.
 - **Límite de la verificación**: el E2E stubea los canales `print-*`; valida el payload y el flujo, no los bytes ESC/POS ni el driver. La prueba física en una térmica de 58 mm sigue siendo la validación final.
 
 
