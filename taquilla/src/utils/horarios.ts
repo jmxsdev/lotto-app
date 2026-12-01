@@ -46,6 +46,30 @@ export function seleccionadosExpirados(seleccion: readonly string[], ahora: Date
   return seleccion.filter((h) => h <= ahoraStr);
 }
 
+/**
+ * Sorteos futuros del día a partir de `ahora` (HH:MM del catálogo > ahora).
+ * El backend exige al menos 3 para vender una tripleta (jugada de día): se
+ * liquida contra 3 sorteos distintos del mismo día.
+ */
+export function sorteosFuturos(horarios: readonly string[], ahora: Date = new Date()): number {
+  const ahoraStr = ahoraHHMM(ahora);
+  return horarios.filter((h) => h > ahoraStr).length;
+}
+
+/**
+ * ¿Se puede vender tripleta? `ApuestaService::createApuesta` rechaza la
+ * jugada cuando quedan menos de 3 sorteos futuros del día. Sin esta guarda la
+ * UI ofrece la modalidad y el POST termina en 422:
+ * "La tripleta requiere al menos 3 sorteos futuros del día.".
+ */
+export function tripletaDisponible(
+  horarios: readonly string[],
+  ahora: Date = new Date(),
+  minimo = 3,
+): boolean {
+  return sorteosFuturos(horarios, ahora) >= minimo;
+}
+
 /** Alterna (toggle) un horario en la selección multiselect (KB-05, A3). */
 export function alternarHorario(seleccion: readonly string[], hora: string): string[] {
   return seleccion.includes(hora)

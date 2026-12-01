@@ -1365,9 +1365,9 @@ import Icon from '../components/ui/Icon.astro';
     import { buildZoneGraph, routeKey, zonaHorizontal, zonaPendienteSeleccion } from '../utils/keyboard';
     import { teclasLegend } from '../utils/keyboard';
     import { serialCoincide, ultimoTicketPendiente } from '../utils/keyboard';
-    import { modalidadesDisponibles, construirCombinacion, construirCombinacionMulti, construirTripleta, alternarSeleccionAnimal } from '../utils/modalidades';
-    import { alternarHorario, marcarTodosVisibles, expandirLineas, horarioExpirado, filtrarHorariosFuturos, seleccionadosExpirados, agruparPorGroupId, indiceSeleccionTrasEliminar } from '../utils/horarios';
-    import { formatearJugada, nombresJuegos, textoTripletaAnimalitos } from '../utils/ticket';
+    import { modalidadesDisponibles, construirCombinacion, construirCombinacionMulti, construirTripleta, alternarSeleccionAnimal, resolverSlotPosicional } from '../utils/modalidades';
+    import { alternarHorario, marcarTodosVisibles, expandirLineas, horarioExpirado, filtrarHorariosFuturos, seleccionadosExpirados, agruparPorGroupId, indiceSeleccionTrasEliminar, tripletaDisponible } from '../utils/horarios';
+    import { formatearJugada, nombresJuegos, textoTripletaAnimalitos, labelTriple, triplePosicional } from '../utils/ticket';
     import { calcularVuelto } from '../utils/vuelto';
     import { indiceDestinoFila, indiceDestinoColumna } from '../utils/gridNav';
     import { icono } from '../utils/iconos';
@@ -1766,6 +1766,12 @@ import Icon from '../components/ui/Icon.astro';
       container.innerHTML = html;
       container.querySelectorAll('.modalidad-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+          // La tripleta se liquida contra 3 sorteos distintos del día: solo se
+          // ofrece mientras queden al menos 3 sorteos futuros (backend D3/REQ).
+          if (btn.dataset.modo === 'tripleta' && !tripletaDisponible(juego.horarios)) {
+            window.showModal({ message: 'La tripleta requiere al menos 3 sorteos futuros del día.', type: 'error' });
+            return;
+          }
           container.querySelectorAll('.modalidad-btn').forEach((b) => b.classList.remove('selected'));
           btn.classList.add('selected');
           modalidadAnimalitos = btn.dataset.modo === 'tripleta' ? 'tripleta' : 'base';
@@ -1810,7 +1816,15 @@ import Icon from '../components/ui/Icon.astro';
     // signo_solo (digitos 0).
     function renderModalidadesNuevas() {
       const container = document.getElementById('seleccion-content');
-      const mods = modalidadesDisponibles(juegoActivo());
+      const juego = juegoActivo();
+      const mods = modalidadesDisponibles(juego);
+      // Numérica (trio-activo, triple-facil): el producto base "Triple" es el
+      // default del camino legacy. Sin esta preselección el cajero podía
+      // agregar sin modalidad y el POST viajaba con el shape legacy
+      // `{animal, numero}` (422: falta `combinacion.tipo`).
+      if (juego.familia === 'numerica' && !modalidadNueva) {
+        modalidadNueva = mods.find((m) => m.clave === 'triple_a') ?? null;
+      }
       let html = '<div class="modalidad-label">Seleccione modalidad:</div>';
       html += '<div class="modalidad-grid" id="modalidad-grid" data-zona="modalidad">';
       mods.forEach(m => {
@@ -1865,7 +1879,9 @@ import Icon from '../components/ui/Icon.astro';
         return;
       }
 
-      if (tripleSlot !== null && !slots.includes(tripleSlot)) tripleSlot = null;
+      // Un solo slot habilitado (Trío Activo/Triple Fácil: ["a"]) → default
+      // automático; con 0 o >1 se mantiene la elección manual A/B/C.
+      tripleSlot = resolverSlotPosicional(slots, tripleSlot);
 
       container.style.display = 'block';
       let html = '<div class="modalidad-label">Seleccione el triple:</div><div class="modalidad-grid">';
@@ -1895,7 +1911,7 @@ import Icon from '../components/ui/Icon.astro';
         // bundled (campo `icono` por slug); degrada a 🐾 si falta o es vacío.
         const emoji = a.icono || '🐾';
         const sel = selectedAnimal && selectedAnimal.label === a.label ? ' selected' : '';
-        return `<div class="animal-check${sel}" data-numero="${a.numero}" data-label="${a.label}" tabindex="-1">
+        return `<div class="animal-check${sel}" data-numero="${a.numero}" data-value="${a.value}" data-label="${a.label}" tabindex="-1">
           <span class="animal-num">${a.numero}</span>
           <span class="animal-emoji">${emoji}</span>
           <span class="animal-label">${a.label}</span>
@@ -1908,7 +1924,14 @@ import Icon from '../components/ui/Icon.astro';
           if (selectedAnimal && selectedAnimal.label === label) {
             selectedAnimal = null;
           } else {
-            selectedAnimal = { numero: num, label: label };
+            selectedAnimal = {
+              numero: num,
+              label: label,
+              // Selva Plus (comodín A/B): `numero` es null y el backend
+              // identifica la jugada por su `value` canónico. Sin este campo
+              // el POST viajaba como `{animal: undefined}` → `{}`.
+              value: el.dataset.value,
+            };
           }
           renderAnimales();
           updateColumnMode();
@@ -2248,11 +2271,29 @@ import Icon from '../components/ui/Icon.astro';
         const montoClass = primera.moneda === 'bs' ? 'monto-bs' : 'monto-usd';
         const horariosStr = grupo.lines.map(l => l.horario).join(', ');
         const sorteoDisplay = (primera.juegoName || '-') + ' &rarr; ' + horariosStr;
-        const animalDisplay = primera.juegoType === 'tripletas'
-          ? ((primera.tripleModalidadLabel || primera.modalidadLabel)
-              ? (primera.tripleModalidadLabel || primera.modalidadLabel) + ' ' + (primera.numero || '-') + (primera.animal ? ' - ' + primera.animal : '')
-              : (primera.numero ?? '-'))
-          : (primera.animal ? primera.animal + ' ' + (primera.numero || '-') : (primera.numero ?? '-'));
+        // Slot posicional (punta/terminal/uña): el resumen debe mostrar la
+        // misma jugada que el ticket impreso ("Terminal 05 Triple A"). El
+        // número normalizado vive en `combinacion.numero` (el POST usa ese).
+        const tripleLabel = primera.juegoType === 'tripletas'
+          ? labelTriple(triplePosicional(primera.combinacion))
+          : '';
+        // S6: Cruzado / Par A+B muestran ambos números en el resumen.
+        const seleccionesLabel = primera.juegoType === 'tripletas' && Array.isArray(primera.combinacion?.selecciones)
+          ? primera.combinacion.selecciones.map((s) => '#' + s.numero).join(' + ')
+          : '';
+        const numeroDisplay = seleccionesLabel || primera.combinacion?.numero || primera.numero;
+        // Tripleta de animalitos: "Tripleta (Perro, Gato, León)" en el resumen
+        // (antes caía a "-" porque no hay animal/número simple).
+        const tripletaAnimalitosResumen = primera.juegoType === 'animalitos'
+          ? textoTripletaAnimalitos(primera.combinacion)
+          : null;
+        const animalDisplay = tripletaAnimalitosResumen
+          ? tripletaAnimalitosResumen
+          : (primera.juegoType === 'tripletas'
+              ? ((primera.tripleModalidadLabel || primera.modalidadLabel)
+                  ? (primera.tripleModalidadLabel || primera.modalidadLabel) + ' ' + (numeroDisplay || '-') + (primera.animal ? ' - ' + primera.animal : '') + (tripleLabel ? ' ' + tripleLabel : '')
+                  : (numeroDisplay ?? '-'))
+              : (primera.animal ? primera.animal + ' ' + (numeroDisplay || '-') : (numeroDisplay ?? '-')));
         const montoGrupo = Number(primera.monto) * grupo.lines.length;
         const montoStr = primera.moneda === 'bs'
           ? `Bs. ${montoGrupo.toLocaleString('es-VE', { minimumFractionDigits: 2 })}`
@@ -2307,6 +2348,13 @@ import Icon from '../components/ui/Icon.astro';
       // La tripleta es una jugada de día: no se ata a un horario y se agrega
       // una sola vez. El backend la liquida contra los sorteos posteriores.
       const esTripletaDia = familia === 'animalitos' && modalidadAnimalitos === 'tripleta';
+      // Corte de tripleta (backend): exige ≥3 sorteos futuros del día. Se
+      // revalida al agregar porque el modo pudo quedar activo desde antes del
+      // corte (p. ej. 16:55 → 17:00).
+      if (esTripletaDia && !tripletaDisponible(juego.horarios)) {
+        window.showModal({ message: 'La tripleta requiere al menos 3 sorteos futuros del día.', type: 'error' });
+        return;
+      }
       if (!esTripletaDia && !selectedHorarios.length) { window.showModal({ message: 'Por favor, seleccione al menos un horario', type: 'error' }); return; }
 
       // Bloqueo por expiración (REQ-MH-04, A4): si algún horario seleccionado
@@ -2358,8 +2406,14 @@ import Icon from '../components/ui/Icon.astro';
         // win-fixes2 FIX D: trio-activo/triple-facil ofrecen 00-99 pero el
         // plugin Tripletas exige 3 dígitos (^\d{3}$). La selección de 1-3
         // cifras se normaliza a 3 ("05"→"005") al armar la línea/POST.
+        // Red defensiva: sin modalidadNueva el payload legacy `{animal,numero}`
+        // no lleva `combinacion.tipo` y el backend lo rechaza. El producto
+        // base numérico es siempre `triple_a` (vendible sin configuración).
         if (!numero || !/^\d{1,3}$/.test(numero)) { window.showModal({ message: 'Ingrese un número de 1 a 3 cifras', type: 'error' }); return; }
         numero = normalizarNumeroTriple(numero);
+        if (!combinacionPayload) {
+          combinacionPayload = { tipo: 'triple_a', numero };
+        }
       } else {
         // S6: en modo tripleta el payload lo arma el módulo puro con los
         // animales elegidos (tope 3); en base exige el animal simple.
@@ -2496,6 +2550,34 @@ import Icon from '../components/ui/Icon.astro';
 
     async function handlePrint() {
       if (ticketLines.length === 0) return;
+      // Revalidación al imprimir (A4/REQ-TF-01): el backend rechaza el ticket
+      // COMPLETO (transacción) si una línea ya pasó o si una tripleta se quedó
+      // sin los 3 sorteos futuros que exige. Bloqueamos antes del POST con el
+      // mismo criterio, en vez de perder la venta entera.
+      const horariosExpirados = [...new Set(
+        ticketLines
+          .filter(l => l.horario && horarioExpirado(l.horario))
+          .map(l => l.horario),
+      )];
+      if (horariosExpirados.length > 0) {
+        window.showModal({
+          message: 'El horario ' + horariosExpirados.join(', ') + ' ya pasó. Elimine esa jugada y agréguela de nuevo.',
+          type: 'error',
+        });
+        return;
+      }
+      const tripletaSinSorteos = ticketLines.some((l) => {
+        if (l.combinacion?.modalidad !== 'tripleta') return false;
+        const juego = catalogo.porId.get(l.juegoId);
+        return juego ? !tripletaDisponible(juego.horarios) : false;
+      });
+      if (tripletaSinSorteos) {
+        window.showModal({
+          message: 'La tripleta requiere al menos 3 sorteos futuros del día. Elimine esa jugada.',
+          type: 'error',
+        });
+        return;
+      }
       // Moneda única (R3): red defensiva — un ticket con Bs y $ no se crea.
       if (hayMezclaDeMonedas(ticketLines)) {
         window.showModal({ message: 'El ticket mezcla monedas (Bs y $). Corrija las jugadas antes de imprimir.', type: 'error' });
@@ -2555,6 +2637,8 @@ import Icon from '../components/ui/Icon.astro';
               signo: esTripleta ? (l.animal || l.signoSigla) : null,
               // WU-2/D3: el ticket muestra "Triple A/B/C" en las posicionales.
               triple: esTripleta ? (l.combinacion?.triple ?? null) : null,
+              // S6: Cruzado / Par A+B muestran ambos números ("#045 + #123").
+              selecciones: esTripleta && !tripletaAnimalitos ? l.combinacion?.selecciones : undefined,
             }),
             sorteo: l.horario,
             amountBs: l.moneda === 'bs' ? l.monto : 0,
@@ -3196,7 +3280,8 @@ import Icon from '../components/ui/Icon.astro';
       if (!juego || juego.familia !== 'animalitos') return;
       const unica = coincidencias.length === 1 ? coincidencias[0] : null;
       if (unica) {
-        selectedAnimal = { numero: unica.numero, label: unica.label };
+        // Conserva `value` (comodines Selva A/B: numero null + value canónico).
+        selectedAnimal = { numero: unica.numero, label: unica.label, value: unica.value };
       }
       renderAnimales();
       const card = document.querySelector('#seleccion-content .animal-check[data-numero="' + coincidencias[0].numero + '"]');
@@ -3516,7 +3601,8 @@ import Icon from '../components/ui/Icon.astro';
         if (isNaN(val)) { selectedAnimal = null; renderAnimales(); updateColumnMode(); return; }
         const animal = animalesCache.find(a => a.numero === val);
         if (animal) {
-          selectedAnimal = { numero: animal.numero, label: animal.label };
+          // Conserva `value` (comodines Selva A/B: numero null + value canónico).
+          selectedAnimal = { numero: animal.numero, label: animal.label, value: animal.value };
           renderAnimales();
           updateColumnMode();
         }

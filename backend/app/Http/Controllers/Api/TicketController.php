@@ -292,7 +292,9 @@ class TicketController extends Controller
 
             $apuestasQuery = Apuesta::with(['ticket', 'juego'])
                 ->where('juego_id', $resultado->juego_id)
-                ->whereIn('estado', ['pendiente', 'ganadora'])
+                // Incluye `pagada`: Ganadores muestra premios pagados y
+                // pendientes; el estado del ticket decide si se puede pagar.
+                ->whereIn('estado', ['pendiente', 'ganadora', 'pagada'])
                 ->whereDate('sorteo_hora', $fecha)
                 ->whereTime('sorteo_hora', $horaSorteo);
 
@@ -329,6 +331,11 @@ class TicketController extends Controller
                             'premio_total_bs' => 0,
                             'premio_total_usd' => 0,
                             'jugadas' => [],
+                            // Pagado/pendiente explícito para que Ganadores
+                            // muestre ambos y decida si ofrece Pagar o
+                            // Imprimir comprobante.
+                            'pagado' => $apuesta->ticket?->estado === 'pagada',
+                            'ticket_created_at' => $apuesta->ticket?->created_at?->toIso8601String(),
                         ];
                     }
 
@@ -355,7 +362,7 @@ class TicketController extends Controller
         // agrega con el premio ya persistido al liquidar (evita recalcular y
         // duplicar). La evidencia vive en `resultado_ids`.
         $multiQuery = Apuesta::with(['ticket', 'juego', 'detalles'])
-            ->where('estado', 'ganadora')
+            ->whereIn('estado', ['ganadora', 'pagada'])
             ->whereDate('sorteo_hora', $fecha)
             ->whereNotNull('resultado_ids');
 
@@ -393,6 +400,8 @@ class TicketController extends Controller
                     'premio_total_bs' => 0,
                     'premio_total_usd' => 0,
                     'jugadas' => [],
+                    'pagado' => $apuesta->ticket?->estado === 'pagada',
+                    'ticket_created_at' => $apuesta->ticket?->created_at?->toIso8601String(),
                 ];
             }
 

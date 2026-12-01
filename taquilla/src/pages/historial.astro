@@ -147,17 +147,9 @@ import MainLayout from '../layouts/MainLayout.astro';
     <script>
         import { apiFetch } from '../utils/apiFetch';
         import { icono } from '../utils/iconos';
-        import { formatearJugada, nombresJuegos, labelModalidad, textoTripletaAnimalitos } from '../utils/ticket';
-        import { cargarCatalogo, labelDeSigno } from '../utils/catalogo';
-        import { payloadPago, esPagableApuesta, esPagableTicket, acumularPremio } from '../utils/pagos';
-        import { buildReciboLines } from '../utils/recibos';
+        import { formatearCombinacion, nombresJuegos } from '../utils/ticket';
         import { estadoTicket } from '../utils/estados';
         import { serialCoincide } from '../utils/keyboard';
-        import juegosRaw from '../data/juegos.json';
-
-        // Catálogo bundled: resuelve el label del signo (sigla → nombre,
-        // "SAG" → "Sagitario") para el texto de la jugada en el ticket.
-        const catalogoTicket = cargarCatalogo(juegosRaw);
 
         function getStatusClass(estado) {
             switch(estado) {
@@ -177,19 +169,6 @@ import MainLayout from '../layouts/MainLayout.astro';
         // nunca inventa estados; el label legible es glue de UI (S3/D5).
         function chipLabel(estado) {
             return estado === 'resuelto-sin-ganadores' ? 'RESUELTO SIN GANADORES' : estado.toUpperCase();
-        }
-
-        // Copy de pago: el monto a confirmar es el PREMIO liquidado del ticket
-        // (`premio_total_bs`/`premio_total_usd`, persistidos al resolver los
-        // resultados), nunca `total_bs` — que es lo apostado e incluye las
-        // jugadas perdedoras. Mismo criterio que ganadores.astro.
-        function premioTotalTexto(ticket) {
-            const bs = Number(ticket.premio_total_bs || 0);
-            const usd = Number(ticket.premio_total_usd || 0);
-            const partes = [];
-            if (bs > 0) partes.push('Bs. ' + bs.toLocaleString('es-VE', { minimumFractionDigits: 2 }));
-            if (usd > 0) partes.push('$' + usd.toLocaleString('en-US', { minimumFractionDigits: 2 }));
-            return partes.join(' / ') || 'Bs. 0,00';
         }
 
         function canDeleteTicket(ticket) {
@@ -246,9 +225,6 @@ import MainLayout from '../layouts/MainLayout.astro';
                         <span class="ticket-total">Bs. ${totalBs.toLocaleString('es-VE', {minimumFractionDigits:2})} ${totalUsd > 0 ? '/ $'+totalUsd.toFixed(2) : ''}</span>
                         <span class="badge ${getStatusClass(chipEstado)}">${chipLabel(chipEstado)}</span>
                         <div class="ticket-actions">
-                            ${!esAnulada && esPagableTicket(t) ? `
-                                <button class="btn-action btn-pay" data-action="pay" data-id="${t.id}">${icono('banknote')} Pagar</button>
-                            ` : ''}
                             ${!esAnulada && t.estado === 'pendiente' && canDeleteTicket(t) ? `
                                 <button class="btn-action btn-delete" data-action="delete" data-id="${t.id}">${icono('circle-x')} Anular</button>
                             ` : ''}
@@ -264,10 +240,10 @@ import MainLayout from '../layouts/MainLayout.astro';
                             </tr></thead>
                             <tbody>${(t.apuestas || []).map(a => {
                                 const c = typeof a.combinacion === 'string' ? JSON.parse(a.combinacion) : (a.combinacion || {});
-                                let combo = (c.animal || '-').toUpperCase();
-                                if (c.numero) combo += ' #' + c.numero;
-                                if (c.signo) combo += ' - ' + c.signo;
-                                if (c.tipo) combo += ' (' + c.tipo + ')';
+                                // Mismo formato que el ticket impreso (modalidad,
+                                // ambos números en multi-selección, signo label y
+                                // slot posicional).
+                                const combo = formatearCombinacion(c);
                                 return `<tr>
                                     <td>${a.juego?.name || '-'}</td>
                                     <td>${a.sorteo_hora ? new Date(a.sorteo_hora).toLocaleTimeString('es-VE', {hour:'2-digit',minute:'2-digit'}) : '-'}</td>
@@ -367,134 +343,30 @@ import MainLayout from '../layouts/MainLayout.astro';
             return window.showModal({ message: printResult?.message || 'No se pudo imprimir.', type: 'error' });
         }
 
-        async function pagarTicket(ticket) {
-            const ok = await window.showModal({
-                message: 'Registrar pago completo del ticket ' + ticket.ticket_code + ' por ' + premioTotalTexto(ticket) + '?',
-                type: 'confirm'
-            });
-            if (!ok) return;
-            if (!esPagableTicket(ticket)) {
-                await window.showModal({ message: 'Este ticket no tiene premios pendientes por pagar.', type: 'error' });
-                return;
-            }
-            const respuestas = [];
-            for (const apuesta of (ticket.apuestas || [])) {
-                if (!esPagableApuesta(apuesta)) continue;
-                try {
-                    respuestas.push(await apiFetch('/pagos', { method: 'POST', body: payloadPago(apuesta) }));
-                } catch (e) {
-                    // Error REAL del backend (p. ej. 422): sin "éxito" falso.
-                    await window.showModal({ message: 'Error en jugada #' + apuesta.id + ': ' + e.message, type: 'error' });
-                    loadTickets();
-                    return;
-                }
-            }
-            if (respuestas.length > 0) {
-                const premio = acumularPremio(respuestas);
-                const partes = [];
-                if (premio.premio_bs > 0) partes.push('Bs. ' + premio.premio_bs.toLocaleString('es-VE', { minimumFractionDigits: 2 }));
-                if (premio.premio_usd > 0) partes.push('$' + premio.premio_usd.toLocaleString('en-US', { minimumFractionDigits: 2 }));
-                await window.showModal({ message: 'Premio pagado: ' + partes.join(' / '), type: 'success' });
-                // S1: comprobante impreso automáticamente tras el pago. El
-                // builder usa SOLO las respuestas de POST /pagos (nunca detalles).
-                const respuestasPorId = new Map(respuestas.map(r => [r.data?.apuesta_id, r]));
-                const pagosPorApuesta = (ticket.apuestas || []).map(a => respuestasPorId.get(a.id) ?? null);
-                const recibo = buildReciboLines(ticket, pagosPorApuesta);
-                if (window.electron?.printTicket) {
-                    // Fase 4: el pago ya se registró; el fallo del comprobante se
-                    // reporta aparte y nunca oculta el éxito del pago.
-                    let reciboImpression = null;
-                    try {
-                        reciboImpression = await window.electron.printTicket({
-                            ticketData: {
-                                kind: 'recibo',
-                                ticketCode: ticket.ticket_code,
-                                date: new Date(ticket.created_at).toLocaleDateString('es-VE'),
-                                time: new Date(ticket.created_at).toLocaleTimeString('es-VE'),
-                                lines: recibo.lines,
-                                premioTotalBs: recibo.premioTotalBs,
-                                premioTotalUsd: recibo.premioTotalUsd,
-                            },
-                        });
-                    } catch (printError) {
-                        reciboImpression = { success: false, message: printError?.message };
-                    }
-                    if (reciboImpression && !reciboImpression.success) {
-                        await reportPrintFailure(reciboImpression);
-                    }
-                }
-            }
-            loadTickets();
-        }
-
         async function printTicket(ticket) {
-            // S1: ticket pagado/resuelto (no pendiente) → comprobante de pago
-            // (spec taquilla-comprobante-pago §3); pendiente → ticket de venta.
-            let ticketData;
-            if (ticket.estado !== 'pendiente') {
-                // S5: la reimpresión NO tiene las respuestas de POST /pagos
-                // (solo el auto-print tras pagar). Se consultan los pagos
-                // REGISTRADOS por apuesta (GET /pagos/{apuesta}) para que cada
-                // jugada ganadora muestre el monto REAL pagado y los totales
-                // salgan bien. Si la consulta falla, se imprime con los datos
-                // disponibles (estados reales, totales sin montos): nunca
-                // bloquea la impresión.
-                const pagosPorApuesta = {};
-                for (const apuesta of (ticket.apuestas || [])) {
-                    if (!apuesta?.id) continue;
-                    try {
-                        const res = await apiFetch('/pagos/' + apuesta.id);
-                        if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
-                            pagosPorApuesta[apuesta.id] = res.data;
-                        }
-                    } catch {
-                        // Fallback: estado real de la apuesta, premio 0.
-                    }
-                }
-                const recibo = buildReciboLines(ticket, [], pagosPorApuesta);
-                ticketData = {
-                    kind: 'recibo',
-                    ticketCode: ticket.ticket_code,
-                    date: new Date(ticket.created_at).toLocaleDateString('es-VE'),
-                    time: new Date(ticket.created_at).toLocaleTimeString('es-VE'),
-                    lines: recibo.lines,
-                    premioTotalBs: recibo.premioTotalBs,
-                    premioTotalUsd: recibo.premioTotalUsd,
+            // Historial imprime SIEMPRE una copia del ticket de venta, sin
+            // importar el estado (ganador/pagada/anulada). El comprobante de
+            // pago se imprime desde Tickets Ganadores.
+            const lines = (ticket.apuestas || []).map(a => {
+                const c = typeof a.combinacion === 'string' ? JSON.parse(a.combinacion) : (a.combinacion || {});
+                return {
+                    game: a.juego?.name || '',
+                    // Mismo formato que el ticket impreso (incluye signo label,
+                    // multi-selección y slot posicional).
+                    jugada: formatearCombinacion(c),
+                    sorteo: a.sorteo_hora ? new Date(a.sorteo_hora).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }) : '',
+                    amountBs: Number(a.amount_bs || 0),
+                    amountUsd: Number(a.amount_usd || 0),
                 };
-            } else {
-                // Ticket impreso (2026-09): texto de jugada por familia (animal,
-                // número en la modalidad terminal, modalidad + número + signo en
-                // tripletas) y encabezado con TODOS los juegos del ticket.
-                const lines = (ticket.apuestas || []).map(a => {
-                    const c = typeof a.combinacion === 'string' ? JSON.parse(a.combinacion) : (a.combinacion || {});
-                    const esTripleta = !!c.tipo;
-                    const tripletaAnimalitos = textoTripletaAnimalitos(c);
-                    const tipo = esTripleta ? 'tripletas' : ((c.animal || tripletaAnimalitos) ? 'animalitos' : 'tripletas');
-                    const juego = catalogoTicket.porId.get(a.juego_id ?? a.juego?.id);
-                    return {
-                        game: a.juego?.name || '',
-                        jugada: formatearJugada({
-                            tipo,
-                            animal: tripletaAnimalitos ? null : (c.animal || null),
-                            numero: tripletaAnimalitos ? null : (c.numero ?? null),
-                            modalidad: esTripleta ? labelModalidad(c.tipo) : tripletaAnimalitos,
-                            signo: esTripleta && c.signo
-                                ? (juego ? (labelDeSigno(juego, c.signo) ?? c.signo) : c.signo)
-                                : null,
-                        }),
-                        sorteo: a.sorteo_hora ? new Date(a.sorteo_hora).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }) : '',
-                        amountBs: Number(a.amount_bs || 0),
-                        amountUsd: Number(a.amount_usd || 0),
-                    };
-                });
-                ticketData = {
-                    ticketCode: ticket.ticket_code,
-                    date: new Date(ticket.created_at).toLocaleDateString('es-VE'),
-                    time: new Date(ticket.created_at).toLocaleTimeString('es-VE'),
-                    game: nombresJuegos(lines).join(', '),
-                    lines: lines,
-                };
-            }
+            });
+            const ticketData = {
+                kind: 'ticket',
+                ticketCode: ticket.ticket_code,
+                date: new Date(ticket.created_at).toLocaleDateString('es-VE'),
+                time: new Date(ticket.created_at).toLocaleTimeString('es-VE'),
+                game: nombresJuegos(lines).join(', '),
+                lines: lines,
+            };
             try {
                 if (window.electron?.printTicket) {
                     // Fase 4: el resultado se examina; un {success:false} ya no
@@ -585,7 +457,6 @@ import MainLayout from '../layouts/MainLayout.astro';
                     const ticket = getTicketById(id);
                     if (!ticket) return;
                     switch (actionBtn.dataset.action) {
-                        case 'pay': pagarTicket(ticket); break;
                         case 'delete': abrirAnularHistorial(ticket); break;
                         case 'print': printTicket(ticket); break;
                     }

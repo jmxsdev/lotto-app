@@ -45,12 +45,14 @@ import {
   horarioExpirado,
   filtrarHorariosFuturos,
   seleccionadosExpirados,
+  sorteosFuturos,
+  tripletaDisponible,
   agruparPorGroupId,
   indiceSeleccionTrasEliminar,
 } from '../src/utils/horarios.ts';
 import { calcularVuelto } from '../src/utils/vuelto.ts';
 import { indiceDestinoFila, indiceDestinoColumna } from '../src/utils/gridNav.ts';
-import { formatearJugada, nombresJuegos, labelModalidad, textoTripletaAnimalitos } from '../src/utils/ticket.ts';
+import { formatearJugada, formatearCombinacion, nombresJuegos, labelModalidad, textoTripletaAnimalitos, labelTriple, triplePosicional, labelSigno, labelAnimal } from '../src/utils/ticket.ts';
 import {
   monedaDeApuesta,
   esPagableApuesta,
@@ -77,6 +79,7 @@ import {
   construirCombinacionMulti,
   construirTripleta,
   alternarSeleccionAnimal,
+  resolverSlotPosicional,
   DEFS,
 } from '../src/utils/modalidades.ts';
 
@@ -534,6 +537,20 @@ const expiradosSel = seleccionadosExpirados(['14:00', '17:00'], AHORA_CARACAS);
 ok(JSON.stringify(expiradosSel) === JSON.stringify(['14:00']), `seleccionadosExpirados → ['14:00'] (${expiradosSel.join(',')})`);
 ok(seleccionadosExpirados([], AHORA_CARACAS).length === 0, 'sin selección → sin expirados');
 
+console.log('\n== Tripleta: corte de ≥3 sorteos futuros (backend ApuestaService) ==');
+// Cazalotón / Loto Chaima: 09:00–19:00 (11 sorteos). A las 16:30 quedan
+// 17, 18 y 19 → 3 futuros; a las 17:00 quedan 18 y 19 → 2 (rechazo backend).
+const HORARIOS_DIA = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
+const A_16_30 = new Date('2026-12-01T20:30:00Z'); // 16:30 Caracas
+const A_17_00 = new Date('2026-12-01T21:00:00Z'); // 17:00 Caracas
+ok(sorteosFuturos(HORARIOS_DIA, A_16_30) === 3, `16:30 → 3 sorteos futuros (${sorteosFuturos(HORARIOS_DIA, A_16_30)})`);
+ok(tripletaDisponible(HORARIOS_DIA, A_16_30), '16:30 → tripleta disponible');
+ok(sorteosFuturos(HORARIOS_DIA, A_17_00) === 2, `17:00 → 2 sorteos futuros (${sorteosFuturos(HORARIOS_DIA, A_17_00)})`);
+ok(!tripletaDisponible(HORARIOS_DIA, A_17_00), '17:00 → tripleta NO disponible (corte exacto)');
+ok(sorteosFuturos(HORARIOS_DIA, new Date('2026-12-01T12:00:00Z')) === 11, '08:00 → 11 sorteos futuros');
+ok(!tripletaDisponible([], A_16_30), 'sin horarios → tripleta NO disponible');
+ok(tripletaDisponible(['10:00', '11:00', '12:00'], new Date('2026-12-01T13:00:00Z')), '3 horarios futuros → disponible');
+
 console.log('\n== PR3a: resumen agrupado por jugada (REQ-MH-03, TF-04, A3) ==');
 const conGrupos = [
   ...expandirLineas(baseLinea, ['14:00', '17:00'], 'g1'),
@@ -962,6 +979,105 @@ ok(formatearJugada({ tipo: 'tripletas', numero: '2', modalidad: 'Una', triple: '
 ok(formatearJugada({ tipo: 'animalitos', animal: null, numero: null }) === '-', 'sin datos → «-»');
 ok(labelModalidad('triple_b') === 'Triple B' && labelModalidad('triple_c') === 'Triple C', 'labelModalidad: códigos conocidos');
 ok(labelModalidad(null) === null && labelModalidad('otro') === null, 'labelModalidad: desconocidos → null');
+ok(
+  labelModalidad('terminal') === 'Terminal' && labelModalidad('punta') === 'Punta' &&
+    labelModalidad('uña') === 'Una' && labelModalidad('signo_terminal') === 'Signo + terminal' &&
+    labelModalidad('signo_uña') === 'Signo + una' && labelModalidad('arrimao') === 'Arrimao' &&
+    labelModalidad('pegadito') === 'Pegadito',
+  'labelModalidad: modalidades single-draw (reimpresión/comprobante)',
+);
+ok(
+  labelModalidad('triple_a_b') === 'Par A+B' && labelModalidad('cruzado') === 'Cruzado',
+  'labelModalidad: multi-selección (Par A+B / Cruzado)',
+);
+ok(
+  formatearJugada({
+    tipo: 'tripletas',
+    modalidad: 'Par A+B',
+    selecciones: [{ numero: '045' }, { numero: '123' }],
+  }) === 'Par A+B #045 + #123',
+  'multi-selección Par A+B: ambos números en el ticket',
+);
+ok(
+  formatearJugada({
+    tipo: 'tripletas',
+    modalidad: 'Cruzado',
+    selecciones: [{ numero: '05' }, { numero: '14' }],
+  }) === 'Cruzado #05 + #14',
+  'multi-selección Cruzado: ambas puntas en el ticket',
+);
+ok(
+  formatearJugada({
+    tipo: 'tripletas',
+    modalidad: 'Par A+B',
+    selecciones: [{ numero: '045' }, { numero: null }],
+  }) === 'Par A+B #045',
+  'multi-selección: selección sin número se omite sin crash',
+);
+ok(labelTriple('a') === 'Triple A' && labelTriple('B') === 'Triple B' && labelTriple('c') === 'Triple C', 'labelTriple: slots a/b/c');
+ok(labelTriple(null) === '' && labelTriple('z') === '', 'labelTriple: inválidos → cadena vacía');
+ok(
+  triplePosicional({ tipo: 'terminal', triple: 'a' }) === 'a' &&
+    triplePosicional({ tipo: 'punta', triple: 'B' }) === 'b' &&
+    triplePosicional({ tipo: 'uña', triple: 'c' }) === 'c',
+  'triplePosicional: punta/terminal/uña devuelven el slot normalizado',
+);
+ok(
+  triplePosicional({ tipo: 'signo_terminal', numero: '59', signo: 'LEO' }) === null &&
+    triplePosicional({ tipo: 'signo_uña', numero: '2', signo: 'LEO' }) === null,
+  'triplePosicional: signo_terminal/signo_uña no llevan slot',
+);
+ok(
+  triplePosicional({ tipo: 'triple_c', numero: '157', signo: 'SAG', triple: 'a' }) === null,
+  'triplePosicional: triple_c no duplica «Triple C»',
+);
+ok(
+  labelSigno('GEM') === 'Géminis' && labelSigno('Géminis') === 'Géminis' &&
+    labelSigno('sag') === 'Sagitario' && labelSigno(null) === '',
+  'labelSigno: sigla → label, label se conserva, vacío → vacío',
+);
+ok(
+  labelAnimal('comodin-a') === 'Leoncito (comodín A)' &&
+    labelAnimal('comodin-b') === 'Selva Plus (comodín B)' &&
+    labelAnimal('Leoncito (comodín A)') === 'Leoncito (comodín A)' &&
+    labelAnimal(null) === '',
+  'labelAnimal: comodines Selva por label; label se conserva',
+);
+ok(
+  formatearJugada({ tipo: 'animalitos', animal: 'comodin-a' }) === 'Leoncito (comodín A)',
+  'ticket/historial: comodín Selva A muestra label',
+);
+ok(
+  formatearCombinacion({ animal: 'comodin-b' }) === 'Selva Plus (comodín B)',
+  'formatearCombinacion: comodín Selva B muestra label',
+);
+ok(
+  formatearCombinacion({ tipo: 'terminal', numero: '05', triple: 'a' }) === 'Terminal #05 Triple A',
+  'formatearCombinacion: terminal con slot',
+);
+ok(
+  formatearCombinacion({ tipo: 'triple_c', numero: '157', signo: 'SAG' }) === 'Triple C #157 Sagitario',
+  'formatearCombinacion: signo label (paridad ticket/reimpresión/detalle)',
+);
+ok(
+  formatearCombinacion({
+    modalidad: 'triple_a_b',
+    selecciones: [{ tipo: 'triple_a', numero: '045' }, { tipo: 'triple_b', numero: '123' }],
+  }) === 'Par A+B #045 + #123',
+  'formatearCombinacion: Par A+B con ambos números',
+);
+ok(
+  formatearCombinacion({ modalidad: 'cruzado', selecciones: [{ tipo: 'punta', numero: '05' }, { tipo: 'punta', numero: '14' }] }) === 'Cruzado #05 + #14',
+  'formatearCombinacion: Cruzado con ambas puntas',
+);
+ok(
+  formatearCombinacion({ animal: 'Perro', numero: '14' }) === 'Perro #14',
+  'formatearCombinacion: animalitos simple',
+);
+ok(
+  formatearCombinacion({ modalidad: 'tripleta', selecciones: [{ animal: 'Perro' }, { animal: 'Gato' }, { animal: 'León' }] }) === 'Tripleta (Perro, Gato, León)',
+  'formatearCombinacion: tripleta de animalitos',
+);
 const juegosTicket = nombresJuegos([{ game: 'Triple Zulia' }, { game: 'Lotto Activo' }, { game: 'Triple Zulia' }, { game: '  ' }]);
 ok(juegosTicket.length === 2 && juegosTicket[0] === 'Triple Zulia' && juegosTicket[1] === 'Lotto Activo', 'nombresJuegos: únicos en orden de aparición');
 ok(labelDeSigno(catalogo.porSlug.get('triple-zulia'), 'SAG') === 'Sagitario', 'labelDeSigno: SAG → Sagitario');
@@ -1269,6 +1385,18 @@ ok(comboDe('trio-activo', 'terminal', { numero: '52', triple: 'z' }) === null, '
 ok(comboDe('triple-zulia', 'signo_terminal', { numero: '59' }) === null, 'signo faltante → null');
 ok(comboDe('triple-chance', 'signo_solo', {}) === null, 'signo_solo sin signo → null');
 
+console.log('\n== S5: auto-selección del slot posicional (un solo slot habilitado) ==');
+ok(resolverSlotPosicional(['a'], null) === 'a', "un slot ['a'] + null → 'a' (auto)");
+ok(resolverSlotPosicional(['a'], 'b') === 'a', "un slot ['a'] + 'b' inválido → 'a'");
+ok(resolverSlotPosicional(['a', 'b'], null) === null, "dos slots + null → null (elección manual)");
+ok(resolverSlotPosicional(['a', 'b'], 'b') === 'b', "dos slots + 'b' válido → 'b' (conserva)");
+ok(resolverSlotPosicional([], 'a') === null, "sin slots → null");
+ok(resolverSlotPosicional([], null) === null, 'sin slots + null → null');
+ok(
+  resolverSlotPosicional(['a'], 'a') === 'a' && resolverSlotPosicional(['a', 'c'], 'c') === 'c',
+  'conserva el slot actual si sigue habilitado',
+);
+
 console.log('\n== S5 corrective (gate): payload de la base sintetizada (design §4 "— (base)") ==');
 // La base triple viaja como {tipo:'triple_a'|'triple_b', numero} con padding a
 // 3 cifras; la numérica mantiene la semántica legacy "05"→"005"; el signo solo
@@ -1502,7 +1630,7 @@ ok(recibo.lines[2].estado === 'PENDIENTE', 'apuesta pendiente no pagada → PEND
 ok(recibo.lines[0].premioBs === 300 && recibo.lines[0].premioUsd === 0, 'premio por jugada desde la respuesta de pago');
 ok(recibo.lines[1].premioBs === 0 && recibo.lines[2].premioBs === 0, 'jugadas no pagadas → premio 0');
 ok(recibo.lines[0].jugada === 'Perro #14', `jugada animalitos: «Perro #14» (${recibo.lines[0].jugada})`);
-ok(recibo.lines[2].jugada === 'Triple C #157 SAG', `jugada tripleta zodiacal (${recibo.lines[2].jugada})`);
+ok(recibo.lines[2].jugada === 'Triple C #157 Sagitario', `jugada tripleta zodiacal (${recibo.lines[2].jugada})`);
 ok(recibo.lines[0].game === 'Lotto Activo' && recibo.lines[2].game === 'Triple Zulia', 'game por apuesta');
 ok(recibo.lines[2].amountUsd === 2, 'amountUsd de la apuesta');
 const reciboTripletaAnimalitos = buildReciboLines(
@@ -1523,6 +1651,85 @@ const reciboTripletaAnimalitos = buildReciboLines(
 ok(
   reciboTripletaAnimalitos.lines[0].jugada === 'Tripleta (Perro, Gato, León)',
   `recibo tripleta animalitos (${reciboTripletaAnimalitos.lines[0].jugada})`,
+);
+// Comprobante posicional: modalidad + número + slot (paridad con el ticket).
+const reciboPosicional = buildReciboLines(
+  {
+    apuestas: [
+      {
+        id: 4,
+        estado: 'pendiente',
+        combinacion: { tipo: 'terminal', numero: '05', triple: 'a' },
+        juego: { name: 'Trío Activo' },
+      },
+    ],
+  },
+  [],
+);
+ok(
+  reciboPosicional.lines[0].jugada === 'Terminal #05 Triple A',
+  `comprobante posicional: modalidad + slot (${reciboPosicional.lines[0].jugada})`,
+);
+const reciboSigno = buildReciboLines(
+  {
+    apuestas: [
+      {
+        id: 5,
+        estado: 'pendiente',
+        combinacion: { tipo: 'signo_terminal', numero: '59', signo: 'LEO' },
+      },
+    ],
+  },
+  [],
+);
+ok(
+  !reciboSigno.lines[0].jugada.includes('Triple '),
+  `comprobante signo_terminal: sin slot (${reciboSigno.lines[0].jugada})`,
+);
+const reciboParAB = buildReciboLines(
+  {
+    apuestas: [
+      {
+        id: 6,
+        estado: 'pendiente',
+        combinacion: {
+          modalidad: 'triple_a_b',
+          selecciones: [
+            { tipo: 'triple_a', numero: '045' },
+            { tipo: 'triple_b', numero: '123' },
+          ],
+        },
+        juego: { name: 'Triple Táchira' },
+      },
+    ],
+  },
+  [],
+);
+ok(
+  reciboParAB.lines[0].jugada === 'Par A+B #045 + #123',
+  `comprobante Par A+B: ambos números (${reciboParAB.lines[0].jugada})`,
+);
+const reciboCruzado = buildReciboLines(
+  {
+    apuestas: [
+      {
+        id: 7,
+        estado: 'pendiente',
+        combinacion: {
+          modalidad: 'cruzado',
+          selecciones: [
+            { tipo: 'punta', numero: '05' },
+            { tipo: 'punta', numero: '14' },
+          ],
+        },
+      },
+    ],
+  },
+  [],
+);
+ok(
+  reciboCruzado.lines[0].jugada === 'Cruzado #05 + #14',
+  `comprobante Cruzado: ambas puntas (${reciboCruzado.lines[0].jugada})`,
 );
 // Totales SOLO desde respuestas de pago (nunca de detalles).
 ok(recibo.premioTotalBs === 300 && recibo.premioTotalUsd === 0, `total Bs desde POST /pagos (${recibo.premioTotalBs})`);
@@ -1557,6 +1764,20 @@ ok(
 );
 ok(reprint.lines[1].estado === 'PERDIDA' && reprint.lines[2].estado === 'PENDIENTE', 'reimpresión: jugadas sin pago conservan su estado');
 ok(reprint.lines[1].premioBs === 0 && reprint.lines[2].premioBs === 0, 'reimpresión: jugada sin pago → premio 0');
+// El ingreso de compra NO es premio ni marca PAGADA.
+const soloIngreso = buildReciboLines(
+  { apuestas: [{ id: 8, estado: 'ganadora', combinacion: { animal: 'Perro', numero: 14 } }] },
+  [],
+  { 8: [{ tipo: 'ingreso', amount_bs: 20000, amount_usd: 0 }] },
+);
+ok(soloIngreso.lines[0].estado === 'GANADA', 'comprobante: ingreso de compra no marca PAGADA');
+ok(soloIngreso.lines[0].premioBs === 0, 'comprobante: ingreso de compra no cuenta como premio');
+const ingresoYEgreso = buildReciboLines(
+  { apuestas: [{ id: 8, estado: 'ganadora', combinacion: { animal: 'Perro', numero: 14 } }] },
+  [],
+  { 8: [{ tipo: 'ingreso', amount_bs: 20000, amount_usd: 0 }, { tipo: 'egreso', amount_bs: 600000, amount_usd: 0 }] },
+);
+ok(ingresoYEgreso.lines[0].estado === 'PAGADA' && ingresoYEgreso.lines[0].premioBs === 600000, 'comprobante: solo egreso cuenta como premio pagado');
 ok(reprint.premioTotalBs === 300 && reprint.premioTotalUsd === 0, `reimpresión: total Bs desde pagos registrados (${reprint.premioTotalBs})`);
 // Varios pagos por apuesta (pagos parciales) → se suman por moneda.
 const reprintMulti = buildReciboLines(
