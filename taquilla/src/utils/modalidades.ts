@@ -225,6 +225,20 @@ export function construirCombinacion(
   return combinacion;
 }
 
+/**
+ * Slot por defecto de una modalidad posicional:
+ * - conserva el actual si sigue siendo válido;
+ * - si el juego habilita un solo slot, lo autoselecciona;
+ * - con 0 o >1 slots no hay default (el cajero elige A/B/C).
+ */
+export function resolverSlotPosicional(
+  slots: readonly string[],
+  actual: string | null,
+): string | null {
+  if (actual !== null && slots.includes(actual)) return actual;
+  return slots.length === 1 ? (slots[0] ?? null) : null;
+}
+
 // ─── S6: multi-selección same-draw (contrato §2.2, design §4) ─────────────
 
 /** Entrada de una multi-selección de DOS números (cruzado / Par A+B). */
