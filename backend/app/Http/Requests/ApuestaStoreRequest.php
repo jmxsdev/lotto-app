@@ -18,14 +18,17 @@ class ApuestaStoreRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'juego_id' => 'required|exists:juegos,id',
+            // Identidad por slug (preferido) o id legacy; el slug gana en
+            // ApuestaService::createApuesta cuando ambos viajan.
+            'juego_id' => 'nullable|integer',
+            'juego_slug' => 'nullable|string|max:120',
             'amount_bs' => 'required|numeric|min:0',
             'amount_usd' => 'required|numeric|min:0',
             'sorteo_hora' => 'sometimes|date|after_or_equal:now',
             'metodo_pago' => ['nullable', Rule::in(Pago::METODOS_PAGO)],
         ];
 
-        $juego = Juego::find($this->juego_id);
+        $juego = $this->juegoResuelto();
         if ($juego) {
             $plugin = app(JuegoPluginManager::class)->getPlugin($juego);
             if ($plugin) {
@@ -44,7 +47,7 @@ class ApuestaStoreRequest extends FormRequest
             'sorteo_hora.date' => 'La hora del sorteo debe ser una fecha válida.',
         ];
 
-        $juego = Juego::find($this->juego_id);
+        $juego = $this->juegoResuelto();
         if ($juego) {
             $plugin = app(JuegoPluginManager::class)->getPlugin($juego);
             if ($plugin) {
@@ -64,6 +67,21 @@ class ApuestaStoreRequest extends FormRequest
             if ($bs == 0 && $usd == 0) {
                 $validator->errors()->add('monto', 'Debe ingresar un monto en Bolívares (BS) o Dólares (USD).');
             }
+
+            if (blank($this->input('juego_slug')) && blank($this->input('juego_id'))) {
+                $validator->errors()->add('juego', 'Debe indicar juego_slug o juego_id.');
+            }
         });
+    }
+
+    private function juegoResuelto(): ?Juego
+    {
+        $slug = is_string($this->input('juego_slug')) ? trim($this->input('juego_slug')) : '';
+
+        if ($slug !== '') {
+            return Juego::where('slug', $slug)->first();
+        }
+
+        return Juego::find($this->input('juego_id'));
     }
 }
