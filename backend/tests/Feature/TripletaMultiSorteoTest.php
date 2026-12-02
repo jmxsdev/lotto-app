@@ -368,6 +368,36 @@ class TripletaMultiSorteoTest extends TestCase
         $this->assertCount(1, $data);
         $this->assertSame($apuesta->id, $data[0]['jugadas'][0]['apuesta_id']);
         $this->assertSame(['09:00', '10:00', '11:00'], $data[0]['jugadas'][0]['sorteos']);
-        $this->assertSame(['09:00', '10:00', '11:00'], $data[0]['sorteos']);
+        // El payload de nivel ticket no duplica los sorteos: cada jugada lleva
+        // los suyos (un ticket puede tener tripletas de juegos distintos).
+        $this->assertArrayNotHasKey('sorteos', $data[0]);
+    }
+
+    public function test_tickets_index_y_show_exponen_los_sorteos_de_la_tripleta(): void
+    {
+        $juego = $this->juego();
+        $taquilla = $this->taquilla();
+        $ticket = $this->ticket($taquilla);
+        $fecha = '2026-09-21';
+        $this->tripletaPara($juego, $taquilla, $ticket, $fecha, '08:00', ['Perro', 'Gato', 'León']);
+
+        $service = new ApuestaService;
+        $service->verificarGanadores($this->resultado($juego, $fecha, '09:00', 'Perro', 27));
+        $service->verificarGanadores($this->resultado($juego, $fecha, '10:00', 'Gato', 11));
+        $service->verificarGanadores($this->resultado($juego, $fecha, '11:00', 'León', 5));
+
+        $user = User::where('email', 'super@lotto.com')->firstOrFail();
+        $user->assignRole('super_master');
+
+        // El comprobante de pago se arma desde GET /tickets?ticket_code=...
+        $index = $this->actingAs($user, 'sanctum')->getJson('/api/v1/tickets');
+        $index->assertStatus(200);
+        $item = collect($index->json('data.data'))->firstWhere('id', $ticket->id);
+        $this->assertNotNull($item);
+        $this->assertSame(['09:00', '10:00', '11:00'], $item['apuestas'][0]['sorteos']);
+
+        $show = $this->actingAs($user, 'sanctum')->getJson("/api/v1/tickets/{$ticket->id}");
+        $show->assertStatus(200);
+        $this->assertSame(['09:00', '10:00', '11:00'], $show->json('data.apuestas.0.sorteos'));
     }
 }

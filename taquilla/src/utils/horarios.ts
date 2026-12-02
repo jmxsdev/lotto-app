@@ -8,6 +8,9 @@
  *     (Ctrl+A / `*`), expandirLineas (N horarios ⇒ N apuestas, D2).
  *   - ahoraHHMM, horarioExpirado, filtrarHorariosFuturos,
  *     seleccionadosExpirados (filtro dinámico + bloqueo al expirar, A4).
+ *   - sorteosFuturos, tripletaDisponible, sorteosValidos,
+ *     rangoSorteosValidos, textoSorteosValidos (tripleta de día: qué sorteos
+ *     quedan y cómo se muestra el rango "desde el siguiente hasta el último").
  *   - agruparPorGroupId (resumen agrupado, MH-03).
  *   - indiceSeleccionTrasEliminar (F6: fila a seleccionar tras borrar un
  *     grupo del resumen, KB-07).
@@ -36,8 +39,7 @@ export function horarioExpirado(hora: string, ahora: Date = new Date()): boolean
 
 /** Solo horarios futuros del día: HH:MM > ahora (REQ-MH-04, A4). */
 export function filtrarHorariosFuturos(horarios: readonly string[], ahora: Date = new Date()): string[] {
-  const ahoraStr = ahoraHHMM(ahora);
-  return horarios.filter((h) => h > ahoraStr);
+  return sorteosValidos(horarios, ahora);
 }
 
 /** Seleccionados que ya expiraron (A4: rojo, bloquean añadir, desmarcables). */
@@ -52,8 +54,7 @@ export function seleccionadosExpirados(seleccion: readonly string[], ahora: Date
  * liquida contra 3 sorteos distintos del mismo día.
  */
 export function sorteosFuturos(horarios: readonly string[], ahora: Date = new Date()): number {
-  const ahoraStr = ahoraHHMM(ahora);
-  return horarios.filter((h) => h > ahoraStr).length;
+  return sorteosValidos(horarios, ahora).length;
 }
 
 /**
@@ -81,7 +82,6 @@ export interface RangoSorteos {
   desde: string;
   /** Último sorteo del día. */
   hasta: string;
-  sorteos: string[];
 }
 
 /**
@@ -95,7 +95,7 @@ export function rangoSorteosValidos(
 ): RangoSorteos | null {
   const sorteos = sorteosValidos(horarios, ahora);
   if (sorteos.length === 0) return null;
-  return { desde: sorteos[0], hasta: sorteos[sorteos.length - 1], sorteos };
+  return { desde: sorteos[0], hasta: sorteos[sorteos.length - 1] };
 }
 
 /** Texto del rango: "13:00" si es uno solo, "desde 13:00 hasta 21:00" si no. */
