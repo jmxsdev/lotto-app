@@ -47,6 +47,8 @@ import {
   seleccionadosExpirados,
   sorteosFuturos,
   tripletaDisponible,
+  rangoSorteosValidos,
+  textoSorteosValidos,
   agruparPorGroupId,
   indiceSeleccionTrasEliminar,
 } from '../src/utils/horarios.ts';
@@ -550,6 +552,18 @@ ok(!tripletaDisponible(HORARIOS_DIA, A_17_00), '17:00 → tripleta NO disponible
 ok(sorteosFuturos(HORARIOS_DIA, new Date('2026-12-01T12:00:00Z')) === 11, '08:00 → 11 sorteos futuros');
 ok(!tripletaDisponible([], A_16_30), 'sin horarios → tripleta NO disponible');
 ok(tripletaDisponible(['10:00', '11:00', '12:00'], new Date('2026-12-01T13:00:00Z')), '3 horarios futuros → disponible');
+
+console.log('\n== Tripleta: rango visible de sorteos (desde el siguiente al último) ==');
+const R_12_30 = rangoSorteosValidos(HORARIOS_DIA, new Date('2026-12-01T16:30:00Z'));
+ok(R_12_30?.desde === '13:00' && R_12_30?.hasta === '19:00', `12:30 → desde 13:00 hasta 19:00 (${R_12_30?.desde}-${R_12_30?.hasta})`);
+ok(textoSorteosValidos(HORARIOS_DIA, new Date('2026-12-01T16:30:00Z')) === 'desde 13:00 hasta 19:00', 'texto 12:30 → «desde 13:00 hasta 19:00»');
+const R_13_00 = rangoSorteosValidos(HORARIOS_DIA, new Date('2026-12-01T17:00:00Z'));
+ok(R_13_00?.desde === '14:00' && R_13_00?.hasta === '19:00', `13:00 → desde 14:00 (excluye la hora actual) hasta 19:00 (${R_13_00?.desde}-${R_13_00?.hasta})`);
+ok(textoSorteosValidos(HORARIOS_DIA, new Date('2026-12-01T22:30:00Z')) === '19:00', '18:30 → un solo sorteo (19:00)');
+ok(rangoSorteosValidos(HORARIOS_DIA, new Date('2026-12-01T23:00:00Z')) === null, '19:00 (último) → sin rango');
+ok(textoSorteosValidos([], A_16_30) === '', 'sin horarios → texto vacío');
+const R_16_30 = rangoSorteosValidos(HORARIOS_DIA, A_16_30);
+ok(R_16_30?.desde === '17:00' && R_16_30?.hasta === '19:00', `16:30 → desde 17:00 hasta 19:00 (${R_16_30?.desde}-${R_16_30?.hasta})`);
 
 console.log('\n== PR3a: resumen agrupado por jugada (REQ-MH-03, TF-04, A3) ==');
 const conGrupos = [

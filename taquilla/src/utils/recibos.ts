@@ -29,6 +29,8 @@ export type EstadoRecibo = 'GANADA' | 'PERDIDA' | 'PENDIENTE' | 'PAGADA';
 export interface ReciboLine {
   game: string;
   jugada: string;
+  /** Tripleta: sorteos que acertaron (los 3 resultados liquidados). */
+  sorteos?: string | null;
   estado: EstadoRecibo;
   amountBs: number;
   amountUsd: number;
@@ -63,6 +65,8 @@ export interface ApuestaRecibo {
   amount_usd?: number | null;
   juego?: { name?: string | null } | null;
   combinacion?: string | Record<string, unknown> | null;
+  /** Tripleta liquidada: horas de los 3 resultados que acertaron. */
+  sorteos?: string[] | string | null;
 }
 
 export interface TicketRecibo {
@@ -146,8 +150,12 @@ export function buildReciboLines(
     // `premio` solo existe con un egreso (o la respuesta del POST de pago);
     // un ingreso de compra no marca PAGADA.
     const premio = respuesta?.premio ?? premioDeRegistrados(registrados);
+    const sorteos = Array.isArray(apuesta.sorteos)
+      ? apuesta.sorteos.join(', ')
+      : (apuesta.sorteos ?? null);
     return {
       game: apuesta.juego?.name ?? '',
+      sorteos,
       jugada: formatearJugada({
         tipo,
         animal: tripletaAnimalitos ? null : ((c.animal as string) || null),

@@ -80,6 +80,7 @@ class TicketController extends Controller
             // taquilla → grupo → banca → 5); el front la usa tal cual, sin
             // hardcodear 5.
             $ticket->tiempo_eliminacion_efectivo = $this->apuestaService->getEffectiveTiempoEliminacion($ticket->taquilla_id);
+            $this->adjuntarSorteosMulti($ticket);
 
             return $ticket;
         });
@@ -107,6 +108,7 @@ class TicketController extends Controller
         $ticket->tiene_ganadores = $ticket->ganadoras_count > 0;
         // S2 taquilla-operativa: ventana de anulación efectiva en show también.
         $ticket->tiempo_eliminacion_efectivo = $this->apuestaService->getEffectiveTiempoEliminacion($ticket->taquilla_id);
+        $this->adjuntarSorteosMulti($ticket);
 
         return response()->json(['data' => $ticket]);
     }
@@ -389,6 +391,14 @@ class TicketController extends Controller
 
             $ticketCode = $apuesta->ticket?->ticket_code ?? $apuesta->ticket_code;
             $ticketId = $apuesta->ticket_id;
+            // Tripleta multi-sorteo: horas de los 3 resultados que acertaron
+            // (evidencia de `resultado_ids`), no la hora de venta.
+            $sorteos = Resultado::whereIn('id', $apuesta->resultado_ids ?? [])
+                ->orderBy('hora_sorteo')
+                ->pluck('hora_sorteo')
+                ->map(fn ($hora) => substr((string) $hora, 0, 5))
+                ->values()
+                ->all();
 
             if (! isset($ganadores[$ticketCode])) {
                 $ganadores[$ticketCode] = [
@@ -402,6 +412,7 @@ class TicketController extends Controller
                     'jugadas' => [],
                     'pagado' => $apuesta->ticket?->estado === 'pagada',
                     'ticket_created_at' => $apuesta->ticket?->created_at?->toIso8601String(),
+                    'sorteos' => $sorteos,
                 ];
             }
 
@@ -415,6 +426,7 @@ class TicketController extends Controller
                 'amount_usd' => (float) $apuesta->amount_usd,
                 'total_bs_equivalent' => (float) $apuesta->total_bs_equivalent,
                 'sorteo_hora' => $apuesta->sorteo_hora?->format('Y-m-d H:i:s'),
+                'sorteos' => $sorteos,
                 'premio_bs' => $premioBs,
                 'premio_usd' => $premioUsd,
                 'multiplicador' => (new PremiosEngine)->multiplicadorPara($apuesta->juego, 'tripleta'),
@@ -436,6 +448,29 @@ class TicketController extends Controller
     {
         if (! $user->hasAnyRole(['super_master', 'master', 'agencia', 'grupo', 'banca', 'taquilla'])) {
             abort(403, 'No autorizado.');
+        }
+    }
+
+    /**
+     * Tripleta multi-sorteo: adjunta las horas de los resultados que acertaron
+     * (`resultado_ids`) a cada apuesta, para el comprobante de pago.
+     */
+    private function adjuntarSorteosMulti(Ticket $ticket): void
+    {
+        foreach ($ticket->apuestas as $apuesta) {
+            if (empty($apuesta->resultado_ids)) {
+                continue;
+            }
+
+            $apuesta->setAttribute(
+                'sorteos',
+                Resultado::whereIn('id', $apuesta->resultado_ids)
+                    ->orderBy('hora_sorteo')
+                    ->pluck('hora_sorteo')
+                    ->map(fn ($hora) => substr((string) $hora, 0, 5))
+                    ->values()
+                    ->all()
+            );
         }
     }
 

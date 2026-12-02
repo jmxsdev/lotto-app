@@ -50,6 +50,8 @@ function betLines(line: ReceiptLine, index: number, columns: number): string[] {
   const out = ['  ' + (index + 1) + ' ' + game[0]];
   for (const part of game.slice(1)) out.push('    ' + part);
   out.push(...textField('Jugada', jugadaOf(line), columns));
+  // Tripleta: sorteos que acertaron (los 3 resultados que liquidaron).
+  if (line.sorteos) out.push(...textField('Sorteos', line.sorteos, columns));
   out.push(...textField('Estado', estadoOf(line), columns));
   out.push(...moneyField('Monto', moneyBs(line && line.amountBs), moneyUsd(line && line.amountUsd), columns));
   out.push(...moneyField('Premio', moneyBs(line && line.premioBs), moneyUsd(line && line.premioUsd), columns));

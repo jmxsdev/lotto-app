@@ -343,4 +343,31 @@ class TripletaMultiSorteoTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+    public function test_ganadores_expone_los_sorteos_que_acertaron_la_tripleta(): void
+    {
+        $juego = $this->juego();
+        $taquilla = $this->taquilla();
+        $ticket = $this->ticket($taquilla);
+        $fecha = '2026-09-21';
+        $apuesta = $this->tripletaPara($juego, $taquilla, $ticket, $fecha, '08:00', ['Perro', 'Gato', 'León']);
+
+        $service = new ApuestaService;
+        $service->verificarGanadores($this->resultado($juego, $fecha, '09:00', 'Perro', 27));
+        $service->verificarGanadores($this->resultado($juego, $fecha, '10:00', 'Gato', 11));
+        $service->verificarGanadores($this->resultado($juego, $fecha, '11:00', 'León', 5));
+
+        $user = User::where('email', 'super@lotto.com')->firstOrFail();
+        $user->assignRole('super_master');
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->getJson("/api/v1/tickets/ganadores?fecha={$fecha}");
+
+        $response->assertStatus(200);
+        $data = $response->json('data');
+        $this->assertCount(1, $data);
+        $this->assertSame($apuesta->id, $data[0]['jugadas'][0]['apuesta_id']);
+        $this->assertSame(['09:00', '10:00', '11:00'], $data[0]['jugadas'][0]['sorteos']);
+        $this->assertSame(['09:00', '10:00', '11:00'], $data[0]['sorteos']);
+    }
 }

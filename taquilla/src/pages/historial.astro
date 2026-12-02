@@ -99,6 +99,7 @@ import MainLayout from '../layouts/MainLayout.astro';
         .jugadas-table { width: 100%; border-collapse: collapse; font-size: 13px; }
         .jugadas-table th { background: #f1f3f5; padding: 8px 16px; text-align: left; font-weight: 600; color: #666; font-size: 12px; border-bottom: 1px solid #dee2e6; }
         .jugadas-table td { padding: 10px 16px; border-bottom: 1px solid #e9ecef; }
+        .detalle-sorteos { font-size: 12px; color: #6c757d; margin-top: 3px; }
         .jugada-badge { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 11px; font-weight: 600; }
         .pagination { display: flex; justify-content: center; gap: 8px; margin-top: 20px; flex-wrap: wrap; align-items: center; }
         .page-btn { padding: 8px 14px; border: 1px solid #ddd; background: white; border-radius: 6px; cursor: pointer; font-size: 14px; }
@@ -147,9 +148,14 @@ import MainLayout from '../layouts/MainLayout.astro';
     <script>
         import { apiFetch } from '../utils/apiFetch';
         import { icono } from '../utils/iconos';
-        import { formatearCombinacion, nombresJuegos } from '../utils/ticket';
+        import { formatearCombinacion, nombresJuegos, textoTripletaAnimalitos } from '../utils/ticket';
+        import { cargarCatalogo } from '../utils/catalogo';
+        import { textoSorteosValidos } from '../utils/horarios';
         import { estadoTicket } from '../utils/estados';
         import { serialCoincide } from '../utils/keyboard';
+        import juegosRaw from '../data/juegos.json';
+
+        const catalogoTicket = cargarCatalogo(juegosRaw);
 
         function getStatusClass(estado) {
             switch(estado) {
@@ -244,10 +250,16 @@ import MainLayout from '../layouts/MainLayout.astro';
                                 // ambos números en multi-selección, signo label y
                                 // slot posicional).
                                 const combo = formatearCombinacion(c);
+                                // Tripleta: jugada de día; se muestra el rango de
+                                // sorteos válidos, no un único horario.
+                                const tripleta = textoTripletaAnimalitos(c);
+                                const juego = catalogoTicket.porId.get(a.juego_id ?? a.juego?.id);
+                                const saleTime = a.sorteo_hora ? new Date(a.sorteo_hora) : new Date(t.created_at);
+                                const sorteos = tripleta && juego ? textoSorteosValidos(juego.horarios, saleTime) : '';
                                 return `<tr>
                                     <td>${a.juego?.name || '-'}</td>
-                                    <td>${a.sorteo_hora ? new Date(a.sorteo_hora).toLocaleTimeString('es-VE', {hour:'2-digit',minute:'2-digit'}) : '-'}</td>
-                                    <td>${combo}</td>
+                                    <td>${tripleta ? '-' : (a.sorteo_hora ? new Date(a.sorteo_hora).toLocaleTimeString('es-VE', {hour:'2-digit',minute:'2-digit'}) : '-')}</td>
+                                    <td>${combo}${sorteos ? `<div class="detalle-sorteos">Sorteos: ${sorteos}</div>` : ''}</td>
                                     <td>Bs. ${Number(a.amount_bs||0).toFixed(2)}</td>
                                     <td>$ ${Number(a.amount_usd||0).toFixed(2)}</td>
                                     <td>Bs. ${Number(a.total_bs_equivalent||0).toFixed(2)}</td>
@@ -349,12 +361,18 @@ import MainLayout from '../layouts/MainLayout.astro';
             // pago se imprime desde Tickets Ganadores.
             const lines = (ticket.apuestas || []).map(a => {
                 const c = typeof a.combinacion === 'string' ? JSON.parse(a.combinacion) : (a.combinacion || {});
+                const tripleta = textoTripletaAnimalitos(c);
+                const juego = catalogoTicket.porId.get(a.juego_id ?? a.juego?.id);
+                const saleTime = a.sorteo_hora ? new Date(a.sorteo_hora) : new Date(ticket.created_at);
+                const sorteos = tripleta && juego ? textoSorteosValidos(juego.horarios, saleTime) : null;
                 return {
                     game: a.juego?.name || '',
                     // Mismo formato que el ticket impreso (incluye signo label,
                     // multi-selección y slot posicional).
                     jugada: formatearCombinacion(c),
-                    sorteo: a.sorteo_hora ? new Date(a.sorteo_hora).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }) : '',
+                    // La tripleta no tiene un único horario: se imprime el rango.
+                    sorteo: tripleta ? '' : (a.sorteo_hora ? new Date(a.sorteo_hora).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }) : ''),
+                    sorteos: sorteos || null,
                     amountBs: Number(a.amount_bs || 0),
                     amountUsd: Number(a.amount_usd || 0),
                 };

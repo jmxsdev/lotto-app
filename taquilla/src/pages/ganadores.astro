@@ -127,10 +127,14 @@ import Icon from '../components/ui/Icon.astro';
                             // Mismo formato que el ticket impreso (incluye
                             // multi-selección, signo label y slot posicional).
                             const combo = formatearCombinacion(c);
+                            const sorteos = Array.isArray(j.sorteos)
+                                ? j.sorteos.join(', ')
+                                : (j.sorteos || '');
                             return `<div class="ganador-detail-row">
                                 <div class="detail-left">
                                     <div class="detail-combo">${combo}</div>
                                     <div class="detail-meta">Sorteo: ${sorteo} · ${mult}x</div>
+                                    ${sorteos ? `<div class="detail-meta">Sorteos: ${sorteos}</div>` : ''}
                                 </div>
                                 <div class="detail-amounts">
                                     <div class="detail-jugado">Jugado: ${jugadoBs > 0 ? 'Bs. ' + jugadoBs.toFixed(2) : ''}${jugadoUsd > 0 ? ' $' + jugadoUsd.toFixed(2) : ''}</div>

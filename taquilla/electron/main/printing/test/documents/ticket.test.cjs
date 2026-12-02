@@ -122,3 +122,22 @@ test('render usa doble altura para el título y no emite doble ancho', () => {
   assert.ok(hex.includes('1b7402'), 'cp850 se selecciona con ESC t 2');
   assert.ok(hex.endsWith('1b64031d564200'), 'cierra con feed 3 y corte parcial');
 });
+
+test('32 columnas: tripleta imprime el rango de sorteos válidos', () => {
+  const data = {
+    ticketCode: 'T1T2T3',
+    date: '09/11/2026',
+    time: '18:30:00',
+    game: 'Cazaloton',
+    lines: [{
+      game: 'Cazaloton',
+      jugada: 'Tripleta (Perro, Gato, León)',
+      sorteos: 'desde 19:00 hasta 21:00',
+      amountBs: 20,
+      amountUsd: 0,
+    }],
+  };
+  const text = buildLines(data, CFG_32).join('\n');
+  assert.match(text, /Sorteos: desde 19:00/);
+  assert.match(text, /21:00/);
+});

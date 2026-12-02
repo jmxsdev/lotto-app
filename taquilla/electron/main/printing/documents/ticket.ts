@@ -48,6 +48,10 @@ function stackedBet(line: TicketLine, index: number, columns: number): string[] 
   if (parts.length > 1) {
     for (const part of wrap(parts.slice(1).join(' '), columns - INDENT.length)) lines.push(INDENT + part);
   }
+  // Tripleta: rango/lista de sorteos válidos (desde el siguiente al último).
+  if (line.sorteos) {
+    for (const part of wrap(`Sorteos: ${line.sorteos}`, columns - INDENT.length)) lines.push(INDENT + part);
+  }
   return lines.concat(moneyLines(line, columns));
 }
 
@@ -68,6 +72,9 @@ function tableLines(linesData: TicketLine[], columns: number, multiGame: boolean
       : [String(index + 1), ' ' + parts[0], formatMoney(line.amountBs), formatMoney(line.amountUsd)];
     out.push(row(cells, widths, aligns, columns));
     for (const part of parts.slice(1)) out.push('   ' + part);
+    if (line.sorteos) {
+      for (const part of wrap(`Sorteos: ${line.sorteos}`, columns - 3)) out.push('   ' + part);
+    }
   });
   return out;
 }
