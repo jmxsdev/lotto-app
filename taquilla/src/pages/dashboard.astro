@@ -1407,6 +1407,9 @@ import Icon from '../components/ui/Icon.astro';
     import { icono } from '../utils/iconos';
     import { initAutoUpdate } from '../utils/autoUpdate';
     import { monedaDelTicket, opcionesPago, metodoValido, labelTipoPago, hayMezclaDeMonedas } from '../utils/tipoPagoVenta';
+    // Identidad de venta aislada en su propio import para no ensanchar el
+    // bloque de horarios que otras ramas también tocan.
+    import { identidadJuegoParaVenta } from '../utils/horarios';
     import juegosRaw from '../data/juegos.json';
     import logosRaw from '../data/logos.json';
 
@@ -2530,6 +2533,9 @@ import Icon from '../components/ui/Icon.astro';
           : (selectedAnimal ? selectedAnimal.label : null);
         const baseLinea = {
           juegoId: game.id,
+          // El backend resuelve el juego por slug: los ids del catálogo
+          // embebido no siempre coinciden con una BD sembrada desde cero.
+          juegoSlug: game.slug,
           juegoName: game.nombre,
           juegoType: game.tipo,
           numero: numero,
@@ -2681,7 +2687,9 @@ import Icon from '../components/ui/Icon.astro';
       printBtn.disabled = true;
       try {
         const lines = ticketLines.map(line => ({
-          juego_id: line.juegoId,
+          // `juego_id` legacy + `juego_slug` estable; sin slug se omite y el
+          // backend cae a `juego_id` (líneas guardadas por una versión anterior).
+          ...identidadJuegoParaVenta(line),
           // S5: si la línea lleva el payload single-draw ya armado
           // (construirCombinacion en addLine), se manda tal cual; si no, se
           // deriva el shape legacy (triple/animal).

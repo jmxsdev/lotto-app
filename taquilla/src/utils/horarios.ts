@@ -120,6 +120,8 @@ export function marcarTodosVisibles(visibles: readonly string[]): string[] {
 /** Base de una línea de apuesta antes de expandir por horarios (A3). */
 export interface LineaBase {
   juegoId: number;
+  /** Identidad estable del juego: el backend resuelve por slug, no por id. */
+  juegoSlug: string;
   juegoName: string;
   juegoType: string;
   numero: string;
@@ -134,6 +136,21 @@ export interface LineaBase {
 export interface LineaExpandida extends LineaBase {
   groupId: string;
   horario: string;
+}
+
+/**
+ * Identidad del juego para el POST de venta: `juego_id` es el contrato legacy
+ * y `juego_slug` la identidad estable. Sin slug, la propiedad se omite para
+ * que el backend caiga a `juego_id` (líneas de versiones anteriores).
+ */
+export function identidadJuegoParaVenta(linea: {
+  juegoId: number;
+  juegoSlug?: string | null;
+}): { juego_id: number; juego_slug?: string } {
+  const identidad: { juego_id: number; juego_slug?: string } = { juego_id: linea.juegoId };
+  const slug = typeof linea.juegoSlug === 'string' ? linea.juegoSlug.trim() : '';
+  if (slug !== '') identidad.juego_slug = slug;
+  return identidad;
 }
 
 /**
