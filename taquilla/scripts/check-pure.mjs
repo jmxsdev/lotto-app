@@ -188,6 +188,9 @@ const selComodin = seleccionarOpcion({ numero: null, label: 'Leoncito (comodín 
 ok(selComodin.numero === null && selComodin.value === 'comodin-a', 'comodín: numero null y value canónico');
 ok(seleccionarOpcion({ numero: Number.NaN, label: 'X', value: 'x' }).numero === null, 'NaN se normaliza a null (nunca viaja NaN)');
 ok(seleccionarOpcion({ numero: undefined, label: 'X', value: 'x' }).numero === null, 'undefined se normaliza a null');
+ok(seleccionarOpcion({ numero: '27', label: 'X', value: 'x' }).numero === 27, 'string numérico del DOM se normaliza a number');
+ok(seleccionarOpcion({ numero: 'abc', label: 'X', value: 'x' }).numero === null, 'string no numérico se normaliza a null');
+ok(seleccionarOpcion({ numero: 0, label: 'X', value: 'x' }).numero === 0, '0 es un número válido (no se confunde con null)');
 
 console.log('\n== normalizarLabel (NFD, diacríticos, minúsculas) ==');
 const casosAcentos = {
