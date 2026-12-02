@@ -175,3 +175,26 @@ export function indiceSeleccionTrasEliminar(totalGrupos: number, indiceEliminado
   if (totalGrupos <= 1) return null;
   return Math.min(indiceEliminado, totalGrupos - 2);
 }
+/** Estado visual de la tripleta según el corte de 3 sorteos futuros. */
+export interface EstadoTripletaUI {
+  disponible: boolean;
+  /** Leyenda de corte; null cuando la tripleta está disponible. */
+  mensajeCorte: string | null;
+}
+
+/**
+ * Fuente única del estado visual de la tripleta (botón deshabilitado +
+ * leyenda). Se usa al renderizar la modalidad, al refrescar el timer de 15 s y
+ * al decidir si la selección está completa.
+ */
+export function estadoTripletaUI(
+  horarios: readonly string[],
+  ahora: Date = new Date(),
+  minimo = 3,
+): EstadoTripletaUI {
+  const disponible = tripletaDisponible(horarios, ahora, minimo);
+  return {
+    disponible,
+    mensajeCorte: disponible ? null : 'La tripleta está cerrada: no quedan 3 sorteos futuros del día.',
+  };
+}

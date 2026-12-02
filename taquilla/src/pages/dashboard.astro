@@ -797,6 +797,21 @@ import Icon from '../components/ui/Icon.astro';
       font-size: 12px;
     }
 
+    .modalidad-btn[disabled] {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .tripleta-corte {
+      margin: 8px 0;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #fff4e5;
+      color: #b26a00;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
     .horario-item {
       padding: 6px 10px;
       border-radius: 6px;
@@ -1386,6 +1401,9 @@ import Icon from '../components/ui/Icon.astro';
     import { formatearJugada, nombresJuegos, textoTripletaAnimalitos, labelTriple, triplePosicional } from '../utils/ticket';
     import { calcularVuelto } from '../utils/vuelto';
     import { indiceDestinoFila, indiceDestinoColumna } from '../utils/gridNav';
+    // Import aislado: el bloque de horarios lo comparten otras ramas y un
+    // cambio ahí produce conflicto al integrar.
+    import { estadoTripletaUI } from '../utils/horarios';
     import { icono } from '../utils/iconos';
     import { initAutoUpdate } from '../utils/autoUpdate';
     import { monedaDelTicket, opcionesPago, metodoValido, labelTipoPago, hayMezclaDeMonedas } from '../utils/tipoPagoVenta';
@@ -1759,14 +1777,18 @@ import Icon from '../components/ui/Icon.astro';
       const modo = modalidadAnimalitos || 'base';
       const mult = tripletaDef.multiplicador !== null ? ' ' + tripletaDef.multiplicador + '×' : '';
       const rangoTripleta = modo === 'tripleta' ? textoSorteosValidos(juego.horarios) : '';
+      const tripletaUI = estadoTripletaUI(juego.horarios);
+      const tripletaOk = tripletaUI.disponible;
       let html =
         '<div class="modalidad-label">Seleccione modalidad:</div>' +
         '<div class="modalidad-grid" data-zona="seleccion">' +
         '<button class="modalidad-btn' + (modo === 'base' ? ' selected' : '') + '" data-modo="base" tabindex="-1">Animalito</button>' +
-        '<button class="modalidad-btn' + (modo === 'tripleta' ? ' selected' : '') + '" data-modo="tripleta" tabindex="-1">Tripleta' + mult + '</button>' +
+        '<button class="modalidad-btn' + (modo === 'tripleta' ? ' selected' : '') + '" data-modo="tripleta" tabindex="-1"'
+          + (tripletaOk ? '' : ' disabled aria-disabled="true"') + '>Tripleta' + mult + '</button>' +
         '</div>' +
+        '<div class="tripleta-corte" id="tripleta-corte" style="display:' + (tripletaOk ? 'none' : 'block') + '">' + (tripletaUI.mensajeCorte ?? '') + '</div>' +
         (modo === 'tripleta'
-          ? '<div class="tripleta-contador" id="tripleta-contador">Seleccionados: ' + seleccionesAnimales.length + '/3</div>' +
+          ? '<div class="tripleta-contador" id="tripleta-contador" style="display:' + (tripletaOk ? 'block' : 'none') + '">Seleccionados: ' + seleccionesAnimales.length + '/3</div>' +
             (rangoTripleta
               ? '<div class="tripleta-rango">Sorteos válidos: ' + rangoTripleta + '</div>'
               : '<div class="tripleta-rango">Sin sorteos suficientes para tripleta</div>')
@@ -2058,9 +2080,11 @@ import Icon from '../components/ui/Icon.astro';
           listo = tripleListo && (!modalidadNueva.requiereSigno || selectedSigno !== null);
         }
       } else if (juego.familia === 'animalitos') {
-        // S6: en modo tripleta la selección está completa con 3/3 animales.
+        // S6: en modo tripleta la selección está completa con 3/3 animales y
+        // la modalidad debe seguir disponible (corte de 3 sorteos futuros).
+        const tripletaOk = modalidadAnimalitos !== 'tripleta' || estadoTripletaUI(juego.horarios).disponible;
         listo = modalidadAnimalitos === 'tripleta'
-          ? seleccionesAnimales.length === 3
+          ? seleccionesAnimales.length === 3 && tripletaOk
           : selectedAnimal !== null;
       } else if (juego.familia === 'zodiacal') {
         listo = tripleModalidad !== null && (tripleModalidad !== 'triple_c' || selectedSigno !== null);
@@ -2109,6 +2133,27 @@ import Icon from '../components/ui/Icon.astro';
       return filtrarHorariosFuturos(horariosCache.map(h => h.hora));
     }
 
+    // Estado visual de la tripleta cuando pasa el corte (ya no quedan 3
+    // sorteos futuros): botón deshabilitado + leyenda, sin borrar la selección
+    // que el cajero ya tenía. Se refresca con el timer de 15 s.
+    function actualizarEstadoTripleta() {
+      const juego = juegoActivo();
+      if (!juego || juego.tipo !== 'animalitos') return;
+      const estado = estadoTripletaUI(juego.horarios);
+      const boton = document.querySelector('#seleccion-content .modalidad-btn[data-modo="tripleta"]');
+      if (boton) {
+        boton.disabled = !estado.disponible;
+        boton.setAttribute('aria-disabled', String(!estado.disponible));
+      }
+      const aviso = document.getElementById('tripleta-corte');
+      if (aviso) {
+        aviso.style.display = estado.disponible ? 'none' : 'block';
+        if (estado.mensajeCorte) aviso.textContent = estado.mensajeCorte;
+      }
+      const contador = document.getElementById('tripleta-contador');
+      if (contador) contador.style.display = estado.disponible ? 'block' : 'none';
+    }
+
     function renderHorariosGrid() {
       const container = document.getElementById('horarios-grid');
       const juego = juegoActivo();
@@ -2120,6 +2165,7 @@ import Icon from '../components/ui/Icon.astro';
           ? '<div class="tripleta-rango">Sorteos válidos: ' + texto + '<br><span class="tripleta-rango-sub">Se juega contra todos los sorteos del día desde la venta.</span></div>'
           : '<div class="tripleta-rango">Sin sorteos suficientes para tripleta</div>';
         renderHorarioAviso();
+        actualizarEstadoTripleta();
         return;
       }
       const visibles = horariosVisibles();
@@ -3504,6 +3550,9 @@ import Icon from '../components/ui/Icon.astro';
       // re-renderiza la lista; los seleccionados que expiran pasan a rojo y
       // el aviso #qt-horario-aviso se actualiza.
       setInterval(() => {
+        // El corte de tripleta debe refrescarse también fuera de la columna
+        // de horarios: el botón/leyenda viven en la columna de selección.
+        actualizarEstadoTripleta();
         if (columnMode !== 'horarios') return;
         // FIX-2: preserva el foco del roving focus a través del re-render
         // (mismo patrón que marcarTodosHorarios): si el foco estaba en la
