@@ -26,6 +26,7 @@ import {
   premios,
   modalidadesDe,
   normalizarPremios,
+  seleccionarOpcion,
 } from '../src/utils/catalogo.ts';
 import { buildZoneGraph, routeKey, KEYMAP, esFKey, zonaHorizontal, zonaPendienteSeleccion } from '../src/utils/keyboard.ts';
 import {
@@ -179,6 +180,14 @@ ok(catalogo.porId.size === 20, `índice porId: 20 (${catalogo.porId.size})`);
 ok(catalogo.porSlug.size === 20, `índice porSlug: 20 (${catalogo.porSlug.size})`);
 ok(catalogo.porId.get(1)?.slug === 'lotto-activo', 'porId[1] → lotto-activo');
 ok(catalogo.porSlug.get('triple-zulia')?.id === 2, 'porSlug[triple-zulia] → id 2');
+
+console.log('\n== selectedAnimal: constructor único (null, nunca NaN) ==');
+const selPerro = seleccionarOpcion({ numero: 27, label: 'Perro', value: 'perro' });
+ok(selPerro.numero === 27 && selPerro.label === 'Perro' && selPerro.value === 'perro', 'animal normal conserva número/label/value');
+const selComodin = seleccionarOpcion({ numero: null, label: 'Leoncito (comodín A)', value: 'comodin-a' });
+ok(selComodin.numero === null && selComodin.value === 'comodin-a', 'comodín: numero null y value canónico');
+ok(seleccionarOpcion({ numero: Number.NaN, label: 'X', value: 'x' }).numero === null, 'NaN se normaliza a null (nunca viaja NaN)');
+ok(seleccionarOpcion({ numero: undefined, label: 'X', value: 'x' }).numero === null, 'undefined se normaliza a null');
 
 console.log('\n== normalizarLabel (NFD, diacríticos, minúsculas) ==');
 const casosAcentos = {

@@ -1361,7 +1361,7 @@ import Icon from '../components/ui/Icon.astro';
   <script>
     import { apiFetch } from '../utils/apiFetch';
     import { getFingerprint } from '../utils/device';
-    import { cargarCatalogo, buscarPorDigito, crearBuscadorDigitos, signoPorPosicion, normalizarNumeroTriple, premios } from '../utils/catalogo';
+    import { cargarCatalogo, buscarPorDigito, crearBuscadorDigitos, signoPorPosicion, normalizarNumeroTriple, premios, seleccionarOpcion } from '../utils/catalogo';
     import { buildZoneGraph, routeKey, zonaHorizontal, zonaPendienteSeleccion } from '../utils/keyboard';
     import { teclasLegend } from '../utils/keyboard';
     import { serialCoincide, ultimoTicketPendiente } from '../utils/keyboard';
@@ -1797,11 +1797,8 @@ import Icon from '../components/ui/Icon.astro';
               selectedAnimal = null;
             } else {
               const numeroRaw = el.dataset.numero;
-              selectedAnimal = {
-                value: el.dataset.value,
-                numero: numeroRaw === 'null' || numeroRaw === '' ? null : parseInt(numeroRaw),
-                label: label,
-              };
+              const numero = numeroRaw === 'null' || numeroRaw === '' ? null : parseInt(numeroRaw, 10);
+              selectedAnimal = seleccionarOpcion({ numero, label, value: el.dataset.value });
             }
             renderAnimalitosConTripleta();
           }
@@ -1919,19 +1916,15 @@ import Icon from '../components/ui/Icon.astro';
       }).join('');
       container.querySelectorAll('.animal-check').forEach(el => {
         el.addEventListener('click', () => {
-          const num = parseInt(el.dataset.numero);
+          const numeroRaw = el.dataset.numero;
+          const numero = numeroRaw === 'null' || numeroRaw === '' ? null : parseInt(numeroRaw, 10);
           const label = el.dataset.label;
           if (selectedAnimal && selectedAnimal.label === label) {
             selectedAnimal = null;
           } else {
-            selectedAnimal = {
-              numero: num,
-              label: label,
-              // Selva Plus (comodín A/B): `numero` es null y el backend
-              // identifica la jugada por su `value` canónico. Sin este campo
-              // el POST viajaba como `{animal: undefined}` → `{}`.
-              value: el.dataset.value,
-            };
+            // Constructor único: `numero` null para comodines (nunca NaN) y
+            // `value` canónico para el backend.
+            selectedAnimal = seleccionarOpcion({ numero, label, value: el.dataset.value });
           }
           renderAnimales();
           updateColumnMode();
@@ -3281,7 +3274,7 @@ import Icon from '../components/ui/Icon.astro';
       const unica = coincidencias.length === 1 ? coincidencias[0] : null;
       if (unica) {
         // Conserva `value` (comodines Selva A/B: numero null + value canónico).
-        selectedAnimal = { numero: unica.numero, label: unica.label, value: unica.value };
+        selectedAnimal = seleccionarOpcion(unica);
       }
       renderAnimales();
       const card = document.querySelector('#seleccion-content .animal-check[data-numero="' + coincidencias[0].numero + '"]');
@@ -3602,7 +3595,7 @@ import Icon from '../components/ui/Icon.astro';
         const animal = animalesCache.find(a => a.numero === val);
         if (animal) {
           // Conserva `value` (comodines Selva A/B: numero null + value canónico).
-          selectedAnimal = { numero: animal.numero, label: animal.label, value: animal.value };
+          selectedAnimal = seleccionarOpcion(animal);
           renderAnimales();
           updateColumnMode();
         }

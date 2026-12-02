@@ -19,6 +19,28 @@ export type TipoJuego = 'animalitos' | 'tripletas';
 
 export type FamiliaOpciones = 'animalitos' | 'zodiacal' | 'numerica' | 'terminal';
 
+export interface OpcionSeleccionada {
+  numero: number | null;
+  label: string;
+  value: string;
+}
+
+/**
+ * Constructor único de `selectedAnimal` para el dashboard. Normaliza
+ * `numero` a `number | null` (nunca NaN): los comodines Selva A/B viajan con
+ * `numero: null` y `value` canónico.
+ */
+export function seleccionarOpcion(opcion: {
+  numero?: number | null;
+  label: string;
+  value: string;
+}): OpcionSeleccionada {
+  const numero = typeof opcion.numero === 'number' && Number.isFinite(opcion.numero)
+    ? opcion.numero
+    : null;
+  return { numero, label: opcion.label, value: opcion.value };
+}
+
 export interface OpcionCatalogo {
   numero: number | null;
   label: string;
