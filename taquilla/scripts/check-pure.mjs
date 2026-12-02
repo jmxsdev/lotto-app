@@ -82,6 +82,7 @@ import {
   resolverSlotPosicional,
   DEFS,
 } from '../src/utils/modalidades.ts';
+import { identidadJuegoParaVenta } from '../src/utils/horarios.ts';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const rutaJson = join(AQUI, '..', 'src', 'data', 'juegos.json');
@@ -525,6 +526,20 @@ ok(expandidas.every((l) => l.groupId === 'g1'), 'todas las líneas del grupo con
 ok(expandidas[0].animal === 'Perro' && expandidas[0].juegoId === 1, 'la base se copia por línea');
 ok(expandidas.every((l) => l.juegoSlug === 'lotto-activo'), 'cada línea expandida conserva el slug del juego (identidad estable)');
 ok(expandirLineas(baseLinea, [], 'g2').length === 0, '0 horarios ⇒ 0 líneas');
+
+console.log('\n== venta: identidad del juego en el POST ==');
+ok(
+  JSON.stringify(identidadJuegoParaVenta({ juegoId: 1, juegoSlug: 'lotto-activo' })) === JSON.stringify({ juego_id: 1, juego_slug: 'lotto-activo' }),
+  'slug presente → juego_id + juego_slug',
+);
+ok(
+  JSON.stringify(identidadJuegoParaVenta({ juegoId: 1 })) === JSON.stringify({ juego_id: 1 }),
+  'sin slug → solo juego_id (legacy)',
+);
+ok(
+  JSON.stringify(identidadJuegoParaVenta({ juegoId: 1, juegoSlug: '  ' })) === JSON.stringify({ juego_id: 1 }),
+  'slug vacío → solo juego_id',
+);
 
 console.log('\n== PR3a: filtrado dinámico y expiración (REQ-MH-04, A4) ==');
 // 2026-09-17T18:30:00Z = 14:30 en America/Caracas (UTC-4, sin DST).

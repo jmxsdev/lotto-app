@@ -104,6 +104,21 @@ export interface LineaExpandida extends LineaBase {
 }
 
 /**
+ * Identidad del juego para el POST de venta: `juego_id` es el contrato legacy
+ * y `juego_slug` la identidad estable. Sin slug, la propiedad se omite para
+ * que el backend caiga a `juego_id` (líneas de versiones anteriores).
+ */
+export function identidadJuegoParaVenta(linea: {
+  juegoId: number;
+  juegoSlug?: string | null;
+}): { juego_id: number; juego_slug?: string } {
+  const identidad: { juego_id: number; juego_slug?: string } = { juego_id: linea.juegoId };
+  const slug = typeof linea.juegoSlug === 'string' ? linea.juegoSlug.trim() : '';
+  if (slug !== '') identidad.juego_slug = slug;
+  return identidad;
+}
+
+/**
  * Expande N horarios en N líneas de apuesta (REQ-MH-02, REQ-TF-01, D2): cada
  * línea repite la base (monto completo) y lleva su horario y el groupId del
  * grupo que comparte la jugada.
