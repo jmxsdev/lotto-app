@@ -50,7 +50,8 @@ class Grupo extends Model
 
     public function operador(): MorphOne
     {
-        return $this->morphOne(Operador::class, 'entidad', 'entidad_tipo', 'entidad_id');
+        return $this->morphOne(Operador::class, 'entidad', 'entidad_tipo', 'entidad_id')
+            ->where('active', true);
     }
 
     public function juegoLimites()

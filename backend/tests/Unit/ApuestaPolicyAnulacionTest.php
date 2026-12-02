@@ -255,7 +255,7 @@ class ApuestaPolicyAnulacionTest extends TestCase
 
         // master: solo si administra la banca de la apuesta (#84, caso 2).
         $master = $this->usuario('master');
-        $this->banca->update(['master_id' => $master->id]);
+        $this->banca->update(['master_id' => $this->masterEntityFor($master)->id]);
 
         $this->assertNull(
             $this->policy->motivoNoAnulable($master, $apuesta),
@@ -276,7 +276,7 @@ class ApuestaPolicyAnulacionTest extends TestCase
 
         $otraBanca = Banca::factory()->create();
         $deOtraBanca = $this->usuario('master');
-        $otraBanca->update(['master_id' => $deOtraBanca->id]);
+        $otraBanca->update(['master_id' => $this->masterEntityFor($deOtraBanca)->id]);
 
         $this->assertSame(
             ApuestaPolicy::MOTIVO_SIN_OWNERSHIP,

@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -107,17 +107,27 @@ class User extends Authenticatable
      * Bancas que este usuario administra como super banca (master).
      *
      * El vínculo vive en `bancas.master_id`, que apunta a `masters.id`.
-     * La clave local `master_entity_id` resuelve la entidad master del
-     * operador; para usuarios que no son master devuelve null.
+     * Se resuelve a través del operador activo para que la relación funcione
+     * con eager loading, `whereHas` y `withCount` sin depender de un accessor
+     * como clave local.
      */
-    public function bancas(): HasMany
+    public function bancas(): HasManyThrough
     {
-        return $this->hasMany(Banca::class, 'master_id', 'master_entity_id');
+        return $this->hasManyThrough(
+            Banca::class,
+            Operador::class,
+            'user_id',
+            'master_id',
+            'id',
+            'entidad_id',
+        )
+            ->where('operadores.entidad_tipo', 'master')
+            ->where('operadores.active', true);
     }
 
     public function operador(): HasOne
     {
-        return $this->hasOne(Operador::class);
+        return $this->hasOne(Operador::class)->where('active', true);
     }
 
     public function getMasterEntityIdAttribute(): ?int
@@ -185,15 +195,7 @@ class User extends Authenticatable
      */
     public function masterBancaIds(): Collection
     {
-        $masterId = $this->master_entity_id;
-
-        if ($masterId === null) {
-            return collect();
-        }
-
-        return Banca::query()
-            ->where('master_id', $masterId)
-            ->pluck('id');
+        return $this->bancas()->pluck('bancas.id');
     }
 
     /**

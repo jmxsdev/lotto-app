@@ -61,11 +61,13 @@ class AgenciaModelTest extends TestCase
 
     public function test_master_banca_ids_devuelve_solo_bancas_del_master()
     {
-        $master = User::where('email', 'master@lotto.com')->first();
+        $master = User::factory()->withRole('master')->create();
         $super = User::where('email', 'super@lotto.com')->first();
 
-        $banca1 = Banca::factory()->create(['name' => 'Banca Master 1', 'code' => 'BM101', 'master_id' => $master->id]);
-        $banca2 = Banca::factory()->create(['name' => 'Banca Master 2', 'code' => 'BM102', 'master_id' => $master->id]);
+        $masterEntity = $this->masterEntityFor($master);
+
+        $banca1 = Banca::factory()->create(['name' => 'Banca Master 1', 'code' => 'BM101', 'master_id' => $masterEntity->id]);
+        $banca2 = Banca::factory()->create(['name' => 'Banca Master 2', 'code' => 'BM102', 'master_id' => $masterEntity->id]);
         Banca::factory()->create(['name' => 'Banca Ajena', 'code' => 'BM103']);
 
         $ids = $master->masterBancaIds();
@@ -78,11 +80,13 @@ class AgenciaModelTest extends TestCase
         $this->assertCount(0, $super->masterBancaIds());
     }
 
-    public function test_banca_master_relacion_devuelve_usuario()
+    public function test_banca_master_relacion_devuelve_entidad_master()
     {
         $master = User::where('email', 'master@lotto.com')->first();
-        $banca = Banca::factory()->create(['name' => 'Banca Rel', 'code' => 'BREL', 'master_id' => $master->id]);
+        $masterEntity = $this->masterEntityFor($master);
+        $banca = Banca::factory()->create(['name' => 'Banca Rel', 'code' => 'BREL', 'master_id' => $masterEntity->id]);
 
-        $this->assertEquals($master->id, $banca->master->id);
+        $this->assertEquals($masterEntity->id, $banca->master->id);
+        $this->assertEquals($master->id, $banca->master->operador->user_id);
     }
 }

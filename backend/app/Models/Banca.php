@@ -25,6 +25,8 @@ class Banca extends Model
         'active' => 'boolean',
     ];
 
+    protected $hidden = ['laravel_through_key'];
+
     // Relaciones
     public function creator()
     {
@@ -53,7 +55,8 @@ class Banca extends Model
 
     public function operador(): MorphOne
     {
-        return $this->morphOne(Operador::class, 'entidad', 'entidad_tipo', 'entidad_id');
+        return $this->morphOne(Operador::class, 'entidad', 'entidad_tipo', 'entidad_id')
+            ->where('active', true);
     }
 
     public function juegoLimites()

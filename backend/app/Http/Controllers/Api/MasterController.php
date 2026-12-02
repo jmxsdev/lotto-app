@@ -28,19 +28,25 @@ class MasterController extends Controller
             abort(403, 'No tienes permiso para listar masters.');
         }
 
+        $perPage = max(1, min((int) $request->integer('per_page', 15), 100));
+
         $masters = $query
-            ->with(['operador.user.roles', 'bancas'])
+            ->with([
+                'operador.user.roles',
+                'bancas' => fn ($q) => $q->select('id', 'master_id', 'name', 'code'),
+            ])
             ->orderBy('name')
-            ->get()
-            ->map(fn (Master $master): array => [
-                'id' => $master->id,
-                'name' => $master->name,
-                'code' => $master->code,
-                'active' => (bool) ($master->operador?->user?->active ?? false),
-                'entity_active' => $master->active,
-                'user' => $master->operador?->user,
-                'bancas' => $master->bancas,
-            ]);
+            ->paginate($perPage);
+
+        $masters->getCollection()->transform(fn (Master $master): array => [
+            'id' => $master->id,
+            'name' => $master->name,
+            'code' => $master->code,
+            'user_active' => (bool) ($master->operador?->user?->active ?? false),
+            'entity_active' => (bool) $master->active,
+            'user' => $master->operador?->user,
+            'bancas' => $master->bancas,
+        ]);
 
         return response()->json($masters);
     }
