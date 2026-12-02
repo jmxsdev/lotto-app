@@ -2446,6 +2446,9 @@ import Icon from '../components/ui/Icon.astro';
           : (selectedAnimal ? selectedAnimal.label : null);
         const baseLinea = {
           juegoId: game.id,
+          // El backend resuelve el juego por slug: los ids del catálogo
+          // embebido no siempre coinciden con una BD sembrada desde cero.
+          juegoSlug: game.slug,
           juegoName: game.nombre,
           juegoType: game.tipo,
           numero: numero,
@@ -2597,6 +2600,9 @@ import Icon from '../components/ui/Icon.astro';
       try {
         const lines = ticketLines.map(line => ({
           juego_id: line.juegoId,
+          // Identidad estable; las líneas guardadas por una versión anterior
+          // no lo traen y el backend cae a `juego_id`.
+          juego_slug: line.juegoSlug,
           // S5: si la línea lleva el payload single-draw ya armado
           // (construirCombinacion en addLine), se manda tal cual; si no, se
           // deriva el shape legacy (triple/animal).

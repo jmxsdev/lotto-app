@@ -85,6 +85,8 @@ export function marcarTodosVisibles(visibles: readonly string[]): string[] {
 /** Base de una línea de apuesta antes de expandir por horarios (A3). */
 export interface LineaBase {
   juegoId: number;
+  /** Identidad estable del juego: el backend resuelve por slug, no por id. */
+  juegoSlug: string;
   juegoName: string;
   juegoType: string;
   numero: string;

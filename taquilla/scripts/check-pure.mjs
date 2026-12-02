@@ -507,6 +507,7 @@ ok(JSON.stringify(marcarTodosVisibles([])) === JSON.stringify([]), 'marcarTodosV
 console.log('\n== PR3a: expansión a N apuestas (REQ-MH-02, REQ-TF-01, D2) ==');
 const baseLinea = {
   juegoId: 1,
+  juegoSlug: 'lotto-activo',
   juegoName: 'Lotto Activo',
   juegoType: 'animalitos',
   numero: '27',
@@ -522,6 +523,7 @@ ok(expandidas.every((l) => l.monto === 10), 'cada línea con monto completo (10)
 ok(expandidas[0].horario === '14:00' && expandidas[1].horario === '17:00', 'línea 1 → 14:00, línea 2 → 17:00');
 ok(expandidas.every((l) => l.groupId === 'g1'), 'todas las líneas del grupo con el mismo groupId');
 ok(expandidas[0].animal === 'Perro' && expandidas[0].juegoId === 1, 'la base se copia por línea');
+ok(expandidas.every((l) => l.juegoSlug === 'lotto-activo'), 'cada línea expandida conserva el slug del juego (identidad estable)');
 ok(expandirLineas(baseLinea, [], 'g2').length === 0, '0 horarios ⇒ 0 líneas');
 
 console.log('\n== PR3a: filtrado dinámico y expiración (REQ-MH-04, A4) ==');
