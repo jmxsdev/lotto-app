@@ -5,6 +5,70 @@ Todas las versiones notables de la Taquilla se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) y el
 versionado es [SemVer](https://semver.org/lang/es/).
 
+## [2.2.0] — 2026-12-02
+
+Release de Taquilla que convierte la tripleta de animalitos en jugada de día
+(sin selector de horarios), muestra los sorteos que acertaron en ganadores y
+comprobantes, deshabilita la tripleta al pasar el corte, centraliza la
+selección de animalitos y envía el juego por slug (identidad estable entre la
+taquilla y el backend).
+
+### Agregado
+
+- **Tripleta de día**: en modo Tripleta el dashboard oculta el selector de
+  horarios y muestra el rango válido «desde el siguiente sorteo hasta el último
+  del día»; el ticket de venta y la reimpresión del historial imprimen ese
+  rango. La venta exige al menos 3 sorteos futuros (misma regla que el backend).
+- **Sorteos acertados**: `GET /tickets/ganadores` expone las horas de los 3
+  sorteos que liquidaron la tripleta (`resultado_ids`); la vista de ganadores y
+  el comprobante de pago las muestran. `GET /tickets` y `GET /tickets/{id}`
+  adjuntan `sorteos` por apuesta para el comprobante.
+- **Corte visible de Tripleta**: el botón Tripleta se deshabilita con
+  `aria-disabled` y una leyenda cuando quedan menos de 3 sorteos futuros; el
+  estado se refresca cada 15 s aunque el cajero esté en la columna de selección.
+- **Identidad por slug**: la venta envía `juego_slug` además de `juego_id`; el
+  backend resuelve el juego por slug y cae al id legacy. Evita vender otro juego
+  cuando los ids del catálogo embebido no coinciden con una BD sembrada desde
+  cero.
+
+### Cambiado
+
+- **`selectedAnimal` único**: `seleccionarOpcion()` centraliza la construcción
+  de la selección; `numero` es `number | null` (nunca `NaN`) y los comodines
+  Selva conservan su `value` canónico. Acepta strings numéricos del DOM.
+- **Horarios**: `filtrarHorariosFuturos` y `sorteosFuturos` se apoyan en
+  `sorteosValidos` (una sola implementación del filtro).
+- **Backend**: `/tickets` y `/apuestas` aceptan `juego_slug`; cada línea exige
+  slug o id. `ApuestaStoreRequest` toma las reglas del plugin del juego resuelto
+  por slug y exige que cada línea de `/tickets` sea un objeto.
+
+### Corregido
+
+- **`NaN` en la selección de animalitos**: el click de animal ya no produce
+  `numero: NaN` (se normaliza a `null`) y la búsqueda por dígito/input numérico
+  conserva el `value` de los comodines.
+- **Slug inexistente**: la venta devuelve 422 y revierte el ticket completo
+  (atomicidad); un `juego_id` legacy inexistente también devuelve 422 sin
+  persistir.
+- **Reimpresión**: las horas de los sorteos se normalizan a `H:i` con Carbon y
+  se ordenan cronológicamente, admitiendo datos históricos sin cero a la
+  izquierda.
+- **Robustez**: una línea malformada devuelve 422 (antes podía terminar en 500);
+  el listado de tickets ya no hace una consulta por apuesta multi-sorteo; el
+  mensaje de slug inexistente se limita a 60 caracteres.
+
+### Técnico
+
+- `taquilla/package.json` sube a `2.2.0`.
+- Tests integrados: `check-pure` 722/722 (rango de sorteos, estado UI del corte,
+  identidad de venta, normalización de número), impresión 106/106 (2 casos
+  nuevos a 32 columnas), `TripletaMultiSorteoTest` (ganadores, `index` y `show`)
+  y `TicketJuegoSlugTest` (slug sobre id, atomicidad, legacy, `/apuestas`, falta
+  de identidad y línea malformada). La suite PHPUnit requiere MySQL `lotto_test`.
+- Compatibilidad: taquilla nueva ↔ backend viejo (el campo extra se ignora) y
+  taquilla vieja ↔ backend nuevo (fallback por `juego_id`). En una BD fresca se
+  requiere desplegar backend y taquilla juntos.
+
 ## [2.1.2] — 2026-12-01
 
 ### Corregido
