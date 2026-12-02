@@ -12,9 +12,9 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   <div class="page">
     <div class="page-header">
       <h2 class="page-title">Masters</h2>
-      <button class="btn btn-primary" id="btn-create">+ Nuevo Master</button>
+      <button class="btn btn-primary" id="btn-create" disabled title="La creación de masters llega con el caso de uso de Fase 4">+ Nuevo Master</button>
     </div>
-    <p class="page-hint">Usuarios con rol Master (super banca). Las bancas se asignan desde el detalle de cada banca.</p>
+    <p class="page-hint">Entidades master con su usuario operador. La creación de masters se habilitará con la Fase 4; por ahora se listan y se asignan las existentes.</p>
     <div id="content"><div class="loading">Cargando...</div></div>
   </div>
   <div class="modal-overlay" id="modal" style="display:none">
@@ -49,15 +49,17 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     async function load() {
       try {
-        const data = await apiFetch('GET', '/users?role=master&per_page=100');
+        const data = await apiFetch('GET', '/masters');
         const items = Array.isArray(data) ? data : (data?.data || []);
         let html = '<div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Email</th><th>Bancas</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>';
-        items.forEach(u => {
-          const bancas = (u.bancas || []).map(b =>
-            `<span class="banca-chip"><a href="/bancas/detalle?id=${b.id}"><span aria-hidden="true">${icono('landmark')}</span> ${b.name}</a><button class="unlink-btn" data-banca="${b.id}" data-master="${u.name}" title="Desvincular banca" aria-label="Desvincular banca">${icono('x')}</button></span>`
+        items.forEach(m => {
+          const user = m.user || {};
+          const bancas = (m.bancas || []).map(b =>
+            `<span class="banca-chip"><a href="/bancas/detalle?id=${b.id}"><span aria-hidden="true">${icono('landmark')}</span> ${b.name}</a><button class="unlink-btn" data-banca="${b.id}" data-master="${user.name}" title="Desvincular banca" aria-label="Desvincular banca">${icono('x')}</button></span>`
           ).join('') || '<span class="sin-bancas">Sin bancas</span>';
-          const toggleLabel = u.active ? 'Desactivar' : 'Activar';
-          html += `<tr><td><strong>${u.name}</strong></td><td>${u.email}</td><td>${bancas}</td><td><span class="badge ${u.active ? 'badge-active' : 'badge-inactive'}">${u.active ? 'Activo' : 'Inactivo'}</span></td><td class="actions-cell"><button class="btn btn-sm ${u.active ? 'btn-danger' : 'btn-success'} toggle-btn" data-id="${u.id}" data-active="${u.active ? '1' : '0'}">${toggleLabel}</button></td></tr>`;
+          const active = !!user.active;
+          const toggleLabel = active ? 'Desactivar' : 'Activar';
+          html += `<tr><td><strong>${user.name}</strong></td><td>${user.email}</td><td>${bancas}</td><td><span class="badge ${active ? 'badge-active' : 'badge-inactive'}">${active ? 'Activo' : 'Inactivo'}</span></td><td class="actions-cell"><button class="btn btn-sm ${active ? 'btn-danger' : 'btn-success'} toggle-btn" data-id="${user.id}" data-active="${active ? '1' : '0'}">${toggleLabel}</button></td></tr>`;
         });
         html += '</tbody></table></div>';
         document.getElementById('content').innerHTML = html;

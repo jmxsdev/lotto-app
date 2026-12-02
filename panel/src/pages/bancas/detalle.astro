@@ -213,15 +213,22 @@ import Icon from '../../components/Icon.astro';
 
     async function loadMasters() {
       try {
-        const data = await apiFetch('GET', '/users?per_page=100');
-        const users = Array.isArray(data) ? data : (data?.data || []);
-        const masters = users.filter(u => u.role === 'master');
+        const data = await apiFetch('GET', '/masters');
+        const masters = Array.isArray(data) ? data : (data?.data || []);
         const sel = document.getElementById('master-select');
         sel.innerHTML = '<option value="">— Sin master —</option>';
         masters.forEach(m => {
-          sel.innerHTML += `<option value="${m.id}">${m.name} (${m.email})</option>`;
+          const email = m.user?.email ? ` (${m.user.email})` : '';
+          sel.innerHTML += `<option value="${m.id}">${m.name}${email}</option>`;
         });
-        if (banca?.master_id) sel.value = String(banca.master_id);
+        if (banca?.master_id) {
+          // Un master/banca puede no listar todas las entidades; la banca ya
+          // trae su master cargado, así que lo agregamos si falta.
+          if (!Array.from(sel.options).some(o => o.value === String(banca.master_id)) && banca?.master) {
+            sel.innerHTML += `<option value="${banca.master.id}">${banca.master.name}</option>`;
+          }
+          sel.value = String(banca.master_id);
+        }
       } catch (_) { /* sin masters listables: select queda con la opción vacía */ }
     }
 
@@ -289,6 +296,9 @@ import Icon from '../../components/Icon.astro';
       f.municipio.value = banca?.municipio || '';
       f.active.checked = banca ? !!banca.active : true;
       if (banca?.master_id) document.getElementById('master-select').value = String(banca.master_id);
+      if (!['super_master', 'master'].includes(currentUser.role)) {
+        document.getElementById('master-select').disabled = true;
+      }
       document.getElementById('user-section').style.display = isCreate ? 'block' : 'none';
       document.getElementById('user-hint').style.display = isCreate ? 'none' : 'block';
       f.user_name.required = isCreate;

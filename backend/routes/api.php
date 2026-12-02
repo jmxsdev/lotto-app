@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\GrupoController;
 use App\Http\Controllers\Api\JuegoController;
 use App\Http\Controllers\Api\LogController;
+use App\Http\Controllers\Api\MasterController;
 use App\Http\Controllers\Api\PagoController;
 use App\Http\Controllers\Api\ReleaseController;
 use App\Http\Controllers\Api\ReporteController;
@@ -81,6 +82,12 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
             ->only(['update'])->middleware('permission:edit_users');
         Route::apiResource('users', UserController::class)
             ->only(['destroy'])->middleware('permission:delete_users');
+
+        // ==================================================
+        // MASTERS (entidades master con su operador y bancas)
+        // ==================================================
+        Route::get('masters', [MasterController::class, 'index'])
+            ->middleware('permission:view_users');
 
         // ==================================================
         // BANCAS (view para lectura; manage para escritura)
