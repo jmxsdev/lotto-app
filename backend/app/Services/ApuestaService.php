@@ -21,6 +21,7 @@ use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class ApuestaService
 {
@@ -362,6 +363,12 @@ class ApuestaService
      */
     public function createApuesta(array $data, int $taquillaId, int $userId, ?int $ticketId = null): Apuesta
     {
+        // La identidad del juego viaja por `slug` (preferido): una BD fresca
+        // con ids contiguos no puede vender otro juego. `juego_id` se mantiene
+        // como contrato legacy para las taquillas ya instaladas.
+        $juego = $this->resolverJuego($data);
+        $data['juego_id'] = $juego->id;
+
         $tasaActiva = ExchangeRate::where('is_active', true)->first();
 
         if (! $tasaActiva) {
@@ -400,13 +407,11 @@ class ApuestaService
 
         $data['combinacion'] = $combinacion;
 
-        $juego = Juego::find($data['juego_id']);
-
         // REQ7: no se vende un juego inactivo ni sin plugin activo (sin
         // fuente oficial con multiplicadores). El plugin inactivo (p. ej.
         // la-ricachona) devuelve null en getPlugin.
-        $plugin = $juego ? app(JuegoPluginManager::class)->getPlugin($juego) : null;
-        if (! $juego || ! $juego->active || ! $plugin) {
+        $plugin = app(JuegoPluginManager::class)->getPlugin($juego);
+        if (! $juego->active || ! $plugin) {
             throw new \RuntimeException('Este juego no está disponible para la venta.');
         }
 
@@ -504,6 +509,41 @@ class ApuestaService
         ]);
 
         return $apuesta;
+    }
+
+    /**
+     * Resuelve el juego de la venta por `slug` (preferido) o por `juego_id`
+     * legacy. El slug es la identidad estable: los ids del catálogo embebido
+     * pueden no coincidir con una BD sembrada desde cero.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function resolverJuego(array $data): Juego
+    {
+        $slug = is_string($data['juego_slug'] ?? null) ? trim($data['juego_slug']) : '';
+
+        if ($slug !== '') {
+            $juego = Juego::where('slug', $slug)->first();
+
+            if (! $juego) {
+                throw new \RuntimeException('Juego no encontrado: '.Str::limit($slug, 60).'.');
+            }
+
+            return $juego;
+        }
+
+        $juegoId = $data['juego_id'] ?? null;
+        // `find()` con un array devuelve una Collection; el contrato es id
+        // numérico o slug.
+        $juego = is_numeric($juegoId) ? Juego::find((int) $juegoId) : null;
+
+        if (! $juego) {
+            throw new \RuntimeException(
+                'Juego no encontrado: indique juego_slug o un juego_id válido.'
+            );
+        }
+
+        return $juego;
     }
 
     /**

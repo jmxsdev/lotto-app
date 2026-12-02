@@ -18,6 +18,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class TicketController extends Controller
 {
@@ -123,12 +124,27 @@ class TicketController extends Controller
 
         $request->validate([
             'lines' => 'required|array|min:1',
-            'lines.*.juego_id' => 'required|integer|exists:juegos,id',
+            // Cada línea debe ser un objeto: sin esta regla, un elemento
+            // escalar pasaría las reglas `nullable` y rompería el foreach.
+            'lines.*' => 'required|array',
+            // La identidad del juego viaja por `juego_slug` (preferido) o por
+            // `juego_id` legacy: los ids del catálogo embebido pueden no
+            // coincidir con una BD sembrada desde cero.
+            'lines.*.juego_id' => 'nullable|integer',
+            'lines.*.juego_slug' => 'nullable|string|max:120',
             'lines.*.amount_bs' => 'numeric|min:0',
             'lines.*.amount_usd' => 'numeric|min:0',
             'lines.*.combinacion' => 'nullable|array',
             'metodo_pago' => ['nullable', Rule::in(Pago::METODOS_PAGO)],
         ]);
+
+        foreach ($request->lines as $indice => $line) {
+            if (blank($line['juego_slug'] ?? null) && blank($line['juego_id'] ?? null)) {
+                throw ValidationException::withMessages([
+                    "lines.{$indice}.juego_slug" => 'Cada línea debe indicar juego_slug o juego_id.',
+                ]);
+            }
+        }
 
         // Validar monedas del ticket completo antes de entrar a la transacción
         $hasBs = false;
