@@ -21,6 +21,7 @@ use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class ApuestaService
 {
@@ -525,13 +526,16 @@ class ApuestaService
             $juego = Juego::where('slug', $slug)->first();
 
             if (! $juego) {
-                throw new \RuntimeException("Juego no encontrado: {$slug}.");
+                throw new \RuntimeException('Juego no encontrado: '.Str::limit($slug, 60).'.');
             }
 
             return $juego;
         }
 
-        $juego = isset($data['juego_id']) ? Juego::find($data['juego_id']) : null;
+        $juegoId = $data['juego_id'] ?? null;
+        // `find()` con un array devuelve una Collection; el contrato es id
+        // numérico o slug.
+        $juego = is_numeric($juegoId) ? Juego::find((int) $juegoId) : null;
 
         if (! $juego) {
             throw new \RuntimeException(

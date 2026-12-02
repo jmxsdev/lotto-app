@@ -142,4 +142,56 @@ class TicketJuegoSlugTest extends TestCase
         $response->assertStatus(201);
         $this->assertSame($animalitos->id, Apuesta::firstOrFail()->juego_id);
     }
+
+    public function test_ticket_sin_slug_ni_id_es_rechazado(): void
+    {
+        $user = $this->taquillaUser();
+
+        $response = $this->postTicket($user, [$this->linea()]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors('lines.0.juego_slug');
+        $this->assertSame(0, Ticket::count());
+        $this->assertSame(0, Apuesta::count());
+    }
+
+    public function test_apuesta_sin_slug_ni_id_es_rechazada(): void
+    {
+        $user = $this->taquillaUser();
+
+        $response = $this->withHeaders(['X-Device-MAC' => 'AA:BB:CC:DD:EE:FF'])
+            ->actingAs($user, 'sanctum')
+            ->postJson('/api/v1/apuestas', $this->linea());
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors('juego');
+        $this->assertSame(0, Apuesta::count());
+    }
+
+    public function test_juego_id_legacy_inexistente_no_persiste(): void
+    {
+        $user = $this->taquillaUser();
+
+        $response = $this->postTicket($user, [
+            $this->linea(['juego_id' => 999999]),
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('message', 'Juego no encontrado: indique juego_slug o un juego_id válido.');
+        $this->assertSame(0, Ticket::count());
+        $this->assertSame(0, Apuesta::count());
+    }
+
+    public function test_linea_malformada_es_rechazada_sin_500(): void
+    {
+        $user = $this->taquillaUser();
+
+        // Antes de `lines.* => array`, un escalar pasaba las reglas nullable y
+        // rompía el foreach con TypeError (500).
+        $response = $this->postTicket($user, ['no-es-una-linea']);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors('lines.0');
+        $this->assertSame(0, Ticket::count());
+    }
 }

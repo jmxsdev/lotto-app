@@ -124,6 +124,9 @@ class TicketController extends Controller
 
         $request->validate([
             'lines' => 'required|array|min:1',
+            // Cada línea debe ser un objeto: sin esta regla, un elemento
+            // escalar pasaría las reglas `nullable` y rompería el foreach.
+            'lines.*' => 'required|array',
             // La identidad del juego viaja por `juego_slug` (preferido) o por
             // `juego_id` legacy: los ids del catálogo embebido pueden no
             // coincidir con una BD sembrada desde cero.

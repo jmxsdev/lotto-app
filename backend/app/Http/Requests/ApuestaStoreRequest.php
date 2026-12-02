@@ -74,14 +74,29 @@ class ApuestaStoreRequest extends FormRequest
         });
     }
 
+    /** Resultado memoizado: rules() y messages() resuelven el mismo juego. */
+    private ?Juego $juegoResueltoCache = null;
+
+    private bool $juegoResueltoBuscado = false;
+
     private function juegoResuelto(): ?Juego
     {
+        if ($this->juegoResueltoBuscado) {
+            return $this->juegoResueltoCache;
+        }
+
+        $this->juegoResueltoBuscado = true;
+
         $slug = is_string($this->input('juego_slug')) ? trim($this->input('juego_slug')) : '';
 
         if ($slug !== '') {
-            return Juego::where('slug', $slug)->first();
+            return $this->juegoResueltoCache = Juego::where('slug', $slug)->first();
         }
 
-        return Juego::find($this->input('juego_id'));
+        $juegoId = $this->input('juego_id');
+
+        // `find()` con un array devuelve una Collection, no un Juego; el input
+        // todavía no está validado cuando se ejecuta rules().
+        return $this->juegoResueltoCache = is_numeric($juegoId) ? Juego::find((int) $juegoId) : null;
     }
 }
