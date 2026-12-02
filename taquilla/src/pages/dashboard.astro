@@ -781,6 +781,22 @@ import Icon from '../components/ui/Icon.astro';
       overflow-y: auto;
     }
 
+    .tripleta-rango {
+      margin: 8px 0;
+      padding: 10px 12px;
+      border: 1px solid #d7dce5;
+      border-radius: 8px;
+      background: #f8f9fc;
+      font-size: 13px;
+      color: #333;
+      line-height: 1.35;
+    }
+
+    .tripleta-rango-sub {
+      color: #6c757d;
+      font-size: 12px;
+    }
+
     .horario-item {
       padding: 6px 10px;
       border-radius: 6px;
@@ -1366,7 +1382,7 @@ import Icon from '../components/ui/Icon.astro';
     import { teclasLegend } from '../utils/keyboard';
     import { serialCoincide, ultimoTicketPendiente } from '../utils/keyboard';
     import { modalidadesDisponibles, construirCombinacion, construirCombinacionMulti, construirTripleta, alternarSeleccionAnimal, resolverSlotPosicional } from '../utils/modalidades';
-    import { alternarHorario, marcarTodosVisibles, expandirLineas, horarioExpirado, filtrarHorariosFuturos, seleccionadosExpirados, agruparPorGroupId, indiceSeleccionTrasEliminar, tripletaDisponible } from '../utils/horarios';
+    import { alternarHorario, marcarTodosVisibles, expandirLineas, horarioExpirado, filtrarHorariosFuturos, seleccionadosExpirados, agruparPorGroupId, indiceSeleccionTrasEliminar, tripletaDisponible, textoSorteosValidos } from '../utils/horarios';
     import { formatearJugada, nombresJuegos, textoTripletaAnimalitos, labelTriple, triplePosicional } from '../utils/ticket';
     import { calcularVuelto } from '../utils/vuelto';
     import { indiceDestinoFila, indiceDestinoColumna } from '../utils/gridNav';
@@ -1742,6 +1758,7 @@ import Icon from '../components/ui/Icon.astro';
       if (!tripletaDef) { renderAnimales(); return; }
       const modo = modalidadAnimalitos || 'base';
       const mult = tripletaDef.multiplicador !== null ? ' ' + tripletaDef.multiplicador + '×' : '';
+      const rangoTripleta = modo === 'tripleta' ? textoSorteosValidos(juego.horarios) : '';
       let html =
         '<div class="modalidad-label">Seleccione modalidad:</div>' +
         '<div class="modalidad-grid" data-zona="seleccion">' +
@@ -1749,7 +1766,10 @@ import Icon from '../components/ui/Icon.astro';
         '<button class="modalidad-btn' + (modo === 'tripleta' ? ' selected' : '') + '" data-modo="tripleta" tabindex="-1">Tripleta' + mult + '</button>' +
         '</div>' +
         (modo === 'tripleta'
-          ? '<div class="tripleta-contador" id="tripleta-contador">Seleccionados: ' + seleccionesAnimales.length + '/3</div>'
+          ? '<div class="tripleta-contador" id="tripleta-contador">Seleccionados: ' + seleccionesAnimales.length + '/3</div>' +
+            (rangoTripleta
+              ? '<div class="tripleta-rango">Sorteos válidos: ' + rangoTripleta + '</div>'
+              : '<div class="tripleta-rango">Sin sorteos suficientes para tripleta</div>')
           : '');
       html += '<div class="animalitos-list">' + juego.opciones.map((a) => {
         const emoji = a.icono || '🐾';
@@ -1777,6 +1797,10 @@ import Icon from '../components/ui/Icon.astro';
           modalidadAnimalitos = btn.dataset.modo === 'tripleta' ? 'tripleta' : 'base';
           if (modalidadAnimalitos === 'tripleta') {
             selectedAnimal = null;
+            // La tripleta es jugada de día: no se eligen horarios; se limpian
+            // los que el cajero hubiera marcado y se muestra el rango válido.
+            selectedHorarios = [];
+            renderHorariosGrid();
           } else {
             seleccionesAnimales = [];
           }
@@ -2087,6 +2111,17 @@ import Icon from '../components/ui/Icon.astro';
 
     function renderHorariosGrid() {
       const container = document.getElementById('horarios-grid');
+      const juego = juegoActivo();
+      // Tripleta: jugada de día. No se eligen horarios; se informa el rango
+      // desde el siguiente sorteo válido hasta el último del día.
+      if (juego && juego.tipo === 'animalitos' && modalidadAnimalitos === 'tripleta') {
+        const texto = textoSorteosValidos(juego.horarios);
+        container.innerHTML = texto
+          ? '<div class="tripleta-rango">Sorteos válidos: ' + texto + '<br><span class="tripleta-rango-sub">Se juega contra todos los sorteos del día desde la venta.</span></div>'
+          : '<div class="tripleta-rango">Sin sorteos suficientes para tripleta</div>';
+        renderHorarioAviso();
+        return;
+      }
       const visibles = horariosVisibles();
       // Los seleccionados que expiraron siguen visibles (en rojo) para poder
       // desmarcarlos (REQ-MH-04, A4): se muestran al final de la lista.
@@ -2128,6 +2163,9 @@ import Icon from '../components/ui/Icon.astro';
     }
 
     function toggleHorario(hora) {
+      const juego = juegoActivo();
+      // En tripleta no se eligen horarios (jugada de día).
+      if (juego && juego.tipo === 'animalitos' && modalidadAnimalitos === 'tripleta') return;
       const eraSeleccionado = selectedHorarios.includes(hora);
       selectedHorarios = alternarHorario(selectedHorarios, hora);
       if (eraSeleccionado && horarioExpirado(hora)) {
@@ -2146,6 +2184,8 @@ import Icon from '../components/ui/Icon.astro';
 
     function marcarTodosHorarios() {
       if (columnMode !== 'horarios') return;
+      const juego = juegoActivo();
+      if (juego && juego.tipo === 'animalitos' && modalidadAnimalitos === 'tripleta') return;
       const prevHora = document.activeElement?.dataset?.hora;
       selectedHorarios = marcarTodosVisibles(horariosVisibles());
       renderHorariosGrid();
@@ -2287,8 +2327,11 @@ import Icon from '../components/ui/Icon.astro';
         const tripletaAnimalitosResumen = primera.juegoType === 'animalitos'
           ? textoTripletaAnimalitos(primera.combinacion)
           : null;
+        const sorteosResumen = tripletaAnimalitosResumen && primera.sorteos
+          ? ' · Sorteos: ' + primera.sorteos
+          : '';
         const animalDisplay = tripletaAnimalitosResumen
-          ? tripletaAnimalitosResumen
+          ? tripletaAnimalitosResumen + sorteosResumen
           : (primera.juegoType === 'tripletas'
               ? ((primera.tripleModalidadLabel || primera.modalidadLabel)
                   ? (primera.tripleModalidadLabel || primera.modalidadLabel) + ' ' + (numeroDisplay || '-') + (primera.animal ? ' - ' + primera.animal : '') + (tripleLabel ? ' ' + tripleLabel : '')
@@ -2439,6 +2482,8 @@ import Icon from '../components/ui/Icon.astro';
       // Expansión multi-horario (REQ-MH-02, REQ-TF-01, D2): N horarios ⇒ N líneas,
       // cada una con el monto completo y el groupId del grupo (A3). El
       // resumen agrupa por groupId; los duplicados generan grupo nuevo.
+      // La tripleta es de día: muestra el rango válido en el ticket de venta.
+      const sorteosTripleta = esTripletaDia ? textoSorteosValidos(juego.horarios) : '';
       const groupId = nuevoGroupId();
       selectedGames.forEach(game => {
         const animal = familia === 'zodiacal'
@@ -2464,6 +2509,7 @@ import Icon from '../components/ui/Icon.astro';
           moneda: moneda,
           tripleModalidad: familia === 'zodiacal' && !modalidadNueva ? tripleModalidad : null,
           tripleModalidadLabel: familia === 'zodiacal' && !modalidadNueva ? tripleModalidadLabel : null,
+          sorteos: sorteosTripleta || null,
         };
         if (esTripletaDia) {
           // Jugada de día: una sola línea, sin horario. `handlePrint` enviará
@@ -2641,6 +2687,10 @@ import Icon from '../components/ui/Icon.astro';
               selecciones: esTripleta && !tripletaAnimalitos ? l.combinacion?.selecciones : undefined,
             }),
             sorteo: l.horario,
+            // Tripleta: rango de sorteos válidos desde la venta (jugada de día).
+            sorteos: tripletaAnimalitos
+              ? (textoSorteosValidos(catalogo.porId.get(l.juegoId)?.horarios ?? [], new Date()) || l.sorteos || null)
+              : null,
             amountBs: l.moneda === 'bs' ? l.monto : 0,
             amountUsd: l.moneda === 'usd' ? l.monto : 0,
           };

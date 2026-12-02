@@ -22,6 +22,8 @@ export interface TicketLine {
   game?: string;
   jugada?: string;
   sorteo?: string;
+  /** Tripleta u otra jugada multi-sorteo: rango/lista de sorteos válidos. */
+  sorteos?: string | null;
   animal?: string;
   number?: string | number;
   amountBs: number;

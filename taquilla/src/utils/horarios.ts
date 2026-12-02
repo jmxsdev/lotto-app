@@ -8,6 +8,9 @@
  *     (Ctrl+A / `*`), expandirLineas (N horarios ⇒ N apuestas, D2).
  *   - ahoraHHMM, horarioExpirado, filtrarHorariosFuturos,
  *     seleccionadosExpirados (filtro dinámico + bloqueo al expirar, A4).
+ *   - sorteosFuturos, tripletaDisponible, sorteosValidos,
+ *     rangoSorteosValidos, textoSorteosValidos (tripleta de día: qué sorteos
+ *     quedan y cómo se muestra el rango "desde el siguiente hasta el último").
  *   - agruparPorGroupId (resumen agrupado, MH-03).
  *   - indiceSeleccionTrasEliminar (F6: fila a seleccionar tras borrar un
  *     grupo del resumen, KB-07).
@@ -36,8 +39,7 @@ export function horarioExpirado(hora: string, ahora: Date = new Date()): boolean
 
 /** Solo horarios futuros del día: HH:MM > ahora (REQ-MH-04, A4). */
 export function filtrarHorariosFuturos(horarios: readonly string[], ahora: Date = new Date()): string[] {
-  const ahoraStr = ahoraHHMM(ahora);
-  return horarios.filter((h) => h > ahoraStr);
+  return sorteosValidos(horarios, ahora);
 }
 
 /** Seleccionados que ya expiraron (A4: rojo, bloquean añadir, desmarcables). */
@@ -52,8 +54,7 @@ export function seleccionadosExpirados(seleccion: readonly string[], ahora: Date
  * liquida contra 3 sorteos distintos del mismo día.
  */
 export function sorteosFuturos(horarios: readonly string[], ahora: Date = new Date()): number {
-  const ahoraStr = ahoraHHMM(ahora);
-  return horarios.filter((h) => h > ahoraStr).length;
+  return sorteosValidos(horarios, ahora).length;
 }
 
 /**
@@ -68,6 +69,40 @@ export function tripletaDisponible(
   minimo = 3,
 ): boolean {
   return sorteosFuturos(horarios, ahora) >= minimo;
+}
+
+/** Sorteos estrictamente futuros (excluye el sorteo de la hora actual). */
+export function sorteosValidos(horarios: readonly string[], ahora: Date = new Date()): string[] {
+  const ahoraStr = ahoraHHMM(ahora);
+  return horarios.filter((h) => h > ahoraStr);
+}
+
+export interface RangoSorteos {
+  /** Primer sorteo válido (el siguiente al momento de la venta). */
+  desde: string;
+  /** Último sorteo del día. */
+  hasta: string;
+}
+
+/**
+ * Rango visible de la tripleta: desde el siguiente sorteo válido hasta el
+ * último del día. `null` si ya no queda ninguno. Se usa en el ticket de venta
+ * ("Sorteos: desde 13:00 hasta 21:00") y en el resumen.
+ */
+export function rangoSorteosValidos(
+  horarios: readonly string[],
+  ahora: Date = new Date(),
+): RangoSorteos | null {
+  const sorteos = sorteosValidos(horarios, ahora);
+  if (sorteos.length === 0) return null;
+  return { desde: sorteos[0], hasta: sorteos[sorteos.length - 1] };
+}
+
+/** Texto del rango: "13:00" si es uno solo, "desde 13:00 hasta 21:00" si no. */
+export function textoSorteosValidos(horarios: readonly string[], ahora: Date = new Date()): string {
+  const rango = rangoSorteosValidos(horarios, ahora);
+  if (!rango) return '';
+  return rango.desde === rango.hasta ? rango.desde : `desde ${rango.desde} hasta ${rango.hasta}`;
 }
 
 /** Alterna (toggle) un horario en la selección multiselect (KB-05, A3). */

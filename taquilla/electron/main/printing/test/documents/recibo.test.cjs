@@ -135,3 +135,24 @@ test('render usa doble altura para el título y cierra con feed 3 y corte parcia
   assert.ok(hex.includes('1b7402'), 'cp850 se selecciona con ESC t 2');
   assert.ok(hex.endsWith('1b64031d564200'), 'cierra con feed 3 y corte parcial');
 });
+
+test('32 columnas: comprobante de tripleta imprime los sorteos acertados', () => {
+  const data = {
+    ...recibo,
+    lines: [{
+      game: 'Cazaloton',
+      jugada: 'Tripleta (Perro, Gato, León)',
+      sorteos: '19:00, 20:00, 21:00',
+      estado: 'PAGADA',
+      amountBs: 20,
+      amountUsd: 0,
+      premioBs: 4000,
+      premioUsd: 0,
+    }],
+    premioTotalBs: 4000,
+    premioTotalUsd: 0,
+  };
+  const text = buildLines(data, CFG_32).join('\n');
+  assert.match(text, /Sorteos: 19:00, 20:00/);
+  assert.match(text, /21:00/);
+});

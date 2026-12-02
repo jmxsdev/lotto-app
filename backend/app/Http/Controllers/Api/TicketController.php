@@ -81,6 +81,7 @@ class TicketController extends Controller
             // taquilla → grupo → banca → 5); el front la usa tal cual, sin
             // hardcodear 5.
             $ticket->tiempo_eliminacion_efectivo = $this->apuestaService->getEffectiveTiempoEliminacion($ticket->taquilla_id);
+            $this->adjuntarSorteosMulti($ticket);
 
             return $ticket;
         });
@@ -108,6 +109,7 @@ class TicketController extends Controller
         $ticket->tiene_ganadores = $ticket->ganadoras_count > 0;
         // S2 taquilla-operativa: ventana de anulación efectiva en show también.
         $ticket->tiempo_eliminacion_efectivo = $this->apuestaService->getEffectiveTiempoEliminacion($ticket->taquilla_id);
+        $this->adjuntarSorteosMulti($ticket);
 
         return response()->json(['data' => $ticket]);
     }
@@ -405,6 +407,9 @@ class TicketController extends Controller
 
             $ticketCode = $apuesta->ticket?->ticket_code ?? $apuesta->ticket_code;
             $ticketId = $apuesta->ticket_id;
+            // Tripleta multi-sorteo: horas de los 3 resultados que acertaron
+            // (evidencia de `resultado_ids`), no la hora de venta.
+            $sorteos = $this->horasDeResultados($apuesta->resultado_ids ?? []);
 
             if (! isset($ganadores[$ticketCode])) {
                 $ganadores[$ticketCode] = [
@@ -431,6 +436,7 @@ class TicketController extends Controller
                 'amount_usd' => (float) $apuesta->amount_usd,
                 'total_bs_equivalent' => (float) $apuesta->total_bs_equivalent,
                 'sorteo_hora' => $apuesta->sorteo_hora?->format('Y-m-d H:i:s'),
+                'sorteos' => $sorteos,
                 'premio_bs' => $premioBs,
                 'premio_usd' => $premioUsd,
                 'multiplicador' => (new PremiosEngine)->multiplicadorPara($apuesta->juego, 'tripleta'),
@@ -452,6 +458,80 @@ class TicketController extends Controller
     {
         if (! $user->hasAnyRole(['super_master', 'master', 'agencia', 'grupo', 'banca', 'taquilla'])) {
             abort(403, 'No autorizado.');
+        }
+    }
+
+    /**
+     * Tripleta multi-sorteo: adjunta las horas de los resultados que acertaron
+     * (`resultado_ids`) a cada apuesta, para el comprobante de pago.
+     *
+     * Una sola consulta por ticket, sin importar cuántas apuestas multi-sorteo
+     * tenga (el listado pagina 25 tickets y no debe multiplicar queries).
+     */
+    private function adjuntarSorteosMulti(Ticket $ticket): void
+    {
+        $conResultados = $ticket->apuestas
+            ->filter(fn (Apuesta $apuesta) => ! empty($apuesta->resultado_ids));
+
+        if ($conResultados->isEmpty()) {
+            return;
+        }
+
+        $ids = $conResultados
+            ->flatMap(fn (Apuesta $apuesta) => $apuesta->resultado_ids)
+            ->unique()
+            ->values()
+            ->all();
+
+        $horas = Resultado::whereIn('id', $ids)
+            ->pluck('hora_sorteo', 'id')
+            ->mapWithKeys(fn ($hora, $id) => [(int) $id => $this->horaCorta($hora)])
+            ->all();
+
+        foreach ($conResultados as $apuesta) {
+            $sorteos = [];
+            foreach ($apuesta->resultado_ids as $resultadoId) {
+                if (isset($horas[(int) $resultadoId])) {
+                    $sorteos[] = $horas[(int) $resultadoId];
+                }
+            }
+            sort($sorteos);
+            $apuesta->setAttribute('sorteos', $sorteos);
+        }
+    }
+
+    /**
+     * Horas `H:i` de los resultados que liquidaron una apuesta multi-sorteo,
+     * ordenadas cronológicamente.
+     *
+     * @param  array<int, int|string>  $resultadoIds
+     * @return array<int, string>
+     */
+    private function horasDeResultados(array $resultadoIds): array
+    {
+        if (empty($resultadoIds)) {
+            return [];
+        }
+
+        return Resultado::whereIn('id', $resultadoIds)
+            ->pluck('hora_sorteo')
+            ->map(fn ($hora) => $this->horaCorta($hora))
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Normaliza `resultados.hora_sorteo` a `H:i`. El contrato del catálogo es
+     * "HH:MM" con cero a la izquierda (lo garantiza la migración
+     * 2026_09_15_120000); el fallback protege datos históricos raros.
+     */
+    private function horaCorta(mixed $hora): string
+    {
+        try {
+            return Carbon::parse((string) $hora)->format('H:i');
+        } catch (\Throwable) {
+            return substr((string) $hora, 0, 5);
         }
     }
 
