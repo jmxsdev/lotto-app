@@ -211,18 +211,37 @@ import Icon from '../../components/Icon.astro';
 
     // ---------- Masters (super banca) ----------
 
+    function ensureMasterOption() {
+      if (!banca?.master_id) return;
+      const sel = document.getElementById('master-select');
+      // Un master/banca puede no listar todas las entidades; la banca ya
+      // trae su master cargado, así que lo agregamos si falta.
+      if (!Array.from(sel.options).some(o => o.value === String(banca.master_id)) && banca?.master) {
+        const option = document.createElement('option');
+        option.value = String(banca.master.id);
+        option.textContent = banca.master.name;
+        sel.appendChild(option);
+      }
+      sel.value = String(banca.master_id);
+    }
+
     async function loadMasters() {
+      const sel = document.getElementById('master-select');
+      sel.innerHTML = '<option value="">— Sin master —</option>';
       try {
-        const data = await apiFetch('GET', '/users?per_page=100');
-        const users = Array.isArray(data) ? data : (data?.data || []);
-        const masters = users.filter(u => u.role === 'master');
-        const sel = document.getElementById('master-select');
-        sel.innerHTML = '<option value="">— Sin master —</option>';
+        const data = await apiFetch('GET', '/masters?per_page=100');
+        const masters = Array.isArray(data) ? data : (data?.data || []);
         masters.forEach(m => {
-          sel.innerHTML += `<option value="${m.id}">${m.name} (${m.email})</option>`;
+          const option = document.createElement('option');
+          option.value = String(m.id);
+          option.textContent = m.user?.email ? `${m.name} (${m.user.email})` : m.name;
+          sel.appendChild(option);
         });
-        if (banca?.master_id) sel.value = String(banca.master_id);
-      } catch (_) { /* sin masters listables: select queda con la opción vacía */ }
+      } catch (_) {
+        // Sin permiso para listar: igual mostramos la entidad ya vinculada.
+      } finally {
+        ensureMasterOption();
+      }
     }
 
     // ---------- Cabecera y modo creación ----------
@@ -288,7 +307,10 @@ import Icon from '../../components/Icon.astro';
       f.estado.value = banca?.estado || '';
       f.municipio.value = banca?.municipio || '';
       f.active.checked = banca ? !!banca.active : true;
-      if (banca?.master_id) document.getElementById('master-select').value = String(banca.master_id);
+      ensureMasterOption();
+      if (!['super_master', 'master'].includes(currentUser.role)) {
+        document.getElementById('master-select').disabled = true;
+      }
       document.getElementById('user-section').style.display = isCreate ? 'block' : 'none';
       document.getElementById('user-hint').style.display = isCreate ? 'none' : 'block';
       f.user_name.required = isCreate;

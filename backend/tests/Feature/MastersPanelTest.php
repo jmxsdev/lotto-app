@@ -111,6 +111,24 @@ class MastersPanelTest extends TestCase
         $this->assertTrue($creado->hasRole('master'));
     }
 
+    /**
+     * La creación de la entidad `masters` y su operador todavía no está
+     * implementada: `POST /users` con role master solo crea el usuario. El caso
+     * de uso completo se implementará en la capa de identidad.
+     */
+    public function test_post_users_master_no_crea_entidad_ni_operador_en_f2()
+    {
+        $response = $this->actingAs($this->superUser(), 'sanctum')
+            ->postJson('/api/v1/users', $this->payloadMaster('master-sin-entidad@test.com'));
+
+        $response->assertStatus(201);
+
+        $creado = User::where('email', 'master-sin-entidad@test.com')->firstOrFail();
+
+        $this->assertDatabaseMissing('masters', ['code' => 'M-'.$creado->id]);
+        $this->assertDatabaseMissing('operadores', ['user_id' => $creado->id]);
+    }
+
     public function test_master_sin_bancas_expone_bancas_vacias()
     {
         $this->createMaster('master-solo@test.com');

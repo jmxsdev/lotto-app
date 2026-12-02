@@ -13,7 +13,7 @@ del vínculo operador están en [`glosario.md`](glosario.md).
 
 El borrado de usuarios que son operadores queda documentado en
 [`decisiones-pendientes.md`](decisiones-pendientes.md). Se decide antes de
-Fase 4; no bloquea el switch de Fase 2.
+Fase 4; el switch de `bancas.master_id` ya ocurrió en Fase 2.
 
 ## Paquetes
 

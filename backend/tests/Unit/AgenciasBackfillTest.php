@@ -110,11 +110,14 @@ class AgenciasBackfillTest extends TestCase
         $master = User::where('email', 'master@lotto.com')->first();
         $master->assignRole('master');
 
-        // Banca creada por un master → master_id debe apuntar al master
+        $masterEntity = $this->masterEntityFor($master);
+
+        // Banca creada por un master → master_id debe apuntar a la entidad master
         $bancaMaster = Banca::factory()->create([
             'name' => 'Banca Master',
             'code' => 'BM001',
             'created_by' => $master->id,
+            'master_id' => null,
         ]);
 
         // Banca creada por un super → master_id debe quedar null
@@ -122,13 +125,14 @@ class AgenciasBackfillTest extends TestCase
             'name' => 'Banca Super',
             'code' => 'BS001',
             'created_by' => $super->id,
+            'master_id' => null,
         ]);
 
         $this->artisan('agencias:backfill')->assertSuccessful();
 
         $bancaMaster->refresh();
         $bancaSuper->refresh();
-        $this->assertEquals($master->id, $bancaMaster->master_id);
+        $this->assertEquals($masterEntity->id, $bancaMaster->master_id);
         $this->assertNull($bancaSuper->master_id);
     }
 

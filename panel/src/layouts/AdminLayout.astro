@@ -144,19 +144,23 @@ const name = user?.name || '';
       const headers = { 'Accept': 'application/json', 'X-Panel': 'true' };
       if (token) headers['Authorization'] = 'Bearer ' + token;
       try {
+        const countOf = (response) => {
+          if (Array.isArray(response)) return response.length;
+          return response?.total ?? response?.meta?.total ?? response?.data?.length ?? 0;
+        };
         const [b, g, t, a, m] = await Promise.all([
           fetch(API_BASE + '/bancas?per_page=1', { headers }).then(r => r.ok ? r.json() : []),
           fetch(API_BASE + '/grupos?per_page=1', { headers }).then(r => r.ok ? r.json() : []),
           fetch(API_BASE + '/taquillas?per_page=1', { headers }).then(r => r.ok ? r.json() : []),
           fetch(API_BASE + '/agencias?per_page=1', { headers }).then(r => r.ok ? r.json() : []),
-          fetch(API_BASE + '/users?role=master&per_page=1', { headers }).then(r => r.ok ? r.json() : []),
+          fetch(API_BASE + '/masters?per_page=1', { headers }).then(r => r.ok ? r.json() : []),
         ]);
         window.entityCounts = {
-          bancas: Array.isArray(b) ? b.length : (b?.data?.length || b?.meta?.total || 0),
-          grupos: Array.isArray(g) ? g.length : (g?.data?.length || g?.meta?.total || 0),
-          taquillas: Array.isArray(t) ? t.length : (t?.data?.length || t?.meta?.total || 0),
-          agencias: Array.isArray(a) ? a.length : (a?.data?.length || a?.meta?.total || 0),
-          masters: Array.isArray(m) ? m.length : (m?.data?.length || m?.meta?.total || 0),
+          bancas: countOf(b),
+          grupos: countOf(g),
+          taquillas: countOf(t),
+          agencias: countOf(a),
+          masters: countOf(m),
         };
         // Update dropdown counts
         document.querySelectorAll('.dropdown-count').forEach(el => {

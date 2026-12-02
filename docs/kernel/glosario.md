@@ -13,12 +13,12 @@ persistencia. El diseño autoritativo sigue en
 | Tablas | El nombre existente del esquema; no se renombra por estética | `users`, `bancas`, `operadores` |
 | Columnas booleanas | `active`, como las once tablas existentes | `users.active`, `operadores.active` |
 | Alias morph | `snake_case`, igual al valor de `Nivel`/`Rol` | `super_master`, `master` |
-| Etiquetas históricas | No se usan en código | "Modelo B" queda en `design.md` |
+| Etiquetas históricas | No se usan en nombres nuevos; "super banca" sobrevive como alias legacy en tests/UI | "Modelo B" queda en `design.md` |
 
 "Modelo B" es la etiqueta de la alternativa elegida en la exploración: cada
-nivel es una entidad y cada entidad tiene exactamente un operador activo. No es
-un concepto del código; por eso no aparece en nombres de clases, archivos,
-tablas ni columnas.
+nivel es una entidad y cada entidad tiene como máximo un operador activo
+(exactamente uno es el objetivo del dominio). No es un concepto del código; por
+eso no aparece en nombres de clases, archivos, tablas ni columnas.
 
 ## Términos
 
@@ -27,7 +27,7 @@ tablas ni columnas.
 | `Usuario` | Identidad: nombre, email, password, estado. No es un nodo del árbol. | `users`; dominio `Usuario` (destino) |
 | `Entidad` | Fila de una de las seis tablas de nivel. Es un nodo del árbol. | `super_masters`, `masters`, `bancas`, `grupos`, `agencias`, `taquillas` |
 | `NodoJerarquico` | Representación de dominio de una entidad: tipo, id, padre y estado. | `kernel/Jerarquia/Domain` (destino) |
-| `Operador` | Vínculo entre un usuario y una entidad. Exactamente uno activo por entidad. | `operadores` |
+| `Operador` | Vínculo entre un usuario y una entidad. Como máximo uno activo por entidad; exactamente uno es el objetivo del dominio, garantizado por los casos de uso. | `operadores` |
 | `Rol` | Uno de los seis roles de negocio. Es inmutable y determina el nivel. | `kernel/Identidad/Domain/Rol.php` |
 | `Nivel` | Metadata del nivel: rango, padre, tabla de entidad y cardinalidad de hijos. | `kernel/Identidad/Domain/Nivel.php` |
 | `rango` | Profundidad en el árbol: `super_master` 0 → `taquilla` 5. | `Nivel::rango()` |
@@ -92,7 +92,7 @@ desactivar (`active = false`), no borrar; así se conserva el histórico.
 
 | Mecanismo | Cubre | Cuándo |
 |---|---|---|
-| Caso de uso | Desactivación/borrado normal desde la app | Ahora |
+| Caso de uso | Desactivación/borrado normal desde la app | Pendiente (F4) |
 | Observer `deleted` | `$model->delete()` directo | Red de seguridad |
 | Trigger `AFTER DELETE` | Bulk/raw SQL | Solo si hay borrados fuera de la app |
 | Comando de huérfanos | Detecta drift | CI o programado |
