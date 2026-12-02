@@ -19,6 +19,38 @@ export type TipoJuego = 'animalitos' | 'tripletas';
 
 export type FamiliaOpciones = 'animalitos' | 'zodiacal' | 'numerica' | 'terminal';
 
+/** Forma canónica de una opción seleccionada (animal o comodín). */
+export type OpcionSeleccionada = Pick<OpcionCatalogo, 'numero' | 'label' | 'value'>;
+
+/**
+ * Constructor único de `selectedAnimal` para el dashboard. Normaliza
+ * `numero` a `number | null` (nunca NaN): los comodines Selva A/B viajan con
+ * `numero: null` y `value` canónico. Acepta strings numéricos porque el DOM
+ * entrega `dataset.*` como string.
+ */
+export function seleccionarOpcion(opcion: {
+  numero?: number | string | null;
+  label: string;
+  value: string;
+}): OpcionSeleccionada {
+  return {
+    numero: normalizarNumeroOpcion(opcion.numero),
+    label: opcion.label,
+    value: opcion.value,
+  };
+}
+
+function normalizarNumeroOpcion(valor: number | string | null | undefined): number | null {
+  if (typeof valor === 'number') {
+    return Number.isFinite(valor) ? valor : null;
+  }
+  if (typeof valor === 'string' && valor.trim() !== '') {
+    const numero = Number(valor);
+    return Number.isFinite(numero) ? numero : null;
+  }
+  return null;
+}
+
 export interface OpcionCatalogo {
   numero: number | null;
   label: string;
