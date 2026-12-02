@@ -49,6 +49,7 @@ import {
   tripletaDisponible,
   rangoSorteosValidos,
   textoSorteosValidos,
+  estadoTripletaUI,
   agruparPorGroupId,
   indiceSeleccionTrasEliminar,
 } from '../src/utils/horarios.ts';
@@ -564,6 +565,14 @@ ok(rangoSorteosValidos(HORARIOS_DIA, new Date('2026-12-01T23:00:00Z')) === null,
 ok(textoSorteosValidos([], A_16_30) === '', 'sin horarios → texto vacío');
 const R_16_30 = rangoSorteosValidos(HORARIOS_DIA, A_16_30);
 ok(R_16_30?.desde === '17:00' && R_16_30?.hasta === '19:00', `16:30 → desde 17:00 hasta 19:00 (${R_16_30?.desde}-${R_16_30?.hasta})`);
+
+console.log('\n== Tripleta: estado UI del corte (botón + leyenda) ==');
+const ui16 = estadoTripletaUI(HORARIOS_DIA, A_16_30);
+ok(ui16.disponible === true && ui16.mensajeCorte === null, '16:30 → tripleta disponible y sin leyenda');
+const ui17 = estadoTripletaUI(HORARIOS_DIA, A_17_00);
+ok(ui17.disponible === false && typeof ui17.mensajeCorte === 'string', '17:00 (2 sorteos) → cerrada con leyenda');
+ok(estadoTripletaUI([], A_16_30).disponible === false, 'sin horarios → cerrada');
+ok(estadoTripletaUI(HORARIOS_DIA, A_16_30, 2).disponible === true, 'mínimo configurable: 3 futuros con minimo=2');
 
 console.log('\n== PR3a: resumen agrupado por jugada (REQ-MH-03, TF-04, A3) ==');
 const conGrupos = [
