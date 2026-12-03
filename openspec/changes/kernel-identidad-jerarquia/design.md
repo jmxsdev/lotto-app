@@ -119,7 +119,7 @@ final class PoliticaCapacidades
 
 `Actor` es `{ usuarioId, tipo: Negocio|Sistema, rol, nivel, raices }`. `ResolverActor` consulta primero `system_admins`: si el usuario es un principal de sistema, devuelve `Actor::sistema()` sin rol ni raíces. Si no, carga el vínculo del operador → entidad → árbol. La política nunca consulta la base de datos.
 
-`PoliticaAlcance::visibilidad()` devuelve `Alcance::global()` **solo** si `actor->esSistema()`. Ningún actor de negocio recibe alcance global. `PoliticaCapacidades::tiene()` devuelve `true` para el system admin, porque puede usar todo el catálogo.
+`PoliticaAlcance::visibilidad()` usa `Alcance::para($actor)`: devuelve `Global` **solo** si `actor->esSistema()`; un actor de negocio recibe `Subarbol` de sus raíces o `Vacio` si no tiene. Ningún actor de negocio recibe alcance global. `PoliticaCapacidades::tiene()` devuelve `true` para el system admin, porque puede usar todo el catálogo.
 
 ### 2.4 Catálogo de invariantes
 
