@@ -41,6 +41,17 @@ La fase es behavior-preserving: la app debe responder igual.
   - `puedeOperar(Actor, NodoJerarquico): Decision`.
   - `puedeCrear(Actor, Rol, NodoJerarquico): Decision`.
 
+### 3.3 — Resolver de actor (#116)
+
+- `ResolverActor` traduce un `User` Eloquent al `Actor` puro del kernel.
+- La raíz efectiva es la entidad del operador activo: super_master, master,
+  banca, grupo, agencia o taquilla.
+- Sin operador o con operador inactivo: `Actor` sin raíces y alcance vacío.
+- Un operador de nivel distinto al rol lanza una excepción descriptiva.
+- `system_admin` se reconoce como `Actor::sistema`; su tabla y provisioning
+  llegan en Fase 5e.
+- Tests: 6/6, 47 assertions.
+
 ## Decisiones clave
 
 | Tema | Decisión |
@@ -70,6 +81,7 @@ La fase es behavior-preserving: la app debe responder igual.
 
 - Kernel suite completa: **73/73, 160 assertions, 17 ms**.
 - `PoliticaAlcanceTest`: **8/8, 30 assertions**.
+- `ResolverActorTest`: **6/6, 47 assertions**.
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
@@ -77,7 +89,6 @@ La fase es behavior-preserving: la app debe responder igual.
 
 | Slice | Qué falta |
 |---|---|
-| 3.3 | `ResolverActor`/`ResolverAlcance` desde Eloquent: operador activo → entidad → raíces; `system_admin` como sistema |
 | 3.4 | `AlcanceService` como fachada para usuarios; `UserPolicy` delega |
 | 3.5 | Fachada para bancas, grupos, agencias y taquillas |
 | 3.6 | Fachada para apuestas, tickets, cierres, límites, comisiones, reportes y auditoría |
@@ -86,7 +97,8 @@ La fase es behavior-preserving: la app debe responder igual.
 ## Límites conocidos
 
 - No hay integración con la app todavía: `AlcanceService` y `UserPolicy` siguen
-  teniendo la lógica.
+  teniendo la lógica. `ResolverActor` es un adaptador de la app; en Fase 4/6 se
+  mueve a `kernel-laravel` detrás de puertos.
 - `puedeGestionar` y `puedeOperar` comparten regla; la diferencia se aplica al
   integrar cada recurso.
 - La suite completa de la app no se corrió para Fase 3.
@@ -95,4 +107,5 @@ La fase es behavior-preserving: la app debe responder igual.
 
 ## Siguiente
 
-3.3: construir `Actor` desde la base y empezar a delegar en `PoliticaAlcance`.
+3.4: usar `ResolverActor` en `AlcanceService` y delegar el primer recurso
+(usuarios) en `PoliticaAlcance`, sin cambiar respuestas.
