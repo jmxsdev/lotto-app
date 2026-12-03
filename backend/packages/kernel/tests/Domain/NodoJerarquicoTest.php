@@ -26,4 +26,41 @@ final class NodoJerarquicoTest extends TestCase
         $this->assertFalse($nodo->esActivo());
         $this->assertTrue($nodo->padre?->es($raiz) ?? false);
     }
+
+    public function test_nivel_deriva_del_id(): void
+    {
+        $nodo = new NodoJerarquico(
+            new NodoId(Nivel::Banca, 3),
+            new NodoId(Nivel::Master, 2),
+        );
+
+        $this->assertSame(Nivel::Banca, $nodo->nivel());
+    }
+
+    public function test_banca_sin_padre_es_invalida(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new NodoJerarquico(new NodoId(Nivel::Banca, 1));
+    }
+
+    public function test_padre_de_nivel_incorrecto_es_invalido(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new NodoJerarquico(
+            new NodoId(Nivel::Banca, 1),
+            new NodoId(Nivel::SuperMaster, 2),
+        );
+    }
+
+    public function test_super_master_con_padre_es_invalido(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new NodoJerarquico(
+            new NodoId(Nivel::SuperMaster, 1),
+            new NodoId(Nivel::SuperMaster, 2),
+        );
+    }
 }

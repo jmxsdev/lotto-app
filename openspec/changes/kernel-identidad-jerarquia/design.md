@@ -53,7 +53,7 @@ Usuario (raíz del agregado)
 
 NodoJerarquico (nodo de entidad)
   id: NodoId (tipo, id)
-  nivel: Nivel
+  nivel(): Nivel           // derivado de id.nivel
   padre: ?NodoId
   activo: bool
 
@@ -356,7 +356,9 @@ backend/packages/kernel/
         RoleAssigner.php
     Jerarquia/
       Domain/
+        Actor.php
         NodoId.php
+        NodoJerarquico.php
         CadenaJerarquica.php
         Alcance.php
         Decision.php
