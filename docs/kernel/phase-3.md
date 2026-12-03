@@ -1,8 +1,9 @@
 # Fase 3 — Alcance puro
 
-**Estado:** en curso. 3.1a, 3.1b y 3.2 cerrados; 3.3+ pendientes.
+**Estado:** en curso. 3.1a, 3.1b, 3.2 y 3.3 cerrados; 3.4+ pendientes.
 **Fecha:** 2026-12-03.
-**Rama actual:** `feat/phase-3-politica-alcance` (PR #114).
+**Rama actual:** `feat/phase-3-resolver-actor` (PR #116).
+**Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 
 ## Objetivo
 

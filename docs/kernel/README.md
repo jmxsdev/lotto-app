@@ -22,6 +22,11 @@ Fase 4; el switch de `bancas.master_id` ya ocurrió en Fase 2.
 - [Fase 2 — Entidades raíz y `master_id` como entidad](phase-2.md)
 - [Fase 3 — Alcance puro](phase-3.md)
 
+## Auditoría de invariantes
+
+- [Matriz general de invariantes](auditoria-invariantes.md)
+- [Detalle de Fase 3](auditoria-fase-3.md)
+
 ## Paquetes
 
 | Paquete | Contenido | Dependencias |
