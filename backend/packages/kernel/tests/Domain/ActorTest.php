@@ -41,6 +41,29 @@ final class ActorTest extends TestCase
         new Actor(0, TipoActor::Sistema);
     }
 
+    public function test_actor_de_sistema_rechaza_rol(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new Actor(1, TipoActor::Sistema, Rol::Master);
+    }
+
+    public function test_actor_de_sistema_rechaza_nivel(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new Actor(1, TipoActor::Sistema, null, Nivel::Master);
+    }
+
+    public function test_actor_de_sistema_rechaza_raices(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new Actor(1, TipoActor::Sistema, null, null, [
+            new NodoId(Nivel::SuperMaster, 1),
+        ]);
+    }
+
     public function test_actor_de_negocio_requiere_rol_y_nivel(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -55,10 +78,19 @@ final class ActorTest extends TestCase
         new Actor(2, TipoActor::Negocio, Rol::Master, Nivel::Banca);
     }
 
+    public function test_actor_de_negocio_rechaza_raiz_que_no_es_super_master(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new Actor(2, TipoActor::Negocio, Rol::Master, Nivel::Master, [
+            new NodoId(Nivel::Banca, 7),
+        ]);
+    }
+
     public function test_rechaza_raices_que_no_son_nodo_id(): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        new Actor(2, TipoActor::Sistema, null, null, ['no-es-un-nodo']);
+        new Actor(2, TipoActor::Negocio, Rol::Master, Nivel::Master, ['no-es-un-nodo']);
     }
 }

@@ -28,17 +28,29 @@ final readonly class Actor
             throw new \InvalidArgumentException('El id de usuario del actor debe ser mayor que cero.');
         }
 
-        if ($tipo === TipoActor::Negocio && ($rol === null || $nivel === null)) {
+        if ($tipo === TipoActor::Sistema) {
+            if ($rol !== null || $nivel !== null || $raices !== []) {
+                throw new \InvalidArgumentException('Un actor de sistema no tiene rol, nivel ni raíces.');
+            }
+
+            return;
+        }
+
+        if ($rol === null || $nivel === null) {
             throw new \InvalidArgumentException('Un actor de negocio requiere rol y nivel.');
         }
 
-        if ($tipo === TipoActor::Negocio && $rol !== null && $nivel !== null && $rol->nivel() !== $nivel) {
+        if ($rol->nivel() !== $nivel) {
             throw new \InvalidArgumentException('El nivel del actor no corresponde a su rol.');
         }
 
         foreach ($raices as $raiz) {
             if (! $raiz instanceof NodoId) {
                 throw new \InvalidArgumentException('Las raíces del actor solo aceptan NodoId.');
+            }
+
+            if ($raiz->nivel !== Nivel::SuperMaster) {
+                throw new \InvalidArgumentException('Las raíces de un actor de negocio deben ser super_master.');
             }
         }
     }

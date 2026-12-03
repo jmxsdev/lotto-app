@@ -2,6 +2,8 @@
 
 namespace Lotto\Kernel\Jerarquia\Domain;
 
+use Lotto\Kernel\Identidad\Domain\Nivel;
+
 /**
  * Alcance de visibilidad de un actor.
  *
@@ -25,14 +27,30 @@ final readonly class Alcance
         private array $raices = [],
     ) {}
 
-    public static function global(): self
+    public static function para(Actor $actor): self
     {
-        return new self(self::GLOBAL);
+        if ($actor->esSistema()) {
+            return self::global();
+        }
+
+        $raices = $actor->raices();
+
+        return $raices === [] ? self::vacio() : self::subarbol(...$raices);
     }
 
     public static function subarbol(NodoId ...$raices): self
     {
-        return $raices === [] ? self::vacio() : new self(self::SUBARBOL, $raices);
+        if ($raices === []) {
+            return self::vacio();
+        }
+
+        foreach ($raices as $raiz) {
+            if ($raiz->nivel !== Nivel::SuperMaster) {
+                throw new \InvalidArgumentException('Las raíces del alcance deben ser super_master.');
+            }
+        }
+
+        return new self(self::SUBARBOL, $raices);
     }
 
     public static function vacio(): self
@@ -83,5 +101,10 @@ final readonly class Alcance
         }
 
         return false;
+    }
+
+    private static function global(): self
+    {
+        return new self(self::GLOBAL);
     }
 }
