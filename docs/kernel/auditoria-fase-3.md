@@ -1,0 +1,69 @@
+# Auditoría de Fase 3 — Alcance puro
+
+**Fuente normativa:** [`design.md`](../../openspec/changes/kernel-identidad-jerarquia/design.md) §2.1, §2.3 y §2.4.
+**Estado de la fase:** [`phase-3.md`](phase-3.md).
+**Matriz general:** [`auditoria-invariantes.md`](auditoria-invariantes.md).
+
+Fase 3 mueve las reglas de alcance al kernel sin cambiar el comportamiento de
+la app. La auditoría debe comprobar que cada diff implementa **solo** la regla
+que declara y que tiene evidencia ejecutable.
+
+## Slices
+
+| Slice | PR | Archivos principales | Tests | Estado |
+|---|---|---|---|---|
+| 3.1a — Nodos y cadena | #112 (`1850482` + `ac37fd5`) | `TipoActor`, `NodoId`, `CadenaJerarquica`, `NodoJerarquico` | `NodoIdTest`, `CadenaJerarquicaTest`, `NodoJerarquicoTest` | Cerrado |
+| 3.1b — Alcance y actor | #113 (`0f30066` + `272adf6` + `a0280d4`) | `Alcance`, `Decision`, `Actor` | `AlcanceTest`, `DecisionTest`, `ActorTest` | Cerrado |
+| 3.2 — Política de alcance | #114 (`d0256f0`) | `Recurso`, `PoliticaAlcance`, `NodoJerarquico` con cadena; ajustes de raíces | `PoliticaAlcanceTest` + tests de nodos | Cerrado |
+| 3.3 — Resolver de actor | #116 (`dd97e46` + `4ff6f30`) | `ResolverActor` | `ResolverActorTest` | Cerrado |
+| 3.4 — Fachada de usuarios | pendiente | `AlcanceService`, `UserPolicy` | contract tests | Pendiente |
+| 3.5 — Fachada de entidades | pendiente | bancas, grupos, agencias, taquillas | tests de alcance | Pendiente |
+| 3.6 — Fachada de operación | pendiente | apuestas, tickets, cierres, límites, comisiones, reportes, auditoría | tests por recurso | Pendiente |
+| 3.7 — Cierre | pendiente | limpieza legacy, contract tests, docs | suite completa | Pendiente |
+
+## Matriz por regla
+
+| Regla | Fuente | Implementación | Evidencia | Estado |
+|---|---|---|---|---|
+| Raíces efectivas: nodo propio del actor, mismo nivel que su rol | design §2.3 | `Actor`, `Alcance::para`, `ResolverActor` | `ActorTest`, `AlcanceTest`, `ResolverActorTest` | Hecho |
+| `system_admin` es el único alcance global | design §2.3/§2.4 | `Actor::sistema`, `Alcance::para` | `ActorTest`, `AlcanceTest` | Hecho (kernel) |
+| Actor de negocio sin raíces → alcance vacío | design §2.4 (H2) | `Actor`, `Alcance::para`, `ResolverActor` | `AlcanceTest`, `ResolverActorTest` | Hecho |
+| Cadena completa desde `super_master`, orden y sin duplicados | design §2.1/§2.4 (H4/H7) | `CadenaJerarquica` | `CadenaJerarquicaTest` | Hecho |
+| Solo `super_master` es raíz; padre del nivel inmediato | design §2.4 (H7) | `NodoJerarquico` | `NodoJerarquicoTest` | Hecho |
+| Cadena opcional del nodo debe terminar en el padre | design §2.3 | `NodoJerarquico` | `NodoJerarquicoTest` | Hecho |
+| Visibilidad = raíz o cadena que contiene una raíz | design §2.3 | `PoliticaAlcance::visibilidad` | `PoliticaAlcanceTest` | Hecho (kernel) |
+| Gestionar = en alcance + jerarquía >= nodo | design §2.3 | `PoliticaAlcance::puedeGestionar` | `PoliticaAlcanceTest` | Hecho (kernel) |
+| Operar = en alcance + jerarquía >= nodo | design §2.3 | `PoliticaAlcance::puedeOperar` | `PoliticaAlcanceTest` | Hecho (kernel); misma regla que gestionar por ahora |
+| Crear = padre en alcance + rol hijo del padre + jerarquía suficiente | design §2.3 | `PoliticaAlcance::puedeCrear` | `PoliticaAlcanceTest` | Hecho (kernel) |
+| `super_master` solo por provisioning | design B4 | `PoliticaAlcance::puedeCrear` deniega a negocio | `PoliticaAlcanceTest` | Hecho (política); CLI en F5d |
+| Decisiones puras, sin DB, sin `abort`, sin Laravel | design §2.4 (H5) | `PoliticaAlcance` | `KernelBoundaryTest` + tests | Hecho |
+| `User` → `Actor` desde operador activo | design §2.3/§5.4 | `ResolverActor` | `ResolverActorTest` | Hecho (app) |
+| Sin operador o inactivo → sin raíces | design §2.4 (H2) | `ResolverActor` | `ResolverActorTest` | Hecho (app) |
+
+## Cobertura por diff
+
+| Diff | Qué debe contener | Qué NO debe contener |
+|---|---|---|
+| 3.1a | Objetos de nodo/cadena + tests + validaciones | `PoliticaAlcance`, integración con app |
+| 3.1b | `Alcance`, `Decision`, `Actor` + tests | Resolver Eloquent, fachada |
+| 3.2 | `Recurso`, `PoliticaAlcance`, cadena de `NodoJerarquico`, tests, design/phase actualizados | Cambios en `AlcanceService`, controllers o DB |
+| 3.3 | `ResolverActor` + tests | Cambios de comportamiento en `AlcanceService` |
+| 3.4–3.6 | Un recurso por diff, con tests de contrato y regresión | Varios recursos en el mismo diff sin tests |
+
+## Checklist para auditar un diff de Fase 3
+
+1. **Scope:** ¿el diff toca solo los archivos que declara el PR?
+2. **Regla:** ¿cada regla nueva o modificada está en la matriz y tiene test?
+3. **Diseño:** si cambió una regla (por ejemplo, raíces efectivas), ¿se actualizaron `design.md` y `phase-3.md`?
+4. **Pureza:** `packages/kernel` no importa `Illuminate\`/`App\`, no consulta DB y no usa `abort`.
+5. **Comportamiento:** ¿el diff es behavior-preserving? En 3.1–3.3 no debe tocar `AlcanceService` ni respuestas HTTP.
+6. **Pendientes:** ¿el PR intenta cubrir un invariante de una fase posterior sin declararlo? Eso es un flag.
+7. **Evidencia:** tests verdes y Pint; el kernel corre sin DB.
+
+## Límites conocidos
+
+- `AlcanceService` y `UserPolicy` siguen teniendo la lógica; la integración empieza en 3.4.
+- `puedeGestionar` y `puedeOperar` comparten la regla de jerarquía; la diferencia por recurso se aplica en 3.4–3.6.
+- `system_admin` se reconoce en `ResolverActor`, pero su tabla, provisioning y auditoría son Fase 5e.
+- `bancas.master_id` sigue nullable; una banca sin master no se puede representar como `NodoJerarquico` válido.
+- La suite completa de la app no se corrió para Fase 3.
