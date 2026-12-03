@@ -9,8 +9,9 @@ use Lotto\Kernel\Identidad\Domain\TipoActor;
 /**
  * Actor de autorización.
  *
- * Un actor de negocio tiene rol, nivel y raíces visibles; el principal de
- * sistema no tiene rol de negocio ni raíces y es el único con alcance global.
+ * Un actor de negocio tiene rol, nivel y raíces efectivas: los nodos propios
+ * desde los que se calcula su alcance (mismo nivel que su rol). El principal
+ * de sistema no tiene rol de negocio ni raíces y es el único con alcance global.
  */
 final readonly class Actor
 {
@@ -49,8 +50,8 @@ final readonly class Actor
                 throw new \InvalidArgumentException('Las raíces del actor solo aceptan NodoId.');
             }
 
-            if ($raiz->nivel !== Nivel::SuperMaster) {
-                throw new \InvalidArgumentException('Las raíces de un actor de negocio deben ser super_master.');
+            if ($raiz->nivel !== $nivel) {
+                throw new \InvalidArgumentException('Las raíces efectivas del actor deben ser de su mismo nivel.');
             }
         }
     }
