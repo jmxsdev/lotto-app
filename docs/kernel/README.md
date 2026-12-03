@@ -15,6 +15,13 @@ El borrado de usuarios que son operadores queda documentado en
 [`decisiones-pendientes.md`](decisiones-pendientes.md). Se decide antes de
 Fase 4; el switch de `bancas.master_id` ya ocurrió en Fase 2.
 
+## Fases
+
+- [Fase 0 — Red de seguridad e higiene](phase-0.md)
+- [Fase 1 — Vocabulario compartido](phase-1.md)
+- [Fase 2 — Entidades raíz y `master_id` como entidad](phase-2.md)
+- [Fase 3 — Alcance puro](phase-3.md)
+
 ## Paquetes
 
 | Paquete | Contenido | Dependencias |
