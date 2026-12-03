@@ -55,6 +55,10 @@ jobs:
         working-directory: backend
         run: vendor/bin/pint --test
 
+      - name: Tests de dominio del kernel
+        working-directory: backend/packages/kernel
+        run: ../../vendor/bin/phpunit
+
       - name: PHPUnit
         working-directory: backend
         env:
