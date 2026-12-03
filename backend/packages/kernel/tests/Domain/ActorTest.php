@@ -24,7 +24,7 @@ final class ActorTest extends TestCase
 
     public function test_actor_de_negocio_conserva_rol_nivel_y_raices(): void
     {
-        $raiz = new NodoId(Nivel::SuperMaster, 10);
+        $raiz = new NodoId(Nivel::Master, 10);
         $actor = Actor::negocio(2, Rol::Master, Nivel::Master, $raiz);
 
         $this->assertTrue($actor->esNegocio());
@@ -78,13 +78,21 @@ final class ActorTest extends TestCase
         new Actor(2, TipoActor::Negocio, Rol::Master, Nivel::Banca);
     }
 
-    public function test_actor_de_negocio_rechaza_raiz_que_no_es_super_master(): void
+    public function test_actor_de_negocio_rechaza_raiz_de_otro_nivel(): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
         new Actor(2, TipoActor::Negocio, Rol::Master, Nivel::Master, [
             new NodoId(Nivel::Banca, 7),
         ]);
+    }
+
+    public function test_actor_de_negocio_acepta_raiz_de_su_nivel(): void
+    {
+        $raiz = new NodoId(Nivel::Master, 7);
+        $actor = Actor::negocio(2, Rol::Master, Nivel::Master, $raiz);
+
+        $this->assertSame([$raiz], $actor->raices());
     }
 
     public function test_rechaza_raices_que_no_son_nodo_id(): void

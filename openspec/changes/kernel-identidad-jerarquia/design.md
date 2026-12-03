@@ -56,6 +56,7 @@ NodoJerarquico (nodo de entidad)
   nivel(): Nivel           // derivado de id.nivel
   padre: ?NodoId
   activo: bool
+  cadena: ?CadenaJerarquica // ancestros desde super_master hasta el padre
 
 VinculoOperador
   SuperMaster(SuperMasterId)
@@ -69,7 +70,7 @@ Rol            (super_master | master | banca | grupo | agencia | taquilla)
 Nivel          (metadata del nivel: rango, padre, tabla de entidad, cardinalidad de hijos)
 TipoActor      (Negocio | Sistema)
 CadenaJerarquica (camino ordenado de ancestros de un NodoId)
-Alcance        (Global | Subarbol(raices) | Vacio)   // Global solo para system_admin
+Alcance        (Global | Subarbol(raices efectivas) | Vacio)   // Global solo para system_admin
 Decision       (Permitido | Denegado(motivo))
 Capacidad      (código del catálogo)
 PerfilProducto (niveles, capacidades, matriz, superMasterBypass)
@@ -117,7 +118,7 @@ final class PoliticaCapacidades
 }
 ```
 
-`Actor` es `{ usuarioId, tipo: Negocio|Sistema, rol, nivel, raices }`. `ResolverActor` consulta primero `system_admins`: si el usuario es un principal de sistema, devuelve `Actor::sistema()` sin rol ni raíces. Si no, carga el vínculo del operador → entidad → árbol. La política nunca consulta la base de datos.
+`Actor` es `{ usuarioId, tipo: Negocio|Sistema, rol, nivel, raices }`. Las `raices` son las raíces efectivas del alcance: el nodo propio del actor (mismo nivel que su rol). Un master usa su entidad master, una banca su banca, un super_master su super_master. `ResolverActor` consulta primero `system_admins`: si el usuario es un principal de sistema, devuelve `Actor::sistema()` sin rol ni raíces. Si no, carga el vínculo del operador → entidad → árbol. La política nunca consulta la base de datos.
 
 `PoliticaAlcance::visibilidad()` usa `Alcance::para($actor)`: devuelve `Global` **solo** si `actor->esSistema()`; un actor de negocio recibe `Subarbol` de sus raíces o `Vacio` si no tiene. Ningún actor de negocio recibe alcance global. `PoliticaCapacidades::tiene()` devuelve `true` para el system admin, porque puede usar todo el catálogo.
 
@@ -362,6 +363,7 @@ backend/packages/kernel/
         CadenaJerarquica.php
         Alcance.php
         Decision.php
+        Recurso.php
         PoliticaAlcance.php
       Application/
         ResolverAlcance.php

@@ -45,11 +45,13 @@ final class AlcanceTest extends TestCase
         $this->assertTrue(Alcance::subarbol()->esVacio());
     }
 
-    public function test_subarbol_rechaza_raiz_que_no_es_super_master(): void
+    public function test_subarbol_acepta_raiz_efectiva_de_cualquier_nivel(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $raiz = new NodoId(Nivel::Banca, 1);
+        $alcance = Alcance::subarbol($raiz);
 
-        Alcance::subarbol(new NodoId(Nivel::Banca, 1));
+        $this->assertTrue($alcance->esSubarbol());
+        $this->assertSame([$raiz], $alcance->raices());
     }
 
     public function test_para_actor_de_sistema_es_global(): void
@@ -59,7 +61,7 @@ final class AlcanceTest extends TestCase
 
     public function test_para_actor_de_negocio_usa_sus_raices(): void
     {
-        $raiz = new NodoId(Nivel::SuperMaster, 1);
+        $raiz = new NodoId(Nivel::Master, 1);
         $actor = Actor::negocio(2, Rol::Master, Nivel::Master, $raiz);
         $alcance = Alcance::para($actor);
 
