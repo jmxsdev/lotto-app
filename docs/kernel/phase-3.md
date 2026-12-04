@@ -1,8 +1,8 @@
 # Fase 3 — Alcance puro
 
-**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3 y 3.4a cerrados; 3.4b+ pendientes.
+**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a y 3.4b cerrados; 3.5+ pendientes.
 **Fecha:** 2026-12-04.
-**Rama actual:** `feat/phase-3-alcance-usuarios` (PR #118).
+**Rama actual:** `feat/phase-3-alcance-usuarios-list` (PR #120).
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 
 ## Objetivo
@@ -53,7 +53,7 @@ La fase es behavior-preserving: la app debe responder igual.
   llegan en Fase 5e.
 - Tests: 6/6, 47 assertions.
 
-### 3.4a — Decisión de usuarios (#118)
+### 3.4a — Decisión de usuarios (#119)
 
 - `ResolverNodo` traduce una entidad o el usuario que la opera a un
   `NodoJerarquico` con su cadena de ancestros.
@@ -63,7 +63,16 @@ La fase es behavior-preserving: la app debe responder igual.
   mantiene rango estricto, `created_by` y el fallback legacy.
 - Tests: `ResolverNodoTest` 5/5, 27 assertions; tests de usuarios 70/70;
   alcance/auditoría 41/41.
-- Pendiente 3.4b: `applyToUsuarios` (listado), `canCreate`/`canAssign`.
+
+### 3.4b — Listado y creación/asignación (#120)
+
+- `applyToUsuarios` usa `Alcance::para` y las raíces efectivas; si no hay
+  raíces, cae al comportamiento legacy.
+- `ResolverNodo::padreParaRol` resuelve el padre de un rol/vínculo.
+- `UserPolicy::canCreate`/`canAssign` delegan en `PoliticaAlcance::puedeCrear`
+  con fallback legacy.
+- Tests: `ResolverNodoTest` 8/8, 38 assertions; usuarios/alcance/auditoría
+  103/103, 499 assertions; masters/entidades/políticas 20/20, 384 assertions.
 
 ## Decisiones clave
 
@@ -92,12 +101,12 @@ La fase es behavior-preserving: la app debe responder igual.
 
 ## Tests
 
-- Kernel suite completa: **73/73, 160 assertions, 17 ms**.
-- `PoliticaAlcanceTest`: **8/8, 30 assertions**.
+- Kernel suite completa: **74/74, 162 assertions, 17 ms** (incluye el test de autogestión de #118).
+- `PoliticaAlcanceTest`: **9/9, 32 assertions**.
 - `ResolverActorTest`: **6/6, 47 assertions**.
-- `ResolverNodoTest`: **5/5, 27 assertions**.
-- Tests de usuarios (política y alcance): **70/70, 226 assertions**.
-- Alcance/auditoría: **41/41, 626 assertions**.
+- `ResolverNodoTest`: **8/8, 38 assertions**.
+- Usuarios/alcance/auditoría: **103/103, 499 assertions**.
+- Masters/entidades/políticas: **20/20, 384 assertions**.
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
@@ -105,15 +114,16 @@ La fase es behavior-preserving: la app debe responder igual.
 
 | Slice | Qué falta |
 |---|---|
-| 3.4b | `applyToUsuarios` (listado), `canCreate`/`canAssign`; el resto de usuarios |
-| 3.5 | Fachada para bancas, grupos, agencias y taquillas |
+| 3.5 | Fachada para bancas, grupos, agencias y taquillas; autogestión de banca |
 | 3.6 | Fachada para apuestas, tickets, cierres, límites, comisiones, reportes y auditoría |
 | 3.7 | Limpieza de ramas legacy, contract tests y cierre de la fase |
 
 ## Límites conocidos
 
-- La integración es **parcial**: `UserPolicy` delega decisiones single-target;
-  `applyToUsuarios`, `canCreate`/`canAssign` siguen legacy (3.4b).
+- La integración de usuarios cubre single-target, listado y creación/asignación;
+  `applyToEntidades` y los controllers de entidades siguen legacy (3.5).
+- `canCreate`/`canAssign` delegan para banca/grupo/agencia/taquilla; master y
+  super_master siguen por la ruta legacy.
 - `ResolverActor` y `ResolverNodo` son adaptadores de la app; en Fase 4/6 se
   mueven a `kernel-laravel` detrás de puertos.
 - `puedeGestionar` y `puedeOperar` comparten regla; la diferencia se aplica al
@@ -127,5 +137,6 @@ La fase es behavior-preserving: la app debe responder igual.
 
 ## Siguiente
 
-3.4b: `applyToUsuarios` y creación/asignación de usuarios; después 3.5
+3.5: entidades (bancas, grupos, agencias y taquillas), incluida la autogestión
+de banca.
 (entidades).

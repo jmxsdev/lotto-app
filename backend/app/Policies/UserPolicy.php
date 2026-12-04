@@ -4,7 +4,10 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Support\Scope\AlcanceService;
+use App\Support\Scope\ResolverActor;
+use App\Support\Scope\ResolverNodo;
 use Lotto\Kernel\Identidad\Domain\Rol;
+use Lotto\Kernel\Jerarquia\Domain\PoliticaAlcance;
 
 /**
  * Autorización jerárquica única para el CRUD de usuarios.
@@ -87,7 +90,13 @@ class UserPolicy
             return false;
         }
 
-        return $this->bindingWithinScope($actor, $data, null);
+        $decision = $this->decisionPoliticaCreacion($actor, $role, $data, null);
+
+        if ($decision !== null) {
+            return $decision;
+        }
+
+        return $this->bindingWithinScopeLegacy($actor, $data, null);
     }
 
     /**
@@ -115,7 +124,13 @@ class UserPolicy
             return false;
         }
 
-        return $this->bindingWithinScope($actor, $data, $target);
+        $decision = $this->decisionPoliticaCreacion($actor, $role, $data, $target);
+
+        if ($decision !== null) {
+            return $decision;
+        }
+
+        return $this->bindingWithinScopeLegacy($actor, $data, $target);
     }
 
     /**
@@ -182,9 +197,38 @@ class UserPolicy
     }
 
     /**
+     * Decisión del kernel para crear/asignar un rol bajo el padre efectivo.
+     *
+     * Devuelve null cuando la regla no aplica o la cadena no se puede resolver;
+     * el caller usa el fallback legacy.
+     */
+    private function decisionPoliticaCreacion(User $actor, string $role, array $data, ?User $target): ?bool
+    {
+        $rol = Rol::tryFrom($role);
+
+        if ($rol === null || $rol === Rol::Master || $rol === Rol::SuperMaster) {
+            return null;
+        }
+
+        $padre = app(ResolverNodo::class)->padreParaRol($rol, $data, $target);
+
+        if ($padre === null) {
+            return null;
+        }
+
+        try {
+            $actorModel = app(ResolverActor::class)->para($actor);
+        } catch (\RuntimeException) {
+            return null;
+        }
+
+        return app(PoliticaAlcance::class)->puedeCrear($actorModel, $rol, $padre)->esPermitido();
+    }
+
+    /**
      * ¿Los vínculos resultantes caen dentro del subárbol del actor?
      */
-    private function bindingWithinScope(User $actor, array $data, ?User $target): bool
+    private function bindingWithinScopeLegacy(User $actor, array $data, ?User $target): bool
     {
         if ($this->isSuperMaster($actor)) {
             return true;

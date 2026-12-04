@@ -11,6 +11,7 @@ use App\Models\Taquilla;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Lotto\Kernel\Identidad\Domain\Nivel;
+use Lotto\Kernel\Identidad\Domain\Rol;
 use Lotto\Kernel\Jerarquia\Domain\CadenaJerarquica;
 use Lotto\Kernel\Jerarquia\Domain\NodoId;
 use Lotto\Kernel\Jerarquia\Domain\NodoJerarquico;
@@ -53,6 +54,71 @@ final class ResolverNodo
             $entidad instanceof Taquilla => $this->paraTaquilla($entidad),
             default => null,
         };
+    }
+
+    /**
+     * Nodo padre que corresponde a un rol y a los vínculos efectivos de un
+     * alta/edición. Devuelve null cuando no se puede resolver la cadena.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function padreParaRol(Rol $rol, array $data, ?User $target = null): ?NodoJerarquico
+    {
+        return match ($rol) {
+            Rol::Banca => $this->padreDeBanca($this->bindingId('banca_id', $data, $target)),
+            Rol::Grupo => $this->padreDeGrupo($this->bindingId('grupo_id', $data, $target)),
+            Rol::Agencia => $this->padreDeAgencia($this->bindingId('agencia_id', $data, $target)),
+            Rol::Taquilla => $this->padreDeTaquilla($this->bindingId('taquilla_id', $data, $target)),
+            default => null,
+        };
+    }
+
+    private function padreDeBanca(?int $bancaId): ?NodoJerarquico
+    {
+        $banca = $bancaId !== null ? Banca::find($bancaId) : null;
+        $master = $banca?->master;
+
+        return $master !== null ? $this->paraMaster($master) : null;
+    }
+
+    private function padreDeGrupo(?int $grupoId): ?NodoJerarquico
+    {
+        $grupo = $grupoId !== null ? Grupo::find($grupoId) : null;
+        $banca = $grupo?->banca;
+
+        return $banca !== null ? $this->paraBanca($banca) : null;
+    }
+
+    private function padreDeAgencia(?int $agenciaId): ?NodoJerarquico
+    {
+        $agencia = $agenciaId !== null ? Agencia::find($agenciaId) : null;
+        $grupo = $agencia?->grupo;
+
+        return $grupo !== null ? $this->paraGrupo($grupo) : null;
+    }
+
+    private function padreDeTaquilla(?int $taquillaId): ?NodoJerarquico
+    {
+        $taquilla = $taquillaId !== null ? Taquilla::find($taquillaId) : null;
+        $agencia = $taquilla?->agencia;
+
+        return $agencia !== null ? $this->paraAgencia($agencia) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function bindingId(string $key, array $data, ?User $target): ?int
+    {
+        if (array_key_exists($key, $data)) {
+            return $data[$key] !== null ? (int) $data[$key] : null;
+        }
+
+        if ($target !== null && $target->{$key} !== null) {
+            return (int) $target->{$key};
+        }
+
+        return null;
     }
 
     private function paraSuperMaster(SuperMaster $super): NodoJerarquico

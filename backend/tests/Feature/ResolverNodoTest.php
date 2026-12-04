@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Agencia;
 use App\Models\Banca;
+use App\Models\Grupo;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Support\Scope\ResolverNodo;
@@ -13,6 +14,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UsersSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Lotto\Kernel\Identidad\Domain\Nivel;
+use Lotto\Kernel\Identidad\Domain\Rol;
 use Lotto\Kernel\Jerarquia\Domain\NodoId;
 use Lotto\Kernel\Jerarquia\Domain\NodoJerarquico;
 use Tests\TestCase;
@@ -108,6 +110,49 @@ final class ResolverNodoTest extends TestCase
         $user = User::factory()->withRole('master')->create();
 
         $this->assertNull($this->resolver->paraUsuario($user));
+    }
+
+    public function test_padre_para_rol_desde_bindings(): void
+    {
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $grupo = Grupo::where('code', 'GT001')->firstOrFail();
+        $agencia = Agencia::where('code', 'LT001')->firstOrFail();
+
+        $padreBanca = $this->resolver->padreParaRol(Rol::Banca, ['banca_id' => $banca->id]);
+        $padreGrupo = $this->resolver->padreParaRol(Rol::Grupo, ['grupo_id' => $grupo->id]);
+        $padreAgencia = $this->resolver->padreParaRol(Rol::Agencia, ['agencia_id' => $agencia->id]);
+
+        $this->assertNotNull($padreBanca);
+        $this->assertSame(Nivel::Master, $padreBanca->nivel());
+        $this->assertNotNull($padreGrupo);
+        $this->assertSame(Nivel::Banca, $padreGrupo->nivel());
+        $this->assertNotNull($padreAgencia);
+        $this->assertSame(Nivel::Grupo, $padreAgencia->nivel());
+    }
+
+    public function test_padre_para_rol_usa_el_target_si_falta_el_binding(): void
+    {
+        $padre = $this->resolver->padreParaRol(Rol::Banca, [], $this->user('banca@lotto.com'));
+
+        $this->assertNotNull($padre);
+        $this->assertSame(Nivel::Master, $padre->nivel());
+    }
+
+    public function test_padre_para_rol_taquilla_sin_agencia_es_null(): void
+    {
+        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
+
+        $this->assertNull(
+            $this->resolver->padreParaRol(Rol::Taquilla, ['taquilla_id' => $taquilla->id]),
+        );
+
+        $agencia = Agencia::where('code', 'LT001')->firstOrFail();
+        $taquilla->update(['agencia_id' => $agencia->id]);
+
+        $padre = $this->resolver->padreParaRol(Rol::Taquilla, ['taquilla_id' => $taquilla->id]);
+
+        $this->assertNotNull($padre);
+        $this->assertSame(Nivel::Agencia, $padre->nivel());
     }
 
     private function user(string $email): User

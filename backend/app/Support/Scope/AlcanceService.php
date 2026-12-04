@@ -8,13 +8,17 @@ use App\Models\Banca;
 use App\Models\CierreCaja;
 use App\Models\Grupo;
 use App\Models\JuegoLimite;
+use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Lotto\Kernel\Identidad\Domain\Nivel;
 use Lotto\Kernel\Identidad\Domain\Rol;
+use Lotto\Kernel\Jerarquia\Domain\Alcance;
+use Lotto\Kernel\Jerarquia\Domain\NodoId;
 use Lotto\Kernel\Jerarquia\Domain\PoliticaAlcance;
 
 /**
@@ -307,10 +311,109 @@ final class AlcanceService
     /**
      * Acotar un listado de usuarios al alcance del actor.
      *
-     * Master/banca/grupo incluyen además los usuarios que crearon
-     * (`created_by` como metadata de fila).
+     * Usa el alcance puro cuando el actor tiene raíces efectivas; si no puede
+     * resolverlas, delega en el comportamiento legacy del strangler.
      */
     public function applyToUsuarios(Builder $q, User $actor, string $mensaje): Builder
+    {
+        $alcance = $this->alcanceDelActor($actor);
+
+        if ($alcance === null || $alcance->esVacio()) {
+            return $this->applyToUsuariosLegacy($q, $actor, $mensaje);
+        }
+
+        if ($alcance->esGlobal()) {
+            return $q;
+        }
+
+        return $q->where(function (Builder $query) use ($alcance, $actor): void {
+            foreach ($alcance->raices() as $raiz) {
+                $query->orWhere(fn (Builder $sub) => $this->aplicarRaizUsuario($sub, $actor, $raiz));
+            }
+        });
+    }
+
+    private function aplicarRaizUsuario(Builder $q, User $actor, NodoId $raiz): Builder
+    {
+        return match ($raiz->nivel) {
+            Nivel::SuperMaster => $q->whereRaw('1=1'),
+            Nivel::Master => $this->aplicarUsuariosDeMaster($q, $actor),
+            Nivel::Banca => $this->aplicarUsuariosDeBanca($q, $actor, $raiz->id),
+            Nivel::Grupo => $this->aplicarUsuariosDeGrupo($q, $actor, $raiz->id),
+            Nivel::Agencia => $this->aplicarUsuariosDeAgencia($q, $actor, $raiz->id),
+            Nivel::Taquilla => $q->where('id', $actor->id),
+        };
+    }
+
+    private function aplicarUsuariosDeMaster(Builder $q, User $actor): Builder
+    {
+        $ids = $actor->masterBancaIds();
+
+        return $q->where(function (Builder $query) use ($actor, $ids): void {
+            if ($ids->isEmpty()) {
+                $query->where('created_by', $actor->id);
+
+                return;
+            }
+
+            $query->whereIn('banca_id', $ids)
+                ->orWhereHas(
+                    'taquilla',
+                    fn (Builder $t) => $t->whereHas(
+                        'grupo',
+                        fn (Builder $g) => $g->whereIn('banca_id', $ids)
+                    )
+                )
+                ->orWhere('created_by', $actor->id);
+        });
+    }
+
+    private function aplicarUsuariosDeBanca(Builder $q, User $actor, int $bancaId): Builder
+    {
+        return $q->where(function (Builder $query) use ($actor, $bancaId): void {
+            $query->where('banca_id', $bancaId)
+                ->orWhereHas(
+                    'taquilla',
+                    fn (Builder $t) => $t->whereHas(
+                        'grupo',
+                        fn (Builder $g) => $g->where('banca_id', $bancaId)
+                    )
+                )
+                ->orWhere('created_by', $actor->id);
+        });
+    }
+
+    private function aplicarUsuariosDeGrupo(Builder $q, User $actor, int $grupoId): Builder
+    {
+        return $q->where(function (Builder $query) use ($actor, $grupoId): void {
+            $query->where('grupo_id', $grupoId)
+                ->orWhereHas('taquilla', fn (Builder $t) => $t->where('grupo_id', $grupoId))
+                ->orWhere('created_by', $actor->id);
+        });
+    }
+
+    private function aplicarUsuariosDeAgencia(Builder $q, User $actor, int $agenciaId): Builder
+    {
+        return $q->where(function (Builder $query) use ($actor, $agenciaId): void {
+            $query->where('agencia_id', $agenciaId)
+                ->orWhere('created_by', $actor->id);
+        });
+    }
+
+    private function alcanceDelActor(User $actor): ?Alcance
+    {
+        try {
+            return Alcance::para($this->resolverActor->para($actor));
+        } catch (\RuntimeException) {
+            return null;
+        }
+    }
+
+    /**
+     * Fallback legacy mientras el actor no se pueda representar con raíces
+     * efectivas. Se retira al cerrar el strangler.
+     */
+    public function applyToUsuariosLegacy(Builder $q, User $actor, string $mensaje): Builder
     {
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
