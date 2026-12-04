@@ -45,6 +45,31 @@ class ArquitecturaAlcanceTest extends TestCase
         'app/Support/Scope/AlcanceService.php',
     ];
 
+    /**
+     * La política pura solo puede ser consumida por la fachada.
+     *
+     * @var array<int, string>
+     */
+    private const ARCHIVOS_CON_POLITICA_PURA = [
+        'app/Support/Scope/AlcanceService.php',
+    ];
+
+    /**
+     * Resolvers Eloquent permitidos: la fachada y su propia definición.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private const ARCHIVOS_CON_RESOLVERS = [
+        'ResolverActor' => [
+            'app/Support/Scope/AlcanceService.php',
+            'app/Support/Scope/ResolverActor.php',
+        ],
+        'ResolverNodo' => [
+            'app/Support/Scope/AlcanceService.php',
+            'app/Support/Scope/ResolverNodo.php',
+        ],
+    ];
+
     public function test_alcance_service_existe_y_es_final(): void
     {
         $this->assertFileExists(app_path('Support/Scope/AlcanceService.php'));
@@ -113,6 +138,32 @@ class ArquitecturaAlcanceTest extends TestCase
                     $llamada,
                     implode(', ', $archivos) ?: '(ninguno)',
                 ),
+            );
+        }
+    }
+
+    public function test_la_politica_pura_solo_se_usa_desde_la_capa_de_alcance(): void
+    {
+        $archivos = $this->archivosQueContienen(app_path(), 'PoliticaAlcance');
+
+        $this->assertSame(
+            self::ARCHIVOS_CON_POLITICA_PURA,
+            $archivos,
+            'PoliticaAlcance solo puede usarse desde AlcanceService; encontrado en: '
+            .implode(', ', $archivos),
+        );
+    }
+
+    public function test_los_resolvers_solo_se_usan_desde_la_capa_de_alcance(): void
+    {
+        foreach (self::ARCHIVOS_CON_RESOLVERS as $resolver => $permitidos) {
+            $archivos = $this->archivosQueContienen(app_path(), $resolver);
+
+            $this->assertSame(
+                $permitidos,
+                $archivos,
+                "{$resolver} solo puede usarse desde la capa de alcance; encontrado en: "
+                .implode(', ', $archivos),
             );
         }
     }

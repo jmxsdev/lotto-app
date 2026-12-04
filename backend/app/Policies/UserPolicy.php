@@ -4,7 +4,6 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Support\Scope\AlcanceService;
-use App\Support\Scope\ResolverNodo;
 use Lotto\Kernel\Identidad\Domain\Rol;
 
 /**
@@ -208,13 +207,7 @@ class UserPolicy
             return null;
         }
 
-        $padre = app(ResolverNodo::class)->padreParaRol($rol, $data, $target);
-
-        if ($padre === null) {
-            return null;
-        }
-
-        return app(AlcanceService::class)->puedeCrear($actor, $rol, $padre);
+        return app(AlcanceService::class)->puedeCrearPara($actor, $rol, $data, $target);
     }
 
     /**
