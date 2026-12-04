@@ -19,7 +19,7 @@ que declara y que tiene evidencia ejecutable.
 | 3.4a — Decisión de usuarios | #119 | `ResolverNodo`, `AlcanceService::usuarioEnSubarbol`, `UserPolicy` | `ResolverNodoTest`, tests de usuarios | Cerrado (single-target) |
 | 3.4b — Listado/creación de usuarios | #120 | `applyToUsuarios`, `ResolverNodo::padreParaRol`, `canCreate`/`canAssign` | `GestionUsuariosTest`, `AlcanceServiceScopeTest`, `UsuarioRolApiTest` | Cerrado |
 | 3.5a — Gestión de entidades | #121 | `AlcanceService::puedeGestionar`, `applyToBancas` | `AlcanceEntidadesGestionTest`, `AlcanceServiceScopeTest` | Cerrado (banca/grupo/agencia; taquilla legacy) |
-| 3.5b — Autogestión de banca | pendiente | `BancaController`, `PerfilLoteria` | `BancaSelfUpdateTest`, `PermissionCatalogTest` | Pendiente |
+| 3.5b — Autogestión de banca | #122 | `BancaController`, `PerfilLoteria` | `BancaSelfUpdateTest`, `PermissionCatalogTest` | Cerrado |
 | 3.6 — Fachada de operación | pendiente | apuestas, tickets, cierres, límites, comisiones, reportes, auditoría | tests por recurso | Pendiente |
 | 3.7 — Cierre | pendiente | limpieza legacy, contract tests, docs | suite completa | Pendiente |
 
@@ -47,6 +47,7 @@ que declara y que tiene evidencia ejecutable.
 | `canCreate`/`canAssign` delegan en `PoliticaAlcance::puedeCrear` | design §2.3 | `ResolverNodo::padreParaRol`, `AlcanceService::puedeCrear`, `UserPolicy` | `UsuarioRolApiTest`, `AgenciaScopeTest` | Hecho (app); fallback sin operador y master/super_master legacy |
 | `puedeGestionar` de banca/grupo/agencia usa la política pura | design §2.3 (H1) | `AlcanceService::puedeGestionar` | `AlcanceEntidadesGestionTest`, `AlcancePoliciesTest` | Hecho (banca/grupo/agencia); taquilla/límites legacy |
 | Banca lista solo su propia banca | design §2.3 | `AlcanceService::applyToBancas` | `AlcanceServiceScopeTest`, `SuperBancaScopeTest` | Hecho (app) |
+| Autogestión de banca limitada a ficha | design §2.3 | `BancaController`, `PerfilLoteria` | `BancaSelfUpdateTest`, `PermissionCatalogTest` | Hecho (app); sin crear/alternar/eliminar |
 
 ## Cobertura por diff
 
@@ -75,6 +76,7 @@ que declara y que tiene evidencia ejecutable.
 ## Límites conocidos
 
 - La gestión de banca/grupo/agencia delega en la política pura; taquilla, límites y operación siguen legacy (3.6).
+- La autogestión de banca queda limitada a su ficha (contacto/configuración): no crea, alterna ni elimina su banca.
 - `ResolverActor` y `ResolverNodo` son adaptadores de app; en Fase 4/6 se mueven a `kernel-laravel`.
 - `canCreate`/`canAssign` delegan para banca/grupo/agencia/taquilla con fallback legacy si el actor no tiene operador activo; master y super_master siguen legacy.
 - `puedeGestionar` y `puedeOperar` comparten la regla de jerarquía; la diferencia por recurso se aplica en 3.6.

@@ -1,8 +1,8 @@
 # Fase 3 — Alcance puro
 
-**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a, 3.4b y 3.5a cerrados; 3.5b+ pendientes.
+**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a, 3.4b, 3.5a y 3.5b cerrados; 3.6+ pendientes.
 **Fecha:** 2026-12-04.
-**Rama actual:** `feat/phase-3-alcance-entidades` (PR #121).
+**Rama actual:** `feat/phase-3-alcance-banca-propia` (PR #122).
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 
 ## Objetivo
@@ -88,6 +88,15 @@ La fase es behavior-preserving: la app debe responder igual.
 - Tests: `AlcanceEntidadesGestionTest` 8/8; entidades/API/auditoría
   155/155, 1,140 assertions.
 
+### 3.5b — Autogestión segura de banca (#122)
+
+- Cambio anunciado: una banca con operador activo gestiona su propia ficha.
+  La API expone `view_bancas`/`manage_bancas` al rol banca, pero el controller
+  limita la edición a contacto/configuración: `code`, `master_id` y `active` son
+  inmutables; no crea, alterna ni elimina su banca.
+- Tests: `BancaSelfUpdateTest` 6/6; entidades/API/auditoría/permisos
+  189/189, 1,345 assertions; matriz de permisos de banca 26.
+
 ## Decisiones clave
 
 | Tema | Decisión |
@@ -122,7 +131,9 @@ La fase es behavior-preserving: la app debe responder igual.
 - Usuarios/alcance/auditoría: **103/103, 499 assertions**.
 - Masters/entidades/políticas: **20/20, 384 assertions**.
 - Entidades/API/auditoría (3.5a): **155/155, 1,140 assertions**.
+- Entidades/API/auditoría/permisos (3.5b): **189/189, 1,345 assertions**.
 - `AlcanceEntidadesGestionTest`: **8/8, 10 assertions**.
+- `BancaSelfUpdateTest`: **6/6**.
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
@@ -130,7 +141,6 @@ La fase es behavior-preserving: la app debe responder igual.
 
 | Slice | Qué falta |
 |---|---|
-| 3.5b | Autogestión segura de la ficha de banca (permisos y guardas) |
 | 3.6 | Fachada para apuestas, tickets, cierres, límites, comisiones, reportes y auditoría |
 | 3.7 | Limpieza de ramas legacy, contract tests y cierre de la fase |
 
@@ -153,5 +163,4 @@ La fase es behavior-preserving: la app debe responder igual.
 
 ## Siguiente
 
-3.5b: autogestión segura de la ficha de banca; después 3.6 (apuestas, tickets,
-cierres, límites, comisiones, reportes y auditoría).
+3.6: apuestas, tickets, cierres, límites, comisiones, reportes y auditoría.

@@ -61,6 +61,10 @@ class BancaController extends Controller
     {
         $authUser = $request->user();
 
+        if ($authUser->hasRole('banca')) {
+            return response()->json(['message' => 'No puedes crear bancas.'], 403);
+        }
+
         $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'required|string|unique:bancas,code',
@@ -170,33 +174,62 @@ class BancaController extends Controller
 
     public function update(Request $request, Banca $banca)
     {
+        $user = $request->user();
+
         // Escritura acotada al alcance de gestión del rol (AlcanceService, ENTIDADES).
-        if (! $this->alcance->puedeGestionar(auth()->user(), 'banca', $banca)) {
+        if (! $this->alcance->puedeGestionar($user, 'banca', $banca)) {
             return response()->json(['message' => 'No tienes permiso para modificar esta banca.'], 403);
         }
 
-        $request->validate([
-            'name' => 'sometimes|string|max:255',
-            'code' => ['sometimes', 'string', Rule::unique('bancas')->ignore($banca->id)],
-            'config' => 'nullable|array',
-            'active' => 'boolean',
-            'monedas_permitidas' => 'sometimes|array',
-            'monedas_permitidas.bs' => 'boolean',
-            'monedas_permitidas.usd' => 'boolean',
-            'vigencia_premios' => 'nullable|integer|min:1',
-            'tiempo_eliminacion' => 'nullable|integer|min:1|max:120',
-            'master_id' => ['nullable', 'exists:masters,id'],
-            'rif' => 'nullable|string|max:20',
-            'email' => 'nullable|email',
-            'telefono' => 'nullable|string|max:30',
-            'direccion' => 'nullable|string|max:255',
-            'estado' => 'nullable|string|max:100',
-            'municipio' => 'nullable|string|max:100',
-            'reason_code' => 'nullable|string|max:64',
-            'reason_text' => 'nullable|string|max:500',
-        ]);
+        if ($user->hasRole('banca')) {
+            // Identidad y pertenencia no se reasignan desde la ficha propia.
+            if ($request->hasAny(['code', 'master_id', 'active'])) {
+                abort(403, 'No puedes modificar code, master_id ni active de tu banca.');
+            }
 
-        $data = $request->only(['name', 'code', 'config', 'active', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'master_id', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
+            $validated = $request->validate([
+                'name' => 'sometimes|string|max:255',
+                'config' => 'nullable|array',
+                'monedas_permitidas' => 'sometimes|array',
+                'monedas_permitidas.bs' => 'boolean',
+                'monedas_permitidas.usd' => 'boolean',
+                'vigencia_premios' => 'nullable|integer|min:1',
+                'tiempo_eliminacion' => 'nullable|integer|min:1|max:120',
+                'rif' => 'nullable|string|max:20',
+                'email' => 'nullable|email',
+                'telefono' => 'nullable|string|max:30',
+                'direccion' => 'nullable|string|max:255',
+                'estado' => 'nullable|string|max:100',
+                'municipio' => 'nullable|string|max:100',
+                'reason_code' => 'nullable|string|max:64',
+                'reason_text' => 'nullable|string|max:500',
+            ]);
+
+            $data = Arr::except($validated, ['reason_code', 'reason_text']);
+        } else {
+            $request->validate([
+                'name' => 'sometimes|string|max:255',
+                'code' => ['sometimes', 'string', Rule::unique('bancas')->ignore($banca->id)],
+                'config' => 'nullable|array',
+                'active' => 'boolean',
+                'monedas_permitidas' => 'sometimes|array',
+                'monedas_permitidas.bs' => 'boolean',
+                'monedas_permitidas.usd' => 'boolean',
+                'vigencia_premios' => 'nullable|integer|min:1',
+                'tiempo_eliminacion' => 'nullable|integer|min:1|max:120',
+                'master_id' => ['nullable', 'exists:masters,id'],
+                'rif' => 'nullable|string|max:20',
+                'email' => 'nullable|email',
+                'telefono' => 'nullable|string|max:30',
+                'direccion' => 'nullable|string|max:255',
+                'estado' => 'nullable|string|max:100',
+                'municipio' => 'nullable|string|max:100',
+                'reason_code' => 'nullable|string|max:64',
+                'reason_text' => 'nullable|string|max:500',
+            ]);
+
+            $data = $request->only(['name', 'code', 'config', 'active', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'master_id', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
+        }
         $before = $this->bancaSnapshot($banca);
         [$reason, $reasonText] = $this->auditReason($request);
 
@@ -237,9 +270,15 @@ class BancaController extends Controller
      */
     public function toggle(Request $request, Banca $banca)
     {
+        $user = $request->user();
+
         // Gestión acotada (fuente única: AlcanceService, ENTIDADES).
-        if (! $this->alcance->puedeGestionar(auth()->user(), 'banca', $banca)) {
+        if (! $this->alcance->puedeGestionar($user, 'banca', $banca)) {
             return response()->json(['message' => 'No tienes permiso para modificar esta banca.'], 403);
+        }
+
+        if ($user->hasRole('banca')) {
+            return response()->json(['message' => 'No puedes alternar el estado de tu propia banca.'], 403);
         }
 
         $request->validate([
@@ -273,9 +312,15 @@ class BancaController extends Controller
 
     public function destroy(Request $request, Banca $banca)
     {
+        $user = $request->user();
+
         // Gestión acotada (fuente única: AlcanceService, ENTIDADES).
-        if (! $this->alcance->puedeGestionar(auth()->user(), 'banca', $banca)) {
+        if (! $this->alcance->puedeGestionar($user, 'banca', $banca)) {
             return response()->json(['message' => 'No tienes permiso para eliminar esta banca.'], 403);
+        }
+
+        if ($user->hasRole('banca')) {
+            return response()->json(['message' => 'No puedes eliminar tu propia banca.'], 403);
         }
 
         $request->validate([
