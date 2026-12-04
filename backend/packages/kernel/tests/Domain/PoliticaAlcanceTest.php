@@ -84,6 +84,17 @@ final class PoliticaAlcanceTest extends TestCase
         $this->assertTrue($this->politica->puedeGestionar($actor, $grupoB)->esDenegado());
     }
 
+    public function test_banca_puede_gestionarse_a_si_misma(): void
+    {
+        $super = $this->superMaster(1);
+        $master = $this->master(10, $super->id);
+        $banca = $this->banca(100, $master->id, $super->id);
+        $actor = Actor::negocio(4, Rol::Banca, Nivel::Banca, $banca->id);
+
+        $this->assertTrue($this->politica->puedeGestionar($actor, $banca)->esPermitido());
+        $this->assertTrue($this->politica->puedeOperar($actor, $banca)->esPermitido());
+    }
+
     public function test_puede_crear_solo_hijos_del_padre_en_alcance(): void
     {
         $super = $this->superMaster(1);

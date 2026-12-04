@@ -55,6 +55,10 @@ La columna **Fase** indica dónde se implementa o se implementó. Un invariante
 | H9 | Ningún actor de negocio es global; solo system_admin | 3.2/5e | `Actor`, `Alcance`; system_admin pendiente | `ActorTest`, `AlcanceTest` | Parcial |
 | H10 | Acceso entre árboles prohibido, incluso entre super_masters | 3.2/3.4–3.6 | `PoliticaAlcance` | `PoliticaAlcanceTest` | Parcial |
 
+> Autogestión: la política pura permite que un nodo se gestione a sí mismo
+> (`jerarquía >=`); la fachada legacy todavía niega la banca propia. Se alinea
+> en 3.4 con test y anuncio (cambio de comportamiento).
+
 ## Perfil de producto
 
 | ID | Regla | Fase | Implementación | Evidencia | Estado |
