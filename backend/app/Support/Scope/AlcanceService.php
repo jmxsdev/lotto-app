@@ -22,6 +22,7 @@ use Lotto\Kernel\Jerarquia\Domain\Alcance;
 use Lotto\Kernel\Jerarquia\Domain\NodoId;
 use Lotto\Kernel\Jerarquia\Domain\NodoJerarquico;
 use Lotto\Kernel\Jerarquia\Domain\PoliticaAlcance;
+use Lotto\Kernel\Jerarquia\Domain\Recurso;
 
 /**
  * Única implementación del recorrido jerárquico de alcance (issue #85).
@@ -236,10 +237,31 @@ final class AlcanceService
             $this->denegar('No autorizado.');
         }
 
+        // El histórico global (banca_id nulo) queda reservado a super_master.
         if ($rol === 'super_master') {
             return $q;
         }
 
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel !== null) {
+            $ids = collect($actorModel->raices())
+                ->filter(fn (NodoId $raiz): bool => $raiz->nivel === Nivel::Master)
+                ->flatMap(fn (NodoId $raiz) => Banca::where('master_id', $raiz->id)->pluck('id'));
+
+            return $ids->isEmpty()
+                ? $q->whereRaw('1=0')
+                : $q->whereNotNull('banca_id')->whereIn('banca_id', $ids);
+        }
+
+        return $this->applyToAuditoriaLegacy($q, $actor);
+    }
+
+    /**
+     * Fallback legacy de auditoría mientras el actor no tenga raíces.
+     */
+    private function applyToAuditoriaLegacy(Builder $q, User $actor): Builder
+    {
         $ids = $actor->masterBancaIds();
 
         return $ids->isEmpty()
@@ -522,6 +544,29 @@ final class AlcanceService
     }
 
     /**
+     * Visibilidad de un recurso de negocio según la política pura.
+     *
+     * Devuelve null cuando el recurso o el actor no se pueden representar como
+     * nodo; el caller usa el fallback legacy del strangler.
+     */
+    private function visibilidadDeRecurso(User $actor, Model $modelo): ?bool
+    {
+        $nodo = $this->resolverNodo->paraRecurso($modelo);
+
+        if ($nodo === null) {
+            return null;
+        }
+
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
+            return null;
+        }
+
+        return ! $this->politica->visibilidad($actorModel, new Recurso($nodo))->esVacio();
+    }
+
+    /**
      * Decisión de creación/asignación de un rol bajo el padre efectivo.
      *
      * Devuelve null cuando el actor no tiene raíces efectivas (sin operador
@@ -635,6 +680,32 @@ final class AlcanceService
 
     /** ¿El actor puede operar (cerrar caja de) la taquilla indicada? (`CIERRE_ITEM`, agencia→grupo). */
     public function puedeOperarTaquilla(User $actor, Taquilla $taquilla): bool
+    {
+        $rol = $this->primerRol($actor, self::CIERRE_ITEM);
+
+        // La agencia conserva la variante agencia→grupo para operar taquillas
+        // de su mismo grupo, que no se deduce del subárbol de la agencia.
+        if ($rol === 'agencia') {
+            return $this->puedeOperarTaquillaLegacy($actor, $taquilla);
+        }
+
+        $nodo = $this->resolverNodo->paraEntidad($taquilla);
+
+        if ($nodo !== null) {
+            $actorModel = $this->actorPuro($actor);
+
+            if ($actorModel !== null) {
+                return $this->politica->puedeOperar($actorModel, $nodo)->esPermitido();
+            }
+        }
+
+        return $this->puedeOperarTaquillaLegacy($actor, $taquilla);
+    }
+
+    /**
+     * Fallback legacy de operación de taquilla.
+     */
+    private function puedeOperarTaquillaLegacy(User $actor, Taquilla $taquilla): bool
     {
         $rol = $this->primerRol($actor, self::CIERRE_ITEM);
 
@@ -866,6 +937,35 @@ final class AlcanceService
      * @return array<int, int>|null
      */
     public function bancasParaComisiones(User $actor): ?array
+    {
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel !== null) {
+            if ($actorModel->esSistema()) {
+                return null;
+            }
+
+            foreach ($actorModel->raices() as $raiz) {
+                if ($raiz->nivel === Nivel::Master) {
+                    return Banca::where('master_id', $raiz->id)->pluck('id')->all();
+                }
+
+                if ($raiz->nivel === Nivel::SuperMaster) {
+                    // Contrato de comisiones: super_master no lleva filtro.
+                    return null;
+                }
+            }
+        }
+
+        return $this->bancasParaComisionesLegacy($actor);
+    }
+
+    /**
+     * Fallback legacy de comisiones.
+     *
+     * @return array<int, int>|null
+     */
+    private function bancasParaComisionesLegacy(User $actor): ?array
     {
         if ($actor->hasRole('master')) {
             return $this->bancasDeMaster($actor)->all();
@@ -1226,6 +1326,28 @@ final class AlcanceService
 
         $rol = $this->primerRol($actor, self::LIMITES);
 
+        if ($rol === null) {
+            return false;
+        }
+
+        // Agencia y grupo conservan la regla de herencia legacy: la agencia ve
+        // el límite de su grupo o de su banca; el grupo solo el de su grupo.
+        if (in_array($rol, ['agencia', 'grupo'], true)) {
+            return $this->limiteVisibleLegacy($actor, $modelo);
+        }
+
+        return $this->visibilidadDeRecurso($actor, $modelo)
+            ?? $this->limiteVisibleLegacy($actor, $modelo);
+    }
+
+    private function limiteVisibleLegacy(User $actor, Model $modelo): bool
+    {
+        if (! $modelo instanceof JuegoLimite) {
+            return false;
+        }
+
+        $rol = $this->primerRol($actor, self::LIMITES);
+
         if ($rol === 'super_master') {
             return true;
         }
@@ -1267,6 +1389,16 @@ final class AlcanceService
     }
 
     private function apuestaVisible(User $actor, Model $modelo): bool
+    {
+        if (! $modelo instanceof Apuesta) {
+            return false;
+        }
+
+        return $this->visibilidadDeRecurso($actor, $modelo)
+            ?? $this->apuestaVisibleLegacy($actor, $modelo);
+    }
+
+    private function apuestaVisibleLegacy(User $actor, Model $modelo): bool
     {
         if (! $modelo instanceof Apuesta) {
             return false;
@@ -1330,6 +1462,22 @@ final class AlcanceService
             return true;
         }
 
+        return $this->visibilidadDeRecurso($actor, $modelo)
+            ?? $this->ticketVisibleLegacy($actor, $modelo);
+    }
+
+    private function ticketVisibleLegacy(User $actor, Model $modelo): bool
+    {
+        if (! $modelo instanceof Ticket) {
+            return false;
+        }
+
+        $rol = $this->primerRol($actor, self::TICKETS);
+
+        if ($rol === null) {
+            return true;
+        }
+
         $taquilla = $modelo->taquilla;
 
         if ($rol === 'taquilla') {
@@ -1356,6 +1504,16 @@ final class AlcanceService
     }
 
     private function cierreVisible(User $actor, Model $modelo): bool
+    {
+        if (! $modelo instanceof CierreCaja) {
+            return false;
+        }
+
+        return $this->visibilidadDeRecurso($actor, $modelo)
+            ?? $this->cierreVisibleLegacy($actor, $modelo);
+    }
+
+    private function cierreVisibleLegacy(User $actor, Model $modelo): bool
     {
         if (! $modelo instanceof CierreCaja) {
             return false;
