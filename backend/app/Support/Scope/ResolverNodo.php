@@ -3,11 +3,15 @@
 namespace App\Support\Scope;
 
 use App\Models\Agencia;
+use App\Models\Apuesta;
 use App\Models\Banca;
+use App\Models\CierreCaja;
 use App\Models\Grupo;
+use App\Models\JuegoLimite;
 use App\Models\Master;
 use App\Models\SuperMaster;
 use App\Models\Taquilla;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Lotto\Kernel\Identidad\Domain\Nivel;
@@ -54,6 +58,40 @@ final class ResolverNodo
             $entidad instanceof Taquilla => $this->paraTaquilla($entidad),
             default => null,
         };
+    }
+
+    /**
+     * Traduce una fila de negocio (apuesta, ticket, cierre o límite) al nodo
+     * de su ámbito efectivo. Devuelve null si el recurso no tiene cadena.
+     */
+    public function paraRecurso(Model $modelo): ?NodoJerarquico
+    {
+        return match (true) {
+            $modelo instanceof Apuesta,
+            $modelo instanceof Ticket,
+            $modelo instanceof CierreCaja => $modelo->taquilla !== null
+                ? $this->paraEntidad($modelo->taquilla)
+                : null,
+            $modelo instanceof JuegoLimite => $this->paraLimite($modelo),
+            default => null,
+        };
+    }
+
+    private function paraLimite(JuegoLimite $limite): ?NodoJerarquico
+    {
+        if ($limite->taquilla !== null) {
+            return $this->paraEntidad($limite->taquilla);
+        }
+
+        if ($limite->grupo !== null) {
+            return $this->paraEntidad($limite->grupo);
+        }
+
+        if ($limite->banca !== null) {
+            return $this->paraEntidad($limite->banca);
+        }
+
+        return null;
     }
 
     /**

@@ -1,8 +1,8 @@
 # Fase 3 — Alcance puro
 
-**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a, 3.4b, 3.5a y 3.5b cerrados; 3.6+ pendientes.
+**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a, 3.4b, 3.5a, 3.5b y 3.6 cerrados; 3.7 pendiente.
 **Fecha:** 2026-12-04.
-**Rama actual:** `feat/phase-3-alcance-banca-propia` (PR #122).
+**Rama actual:** `feat/phase-3-alcance-operacion` (PR #123).
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 
 ## Objetivo
@@ -97,6 +97,26 @@ La fase es behavior-preserving: la app debe responder igual.
 - Tests: `BancaSelfUpdateTest` 6/6; entidades/API/auditoría/permisos
   189/189, 1,345 assertions; matriz de permisos de banca 26.
 
+### 3.6 — Operación de recursos (#123)
+
+- `ResolverNodo::paraRecurso` traduce apuesta, ticket y cierre al nodo de su
+  taquilla; un límite usa su nivel más específico (taquilla → grupo → banca).
+- `AlcanceService::visibilidadDeRecurso` usa `PoliticaAlcance::visibilidad` con
+  fallback legacy.
+- Apuesta y cierre delegan en la política pura. Ticket delega para
+  taquilla/grupo/banca/master y conserva la paridad global de agencia y
+  super_master.
+- Límites: master y banca usan la política pura; agencia y grupo conservan la
+  regla de herencia legacy (agencia ve el límite de su grupo o banca; grupo
+  solo el de su grupo).
+- `puedeOperarTaquilla` delega en `puedeOperar`; la agencia conserva la
+  variante agencia→grupo.
+- `bancasParaComisiones` usa la raíz master; super_master sigue sin filtro.
+  `applyToAuditoria` usa la raíz master; super_master conserva el histórico
+  global.
+- Tests: `AlcanceRecursosTest` 6/6, 75 assertions; recursos/regresión
+  187/187, 1,675 assertions.
+
 ## Decisiones clave
 
 | Tema | Decisión |
@@ -134,6 +154,8 @@ La fase es behavior-preserving: la app debe responder igual.
 - Entidades/API/auditoría/permisos (3.5b): **189/189, 1,345 assertions**.
 - `AlcanceEntidadesGestionTest`: **8/8, 10 assertions**.
 - `BancaSelfUpdateTest`: **6/6**.
+- Recursos (3.6): **187/187, 1,675 assertions**.
+- `AlcanceRecursosTest`: **6/6, 75 assertions**.
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
@@ -141,26 +163,30 @@ La fase es behavior-preserving: la app debe responder igual.
 
 | Slice | Qué falta |
 |---|---|
-| 3.6 | Fachada para apuestas, tickets, cierres, límites, comisiones, reportes y auditoría |
 | 3.7 | Limpieza de ramas legacy, contract tests y cierre de la fase |
 
 ## Límites conocidos
 
 - La integración de usuarios cubre single-target, listado y creación/asignación;
-  la gestión de banca/grupo/agencia delega en la política pura; taquilla,
-  límites y operación siguen legacy (3.6).
+  la gestión de banca/grupo/agencia delega en la política pura; taquilla sigue
+  legacy.
+- Los listados de apuestas, tickets, cierres, límites, comisiones y auditoría
+  siguen con sus scopes legacy; se moverán a `kernel-laravel` en Fase 4/6.
+- Ticket conserva la paridad global de agencia y super_master; auditoría
+  conserva el histórico global de super_master; los límites conservan la
+  herencia legacy de agencia y grupo.
 - `canCreate`/`canAssign` delegan para banca/grupo/agencia/taquilla; master y
   super_master siguen por la ruta legacy.
 - `ResolverActor` y `ResolverNodo` son adaptadores de la app; en Fase 4/6 se
   mueven a `kernel-laravel` detrás de puertos.
 - `puedeGestionar` y `puedeOperar` comparten regla; la diferencia se aplica al
   integrar cada recurso.
-- H10: la política pura niega entidades de otro árbol, incluso entre
-  super_masters; los tests de entidades usan árboles dentro del actor.
+- H10: la política pura niega entidades y recursos de otro árbol, incluso
+  entre super_masters; los tests usan árboles dentro del actor.
 - La suite completa de la app no se corrió para Fase 3.
 - La política pura requiere que el resolver provea la cadena de ancestros para
   nodos que no son raíz.
 
 ## Siguiente
 
-3.6: apuestas, tickets, cierres, límites, comisiones, reportes y auditoría.
+3.7: contract tests, limpieza legacy y cierre de la fase.
