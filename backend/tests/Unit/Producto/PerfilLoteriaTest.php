@@ -21,7 +21,7 @@ final class PerfilLoteriaTest extends TestCase
         $perfil = PerfilLoteria::crear();
 
         $this->assertCount(35, $perfil->matriz->capacidadesDe('master'));
-        $this->assertCount(24, $perfil->matriz->capacidadesDe('banca'));
+        $this->assertCount(26, $perfil->matriz->capacidadesDe('banca'));
         $this->assertCount(21, $perfil->matriz->capacidadesDe('grupo'));
         $this->assertCount(17, $perfil->matriz->capacidadesDe('agencia'));
         $this->assertCount(12, $perfil->matriz->capacidadesDe('taquilla'));

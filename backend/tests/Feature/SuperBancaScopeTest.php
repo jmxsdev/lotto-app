@@ -398,18 +398,22 @@ class SuperBancaScopeTest extends TestCase
     }
 
     // ==================================================
-    // REGRESIÓN: BANCA NO CAMBIA
+    // REGRESIÓN: BANCA SOLO VE SU PROPIA BANCA
     // ==================================================
 
-    public function test_banca_sigue_sin_ver_otras_bancas()
+    public function test_banca_solo_ve_su_propia_banca()
     {
         $banca = $this->bancaUser();
         $ajena = $this->crearJerarquia('Ajena');
 
-        // El rol banca no puede listar bancas (403, sin cambios)
+        // La banca ve su propia banca en el listado, nunca las ajenas.
         $response = $this->actingAs($banca, 'sanctum')
             ->getJson('/api/v1/bancas');
-        $response->assertStatus(403);
+        $response->assertStatus(200);
+
+        $ids = collect($response->json())->pluck('id')->all();
+        $this->assertSame([$banca->banca_id], $ids);
+        $this->assertNotContains($ajena['banca']->id, $ids);
 
         // Tampoco puede ver el detalle de una banca ajena
         $response = $this->actingAs($banca, 'sanctum')

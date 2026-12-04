@@ -62,6 +62,7 @@ final class PerfilLoteria
         ],
         'banca' => [
             'view_users', 'create_users', 'edit_users', 'delete_users',
+            'view_bancas', 'manage_bancas',
             'view_grupos', 'manage_grupos',
             'view_agencias', 'manage_agencias',
             'view_taquillas', 'manage_taquillas',

@@ -48,7 +48,7 @@ class PermissionCatalogTest extends TestCase
     private const CONTEOS = [
         'super_master' => 0,
         'master' => 35,
-        'banca' => 24,
+        'banca' => 26,
         'grupo' => 21,
         'agencia' => 17,
         'taquilla' => 12,
@@ -97,7 +97,7 @@ class PermissionCatalogTest extends TestCase
         $this->assertSame(36, $event->context['permissions']);
         $this->assertEquals([
             'master' => 35,
-            'banca' => 24,
+            'banca' => 26,
             'grupo' => 21,
             'agencia' => 17,
             'taquilla' => 12,
@@ -142,8 +142,9 @@ class PermissionCatalogTest extends TestCase
                 'manage_exchange_rates', 'view_reports', 'view_logs', 'view_audit',
                 'export_audit', 'download_release', 'manage_clave_cierre', 'manage_config',
             ]],
-            'banca' => ['banca', 24, [
+            'banca' => ['banca', 26, [
                 'view_users', 'create_users', 'edit_users', 'delete_users',
+                'view_bancas', 'manage_bancas',
                 'view_grupos', 'manage_grupos', 'view_agencias', 'manage_agencias',
                 'view_taquillas', 'manage_taquillas', 'view_juegos', 'view_resultados',
                 'view_apuestas', 'create_apuesta', 'delete_apuesta', 'view_pagos',
