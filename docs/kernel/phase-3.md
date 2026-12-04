@@ -102,6 +102,9 @@ La fase es behavior-preserving: la app debe responder igual.
   mueve a `kernel-laravel` detrás de puertos.
 - `puedeGestionar` y `puedeOperar` comparten regla; la diferencia se aplica al
   integrar cada recurso.
+- La regla objetivo permite que un nodo se gestione a sí mismo (`>=`). La regla
+  legacy `puedeGestionarBanca` solo permite super_master/master; 3.4 debe
+  alinearla con test y anuncio (cambio de comportamiento).
 - La suite completa de la app no se corrió para Fase 3.
 - La política pura requiere que el resolver provea la cadena de ancestros para
   nodos que no son raíz.

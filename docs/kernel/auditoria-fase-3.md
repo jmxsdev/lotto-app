@@ -64,6 +64,7 @@ que declara y que tiene evidencia ejecutable.
 
 - `AlcanceService` y `UserPolicy` siguen teniendo la lógica; la integración empieza en 3.4.
 - `puedeGestionar` y `puedeOperar` comparten la regla de jerarquía; la diferencia por recurso se aplica en 3.4–3.6.
+- La regla objetivo permite que un nodo se gestione a sí mismo (`>=`). La regla legacy `puedeGestionarBanca` solo permite super_master/master; 3.4 debe alinearla con test y anuncio (cambio de comportamiento).
 - `system_admin` se reconoce en `ResolverActor`, pero su tabla, provisioning y auditoría son Fase 5e.
 - `bancas.master_id` sigue nullable; una banca sin master no se puede representar como `NodoJerarquico` válido.
 - La suite completa de la app no se corrió para Fase 3.
