@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\User;
+use App\Support\Scope\AlcanceService;
 use Lotto\Kernel\Identidad\Domain\Rol;
 
 /**
@@ -140,14 +141,20 @@ class UserPolicy
         }
 
         // Subárbol de la entidad del actor o un usuario creado por él.
-        return $this->isWithinSubtree($actor, $target)
+        $subarbol = app(AlcanceService::class)->usuarioEnSubarbol($actor, $target);
+
+        if ($subarbol !== null) {
+            return $subarbol || (int) $target->created_by === (int) $actor->id;
+        }
+
+        return $this->isWithinSubtreeLegacy($actor, $target)
             || (int) $target->created_by === (int) $actor->id;
     }
 
     /**
      * ¿El usuario cuelga del subárbol de la entidad del actor?
      */
-    private function isWithinSubtree(User $actor, User $target): bool
+    private function isWithinSubtreeLegacy(User $actor, User $target): bool
     {
         if ($actor->hasRole('master')) {
             $bancaId = $this->bancaIdOf($target);

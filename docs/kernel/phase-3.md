@@ -1,8 +1,8 @@
 # Fase 3 — Alcance puro
 
-**Estado:** en curso. 3.1a, 3.1b, 3.2 y 3.3 cerrados; 3.4+ pendientes.
-**Fecha:** 2026-12-03.
-**Rama actual:** `feat/phase-3-resolver-actor` (PR #116).
+**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3 y 3.4a cerrados; 3.4b+ pendientes.
+**Fecha:** 2026-12-04.
+**Rama actual:** `feat/phase-3-alcance-usuarios` (PR #118).
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 
 ## Objetivo
@@ -53,6 +53,18 @@ La fase es behavior-preserving: la app debe responder igual.
   llegan en Fase 5e.
 - Tests: 6/6, 47 assertions.
 
+### 3.4a — Decisión de usuarios (#118)
+
+- `ResolverNodo` traduce una entidad o el usuario que la opera a un
+  `NodoJerarquico` con su cadena de ancestros.
+- `AlcanceService::usuarioEnSubarbol()` usa `ResolverActor` +
+  `PoliticaAlcance`; devuelve `null` cuando la cadena no se puede construir.
+- `UserPolicy::canManageTarget()` delega en la política pura cuando hay nodo;
+  mantiene rango estricto, `created_by` y el fallback legacy.
+- Tests: `ResolverNodoTest` 5/5, 27 assertions; tests de usuarios 70/70;
+  alcance/auditoría 41/41.
+- Pendiente 3.4b: `applyToUsuarios` (listado), `canCreate`/`canAssign`.
+
 ## Decisiones clave
 
 | Tema | Decisión |
@@ -83,6 +95,9 @@ La fase es behavior-preserving: la app debe responder igual.
 - Kernel suite completa: **73/73, 160 assertions, 17 ms**.
 - `PoliticaAlcanceTest`: **8/8, 30 assertions**.
 - `ResolverActorTest`: **6/6, 47 assertions**.
+- `ResolverNodoTest`: **5/5, 27 assertions**.
+- Tests de usuarios (política y alcance): **70/70, 226 assertions**.
+- Alcance/auditoría: **41/41, 626 assertions**.
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
@@ -90,20 +105,21 @@ La fase es behavior-preserving: la app debe responder igual.
 
 | Slice | Qué falta |
 |---|---|
-| 3.4 | `AlcanceService` como fachada para usuarios; `UserPolicy` delega |
+| 3.4b | `applyToUsuarios` (listado), `canCreate`/`canAssign`; el resto de usuarios |
 | 3.5 | Fachada para bancas, grupos, agencias y taquillas |
 | 3.6 | Fachada para apuestas, tickets, cierres, límites, comisiones, reportes y auditoría |
 | 3.7 | Limpieza de ramas legacy, contract tests y cierre de la fase |
 
 ## Límites conocidos
 
-- No hay integración con la app todavía: `AlcanceService` y `UserPolicy` siguen
-  teniendo la lógica. `ResolverActor` es un adaptador de la app; en Fase 4/6 se
-  mueve a `kernel-laravel` detrás de puertos.
+- La integración es **parcial**: `UserPolicy` delega decisiones single-target;
+  `applyToUsuarios`, `canCreate`/`canAssign` siguen legacy (3.4b).
+- `ResolverActor` y `ResolverNodo` son adaptadores de la app; en Fase 4/6 se
+  mueven a `kernel-laravel` detrás de puertos.
 - `puedeGestionar` y `puedeOperar` comparten regla; la diferencia se aplica al
   integrar cada recurso.
 - La regla objetivo permite que un nodo se gestione a sí mismo (`>=`). La regla
-  legacy `puedeGestionarBanca` solo permite super_master/master; 3.4 debe
+  legacy `puedeGestionarBanca` solo permite super_master/master; 3.5 debe
   alinearla con test y anuncio (cambio de comportamiento).
 - La suite completa de la app no se corrió para Fase 3.
 - La política pura requiere que el resolver provea la cadena de ancestros para
@@ -111,5 +127,5 @@ La fase es behavior-preserving: la app debe responder igual.
 
 ## Siguiente
 
-3.4: usar `ResolverActor` en `AlcanceService` y delegar el primer recurso
-(usuarios) en `PoliticaAlcance`, sin cambiar respuestas.
+3.4b: `applyToUsuarios` y creación/asignación de usuarios; después 3.5
+(entidades).
