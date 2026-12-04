@@ -17,8 +17,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Lotto\Kernel\Identidad\Domain\Nivel;
 use Lotto\Kernel\Identidad\Domain\Rol;
+use Lotto\Kernel\Jerarquia\Domain\Actor;
 use Lotto\Kernel\Jerarquia\Domain\Alcance;
 use Lotto\Kernel\Jerarquia\Domain\NodoId;
+use Lotto\Kernel\Jerarquia\Domain\NodoJerarquico;
 use Lotto\Kernel\Jerarquia\Domain\PoliticaAlcance;
 
 /**
@@ -517,6 +519,42 @@ final class AlcanceService
         }
 
         return $this->politica->puedeGestionar($actorModel, $nodo)->esPermitido();
+    }
+
+    /**
+     * Decisión de creación/asignación de un rol bajo el padre efectivo.
+     *
+     * Devuelve null cuando el actor no tiene raíces efectivas (sin operador
+     * activo) o su rol no se puede resolver; el caller usa el fallback legacy
+     * del strangler.
+     */
+    public function puedeCrear(User $actor, Rol $rol, NodoJerarquico $padre): ?bool
+    {
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
+            return null;
+        }
+
+        return $this->politica->puedeCrear($actorModel, $rol, $padre)->esPermitido();
+    }
+
+    /**
+     * Actor puro con raíces efectivas, o null si no se puede resolver.
+     */
+    private function actorPuro(User $actor): ?Actor
+    {
+        try {
+            $actorModel = $this->resolverActor->para($actor);
+        } catch (\RuntimeException) {
+            return null;
+        }
+
+        if (! $actorModel->esSistema() && $actorModel->raices() === []) {
+            return null;
+        }
+
+        return $actorModel;
     }
 
     /**

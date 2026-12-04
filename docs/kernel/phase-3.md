@@ -71,8 +71,11 @@ La fase es behavior-preserving: la app debe responder igual.
 - `ResolverNodo::padreParaRol` resuelve el padre de un rol/vínculo.
 - `UserPolicy::canCreate`/`canAssign` delegan en `PoliticaAlcance::puedeCrear`
   con fallback legacy.
+- Sin operador activo no hay raíces efectivas: creación y asignación conservan
+  el fallback legacy completo.
 - Tests: `ResolverNodoTest` 8/8, 38 assertions; usuarios/alcance/auditoría
-  103/103, 499 assertions; masters/entidades/políticas 20/20, 384 assertions.
+  103/103, 499 assertions; masters/entidades/políticas 20/20, 384 assertions;
+  `AgenciaScopeTest` 23/23, 55 assertions.
 
 ## Decisiones clave
 

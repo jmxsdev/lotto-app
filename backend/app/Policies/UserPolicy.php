@@ -4,10 +4,8 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Support\Scope\AlcanceService;
-use App\Support\Scope\ResolverActor;
 use App\Support\Scope\ResolverNodo;
 use Lotto\Kernel\Identidad\Domain\Rol;
-use Lotto\Kernel\Jerarquia\Domain\PoliticaAlcance;
 
 /**
  * Autorización jerárquica única para el CRUD de usuarios.
@@ -216,13 +214,7 @@ class UserPolicy
             return null;
         }
 
-        try {
-            $actorModel = app(ResolverActor::class)->para($actor);
-        } catch (\RuntimeException) {
-            return null;
-        }
-
-        return app(PoliticaAlcance::class)->puedeCrear($actorModel, $rol, $padre)->esPermitido();
+        return app(AlcanceService::class)->puedeCrear($actor, $rol, $padre);
     }
 
     /**

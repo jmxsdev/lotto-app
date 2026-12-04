@@ -43,7 +43,7 @@ que declara y que tiene evidencia ejecutable.
 | `User`/entidad → `NodoJerarquico` con cadena | design §2.1/§2.3 | `ResolverNodo` | `ResolverNodoTest` | Hecho (app) |
 | `UserPolicy` delega la decisión single-target | design §2.3/§2.4 (H1) | `AlcanceService::usuarioEnSubarbol`, `UserPolicy::canManageTarget` | `ResolverNodoTest`, tests de usuarios | Hecho (usuarios); entidades/operación pendientes |
 | `applyToUsuarios` usa raíces efectivas con fallback legacy | design §2.4 (H1) | `AlcanceService::applyToUsuarios` | `GestionUsuariosTest`, `AlcanceServiceScopeTest` | Hecho (app) |
-| `canCreate`/`canAssign` delegan en `PoliticaAlcance::puedeCrear` | design §2.3 | `ResolverNodo::padreParaRol`, `UserPolicy` | `UsuarioRolApiTest`, tests de usuarios | Hecho (app); master/super_master legacy |
+| `canCreate`/`canAssign` delegan en `PoliticaAlcance::puedeCrear` | design §2.3 | `ResolverNodo::padreParaRol`, `AlcanceService::puedeCrear`, `UserPolicy` | `UsuarioRolApiTest`, `AgenciaScopeTest` | Hecho (app); fallback sin operador y master/super_master legacy |
 
 ## Cobertura por diff
 
@@ -71,7 +71,7 @@ que declara y que tiene evidencia ejecutable.
 
 - La integración de usuarios cubre single-target, listado y creación/asignación; `applyToEntidades` y los controllers de entidades siguen legacy (3.5).
 - `ResolverActor` y `ResolverNodo` son adaptadores de app; en Fase 4/6 se mueven a `kernel-laravel`.
-- `canCreate`/`canAssign` delegan para banca/grupo/agencia/taquilla; master y super_master siguen legacy.
+- `canCreate`/`canAssign` delegan para banca/grupo/agencia/taquilla con fallback legacy si el actor no tiene operador activo; master y super_master siguen legacy.
 - `puedeGestionar` y `puedeOperar` comparten la regla de jerarquía; la diferencia por recurso se aplica en 3.5–3.6.
 - La regla objetivo permite que un nodo se gestione a sí mismo (`>=`). La regla legacy `puedeGestionarBanca` solo permite super_master/master; 3.5 debe alinearla con test y anuncio (cambio de comportamiento).
 - `system_admin` se reconoce en `ResolverActor`, pero su tabla, provisioning y auditoría son Fase 5e.
