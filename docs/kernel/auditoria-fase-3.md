@@ -18,7 +18,8 @@ que declara y que tiene evidencia ejecutable.
 | 3.3 — Resolver de actor | #116 (`dd97e46` + `4ff6f30`) | `ResolverActor` | `ResolverActorTest` | Cerrado |
 | 3.4a — Decisión de usuarios | #119 | `ResolverNodo`, `AlcanceService::usuarioEnSubarbol`, `UserPolicy` | `ResolverNodoTest`, tests de usuarios | Cerrado (single-target) |
 | 3.4b — Listado/creación de usuarios | #120 | `applyToUsuarios`, `ResolverNodo::padreParaRol`, `canCreate`/`canAssign` | `GestionUsuariosTest`, `AlcanceServiceScopeTest`, `UsuarioRolApiTest` | Cerrado |
-| 3.5 — Fachada de entidades | pendiente | bancas, grupos, agencias, taquillas | tests de alcance | Pendiente |
+| 3.5a — Gestión de entidades | #121 | `AlcanceService::puedeGestionar`, `applyToBancas` | `AlcanceEntidadesGestionTest`, `AlcanceServiceScopeTest` | Cerrado (banca/grupo/agencia; taquilla legacy) |
+| 3.5b — Autogestión de banca | pendiente | `BancaController`, `PerfilLoteria` | `BancaSelfUpdateTest`, `PermissionCatalogTest` | Pendiente |
 | 3.6 — Fachada de operación | pendiente | apuestas, tickets, cierres, límites, comisiones, reportes, auditoría | tests por recurso | Pendiente |
 | 3.7 — Cierre | pendiente | limpieza legacy, contract tests, docs | suite completa | Pendiente |
 
@@ -44,6 +45,8 @@ que declara y que tiene evidencia ejecutable.
 | `UserPolicy` delega la decisión single-target | design §2.3/§2.4 (H1) | `AlcanceService::usuarioEnSubarbol`, `UserPolicy::canManageTarget` | `ResolverNodoTest`, tests de usuarios | Hecho (usuarios); entidades/operación pendientes |
 | `applyToUsuarios` usa raíces efectivas con fallback legacy | design §2.4 (H1) | `AlcanceService::applyToUsuarios` | `GestionUsuariosTest`, `AlcanceServiceScopeTest` | Hecho (app) |
 | `canCreate`/`canAssign` delegan en `PoliticaAlcance::puedeCrear` | design §2.3 | `ResolverNodo::padreParaRol`, `AlcanceService::puedeCrear`, `UserPolicy` | `UsuarioRolApiTest`, `AgenciaScopeTest` | Hecho (app); fallback sin operador y master/super_master legacy |
+| `puedeGestionar` de banca/grupo/agencia usa la política pura | design §2.3 (H1) | `AlcanceService::puedeGestionar` | `AlcanceEntidadesGestionTest`, `AlcancePoliciesTest` | Hecho (banca/grupo/agencia); taquilla/límites legacy |
+| Banca lista solo su propia banca | design §2.3 | `AlcanceService::applyToBancas` | `AlcanceServiceScopeTest`, `SuperBancaScopeTest` | Hecho (app) |
 
 ## Cobertura por diff
 
@@ -55,7 +58,9 @@ que declara y que tiene evidencia ejecutable.
 | 3.3 | `ResolverActor` + tests | Cambios de comportamiento en `AlcanceService` |
 | 3.4a | `ResolverNodo`, `AlcanceService::usuarioEnSubarbol`, `UserPolicy` + tests | Listado/create legacy, entidades, controllers |
 | 3.4b | `applyToUsuarios`, `padreParaRol`, `canCreate`/`canAssign` + tests | Entidades u operación |
-| 3.5–3.6 | Un recurso por diff, con tests de contrato y regresión | Varios recursos en el mismo diff sin tests |
+| 3.5a | `puedeGestionar` de banca/grupo/agencia, `applyToBancas` + tests | Taquilla/límites/operación, permisos o guardas de banca |
+| 3.5b | `BancaController`, `PerfilLoteria`, permisos y guardas de banca + tests | Taquilla/límites/operación o cambios de UI |
+| 3.6 | Un recurso por diff, con tests de contrato y regresión | Varios recursos en el mismo diff sin tests |
 
 ## Checklist para auditar un diff de Fase 3
 
@@ -69,11 +74,11 @@ que declara y que tiene evidencia ejecutable.
 
 ## Límites conocidos
 
-- La integración de usuarios cubre single-target, listado y creación/asignación; `applyToEntidades` y los controllers de entidades siguen legacy (3.5).
+- La gestión de banca/grupo/agencia delega en la política pura; taquilla, límites y operación siguen legacy (3.6).
 - `ResolverActor` y `ResolverNodo` son adaptadores de app; en Fase 4/6 se mueven a `kernel-laravel`.
 - `canCreate`/`canAssign` delegan para banca/grupo/agencia/taquilla con fallback legacy si el actor no tiene operador activo; master y super_master siguen legacy.
-- `puedeGestionar` y `puedeOperar` comparten la regla de jerarquía; la diferencia por recurso se aplica en 3.5–3.6.
-- La regla objetivo permite que un nodo se gestione a sí mismo (`>=`). La regla legacy `puedeGestionarBanca` solo permite super_master/master; 3.5 debe alinearla con test y anuncio (cambio de comportamiento).
+- `puedeGestionar` y `puedeOperar` comparten la regla de jerarquía; la diferencia por recurso se aplica en 3.6.
+- H10: la política pura niega entidades de otro árbol, incluso entre super_masters; los tests de entidades usan árboles dentro del actor.
 - `system_admin` se reconoce en `ResolverActor`, pero su tabla, provisioning y auditoría son Fase 5e.
 - `bancas.master_id` sigue nullable; una banca sin master no se puede representar como `NodoJerarquico` válido.
 - La suite completa de la app no se corrió para Fase 3.

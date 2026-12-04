@@ -1,8 +1,8 @@
 # Fase 3 — Alcance puro
 
-**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a y 3.4b cerrados; 3.5+ pendientes.
+**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a, 3.4b y 3.5a cerrados; 3.5b+ pendientes.
 **Fecha:** 2026-12-04.
-**Rama actual:** `feat/phase-3-alcance-usuarios-list` (PR #120).
+**Rama actual:** `feat/phase-3-alcance-entidades` (PR #121).
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 
 ## Objetivo
@@ -77,6 +77,17 @@ La fase es behavior-preserving: la app debe responder igual.
   103/103, 499 assertions; masters/entidades/políticas 20/20, 384 assertions;
   `AgenciaScopeTest` 23/23, 55 assertions.
 
+### 3.5a — Gestión de entidades (#121)
+
+- `AlcanceService::puedeGestionar` delega banca, grupo y agencia en
+  `PoliticaAlcance::puedeGestionar` con fallback legacy; taquilla, límites y
+  operación siguen legacy.
+- `applyToBancas` acota el listado a la propia banca para el rol banca.
+- H10: la política pura niega entidades de otro árbol, incluso a un
+  super_master; los fixtures de entidades se alinean al árbol propio.
+- Tests: `AlcanceEntidadesGestionTest` 8/8; entidades/API/auditoría
+  155/155, 1,140 assertions.
+
 ## Decisiones clave
 
 | Tema | Decisión |
@@ -110,6 +121,8 @@ La fase es behavior-preserving: la app debe responder igual.
 - `ResolverNodoTest`: **8/8, 38 assertions**.
 - Usuarios/alcance/auditoría: **103/103, 499 assertions**.
 - Masters/entidades/políticas: **20/20, 384 assertions**.
+- Entidades/API/auditoría (3.5a): **155/155, 1,140 assertions**.
+- `AlcanceEntidadesGestionTest`: **8/8, 10 assertions**.
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
@@ -117,29 +130,28 @@ La fase es behavior-preserving: la app debe responder igual.
 
 | Slice | Qué falta |
 |---|---|
-| 3.5 | Fachada para bancas, grupos, agencias y taquillas; autogestión de banca |
+| 3.5b | Autogestión segura de la ficha de banca (permisos y guardas) |
 | 3.6 | Fachada para apuestas, tickets, cierres, límites, comisiones, reportes y auditoría |
 | 3.7 | Limpieza de ramas legacy, contract tests y cierre de la fase |
 
 ## Límites conocidos
 
 - La integración de usuarios cubre single-target, listado y creación/asignación;
-  `applyToEntidades` y los controllers de entidades siguen legacy (3.5).
+  la gestión de banca/grupo/agencia delega en la política pura; taquilla,
+  límites y operación siguen legacy (3.6).
 - `canCreate`/`canAssign` delegan para banca/grupo/agencia/taquilla; master y
   super_master siguen por la ruta legacy.
 - `ResolverActor` y `ResolverNodo` son adaptadores de la app; en Fase 4/6 se
   mueven a `kernel-laravel` detrás de puertos.
 - `puedeGestionar` y `puedeOperar` comparten regla; la diferencia se aplica al
   integrar cada recurso.
-- La regla objetivo permite que un nodo se gestione a sí mismo (`>=`). La regla
-  legacy `puedeGestionarBanca` solo permite super_master/master; 3.5 debe
-  alinearla con test y anuncio (cambio de comportamiento).
+- H10: la política pura niega entidades de otro árbol, incluso entre
+  super_masters; los tests de entidades usan árboles dentro del actor.
 - La suite completa de la app no se corrió para Fase 3.
 - La política pura requiere que el resolver provea la cadena de ancestros para
   nodos que no son raíz.
 
 ## Siguiente
 
-3.5: entidades (bancas, grupos, agencias y taquillas), incluida la autogestión
-de banca.
-(entidades).
+3.5b: autogestión segura de la ficha de banca; después 3.6 (apuestas, tickets,
+cierres, límites, comisiones, reportes y auditoría).

@@ -540,6 +540,29 @@ final class AlcanceService
     }
 
     /**
+     * Decisión de gestión de una entidad según la política pura.
+     *
+     * Devuelve null cuando la entidad no se puede representar como nodo o el
+     * actor no se puede resolver; el caller usa el fallback legacy.
+     */
+    private function puedeGestionarEntidadPura(User $actor, Model $modelo): ?bool
+    {
+        $nodo = $this->resolverNodo->paraEntidad($modelo);
+
+        if ($nodo === null) {
+            return null;
+        }
+
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
+            return null;
+        }
+
+        return $this->politica->puedeGestionar($actorModel, $nodo)->esPermitido();
+    }
+
+    /**
      * Actor puro con raíces efectivas, o null si no se puede resolver.
      */
     private function actorPuro(User $actor): ?Actor
@@ -595,9 +618,12 @@ final class AlcanceService
     public function puedeGestionar(User $actor, string $entidad, Model $modelo): bool
     {
         return match ($entidad) {
-            'banca' => $this->puedeGestionarBanca($actor, $modelo),
-            'grupo' => $this->puedeGestionarGrupo($actor, $modelo),
-            'agencia' => $this->puedeGestionarAgencia($actor, $modelo),
+            'banca' => $this->puedeGestionarEntidadPura($actor, $modelo)
+                ?? $this->puedeGestionarBanca($actor, $modelo),
+            'grupo' => $this->puedeGestionarEntidadPura($actor, $modelo)
+                ?? $this->puedeGestionarGrupo($actor, $modelo),
+            'agencia' => $this->puedeGestionarEntidadPura($actor, $modelo)
+                ?? $this->puedeGestionarAgencia($actor, $modelo),
             'taquilla' => $this->puedeGestionarTaquilla($actor, $modelo),
             'limite' => $this->puedeGestionarLimite($actor, $modelo),
             'apuesta' => $this->apuestaVisible($actor, $modelo),
@@ -876,11 +902,25 @@ final class AlcanceService
 
     private function applyToBancas(Builder $q, User $actor, string $mensaje): Builder
     {
-        return match ($this->primerRol($actor, self::ENTIDADES)) {
-            'super_master' => $q,
-            'master' => $this->aplicarMasterBancaScope($q, $actor, 'id'),
-            default => $this->denegar($mensaje),
-        };
+        $rol = $this->primerRol($actor, self::ENTIDADES);
+
+        if ($rol === 'super_master') {
+            return $q;
+        }
+
+        if ($rol === 'master') {
+            return $this->aplicarMasterBancaScope($q, $actor, 'id');
+        }
+
+        if ($rol === 'banca') {
+            if (! $actor->banca_id) {
+                $this->denegar(self::MENSAJE_SIN_BANCA);
+            }
+
+            return $q->where('id', $actor->banca_id);
+        }
+
+        return $this->denegar($mensaje);
     }
 
     private function applyToGrupos(Builder $q, User $actor, string $mensaje): Builder

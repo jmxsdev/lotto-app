@@ -387,11 +387,8 @@ class AlcanceServiceScopeTest extends TestCase
         $limites = 'No tienes permiso para ver límites.';
 
         $this->assertScope($this->entidadesDe($this->masterA, 'banca', $bancas), $this->bancaA, $this->bancaB);
+        $this->assertScope($this->entidadesDe($this->bancaAUser, 'banca', $bancas), $this->bancaA, $this->bancaB);
         $this->assertAmbos($this->entidadesDe($this->super, 'banca', $bancas), $this->bancaA, $this->bancaB);
-        $this->assertDeniega(
-            fn () => $this->entidadesDe($this->bancaAUser, 'banca', $bancas),
-            $bancas
-        );
 
         $this->assertScope($this->entidadesDe($this->masterA, 'limite', $limites), $this->limiteBancaA, $this->limiteBancaB);
         $this->assertScope($this->entidadesDe($this->bancaAUser, 'limite', $limites), $this->limiteBancaA, $this->limiteBancaB);
