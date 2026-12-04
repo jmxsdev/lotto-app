@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Contract;
 
 use App\Models\Agencia;
 use App\Models\Apuesta;
@@ -25,7 +25,7 @@ use Tests\TestCase;
  * Actores con operador activo (árbol sembrado) y un árbol ajeno con su propio
  * master/super_master. Cubre apuestas, tickets, cierres, límites y comisiones.
  */
-final class AlcanceRecursosTest extends TestCase
+final class AlcanceRecursosContractTest extends TestCase
 {
     use RefreshDatabase;
 

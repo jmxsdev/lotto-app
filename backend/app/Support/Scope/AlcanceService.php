@@ -8,7 +8,6 @@ use App\Models\Banca;
 use App\Models\CierreCaja;
 use App\Models\Grupo;
 use App\Models\JuegoLimite;
-use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -582,6 +581,25 @@ final class AlcanceService
         }
 
         return $this->politica->puedeCrear($actorModel, $rol, $padre)->esPermitido();
+    }
+
+    /**
+     * Creación/asignación resolviendo el padre desde los vínculos del alta.
+     *
+     * Devuelve null cuando el padre no se puede resolver; el caller usa el
+     * fallback legacy.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function puedeCrearPara(User $actor, Rol $rol, array $data, ?User $target = null): ?bool
+    {
+        $padre = $this->resolverNodo->padreParaRol($rol, $data, $target);
+
+        if ($padre === null) {
+            return null;
+        }
+
+        return $this->puedeCrear($actor, $rol, $padre);
     }
 
     /**

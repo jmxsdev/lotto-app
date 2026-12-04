@@ -44,16 +44,16 @@ La columna **Fase** indica dónde se implementa o se implementó. Un invariante
 
 | ID | Regla | Fase | Implementación | Evidencia | Estado |
 |---|---|---|---|---|---|
-| H1 | Solo el subárbol propio es visible/gestionable/operable | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `ResolverNodoTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosTest` | Parcial |
+| H1 | Solo el subárbol propio es visible/gestionable/operable | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `ResolverNodoTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosContractTest` | Parcial |
 | H2 | Master sin bancas = vacío, nunca global | 3.2/3.3 | `Actor`, `Alcance::para`, `ResolverActor` | `PoliticaAlcanceTest`, `ResolverActorTest` | Hecho (kernel) |
 | H3 | Ver, gestionar y operar son decisiones independientes | 3.2 | `PoliticaAlcance` métodos separados | `PoliticaAlcanceTest` | Hecho (kernel) |
 | H4 | Árbol de seis niveles | 3.1a | `NodoJerarquico`, `CadenaJerarquica` | `NodoJerarquicoTest`, `CadenaJerarquicaTest` | Hecho |
-| H5 | Las decisiones son puras (sin `abort`, sin queries) | 3.2 | `PoliticaAlcance` | `KernelBoundaryTest`, tests de política | Hecho |
+| H5 | Las decisiones son puras (sin `abort`, sin queries) | 3.2/3.7 | `PoliticaAlcance`; `ArquitecturaAlcanceTest` | `KernelBoundaryTest`, `ArquitecturaAlcanceTest` | Hecho |
 | H6 | `permission:` de ruta es la puerta gruesa; la política es la fina | 3.4–3.6 | Rutas actuales + política | Tests de rutas y alcance | Parcial |
 | H7 | Todo nodo excepto super_master tiene padre | 3.1a/2 | `NodoJerarquico`; FKs de DB | `NodoJerarquicoTest` | Hecho (kernel) |
 | H8 | Todo master pertenece a exactamente un super_master | 2 | `masters.super_master_id` NOT NULL | `EntidadesRaizYOperadoresTest` | Hecho (DB) |
 | H9 | Ningún actor de negocio es global; solo system_admin | 3.2/5e | `Actor`, `Alcance`; system_admin pendiente | `ActorTest`, `AlcanceTest` | Parcial |
-| H10 | Acceso entre árboles prohibido, incluso entre super_masters | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosTest` | Parcial |
+| H10 | Acceso entre árboles prohibido, incluso entre super_masters | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosContractTest` | Parcial |
 
 > Autogestión: la política pura permite que un nodo se gestione a sí mismo
 > (`jerarquía >=`); la fachada legacy todavía niega la banca propia. Se alinea

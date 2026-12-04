@@ -1,8 +1,8 @@
 # Fase 3 — Alcance puro
 
-**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a, 3.4b, 3.5a, 3.5b y 3.6 cerrados; 3.7 pendiente.
+**Estado:** cerrada. 3.1a, 3.1b, 3.2, 3.3, 3.4a, 3.4b, 3.5a, 3.5b, 3.6 y 3.7 completos.
 **Fecha:** 2026-12-04.
-**Rama actual:** `feat/phase-3-alcance-operacion` (PR #123).
+**Rama actual:** `feat/phase-3-cierre` (PR #124).
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 
 ## Objetivo
@@ -114,8 +114,19 @@ La fase es behavior-preserving: la app debe responder igual.
 - `bancasParaComisiones` usa la raíz master; super_master sigue sin filtro.
   `applyToAuditoria` usa la raíz master; super_master conserva el histórico
   global.
-- Tests: `AlcanceRecursosTest` 6/6, 75 assertions; recursos/regresión
+- Tests: `AlcanceRecursosContractTest` 6/6, 75 assertions; recursos/regresión
   187/187, 1,675 assertions.
+
+### 3.7 — Cierre de la fase (#124)
+
+- `AlcanceService::puedeCrearPara` centraliza la resolución del padre;
+  `UserPolicy` ya no usa `ResolverNodo` directamente.
+- `ArquitecturaAlcanceTest` verifica que `PoliticaAlcance` solo se use en la
+  fachada y que `ResolverActor`/`ResolverNodo` no salgan de la capa de alcance.
+- `AlcanceRecursosContractTest` (en `tests/Feature/Contract/`) fija el contrato
+  de dos árboles para usuarios, entidades y recursos.
+- Tests: suite ampliada de Fase 3 353/353, 2,382 assertions; kernel 74/74,
+  162 assertions.
 
 ## Decisiones clave
 
@@ -155,15 +166,15 @@ La fase es behavior-preserving: la app debe responder igual.
 - `AlcanceEntidadesGestionTest`: **8/8, 10 assertions**.
 - `BancaSelfUpdateTest`: **6/6**.
 - Recursos (3.6): **187/187, 1,675 assertions**.
-- `AlcanceRecursosTest`: **6/6, 75 assertions**.
+- `AlcanceRecursosContractTest`: **6/6, 75 assertions**.
+- Cierre (3.7): **353/353, 2,382 assertions**; kernel **74/74, 162 assertions**.
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
 ## Pendiente
 
-| Slice | Qué falta |
-|---|---|
-| 3.7 | Limpieza de ramas legacy, contract tests y cierre de la fase |
+Ninguno dentro de Fase 3. La migración de los scopes de listado y de los
+adaptadores a `kernel-laravel` corresponde a Fase 4/6.
 
 ## Límites conocidos
 
@@ -183,10 +194,14 @@ La fase es behavior-preserving: la app debe responder igual.
   integrar cada recurso.
 - H10: la política pura niega entidades y recursos de otro árbol, incluso
   entre super_masters; los tests usan árboles dentro del actor.
-- La suite completa de la app no se corrió para Fase 3.
+- El fallback sin operador se retira cuando Fase 4 complete el vínculo
+  operador→entidad.
+- La suite completa de la app no se corrió; el cierre usó la suite ampliada de
+  Fase 3 (353 tests) y la suite del kernel (74 tests).
 - La política pura requiere que el resolver provea la cadena de ancestros para
   nodos que no son raíz.
 
 ## Siguiente
 
-3.7: contract tests, limpieza legacy y cierre de la fase.
+Fase 4: mover `ResolverActor`/`ResolverNodo` a `kernel-laravel` y migrar los
+scopes de listado.
