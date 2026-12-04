@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Lotto\Kernel\Identidad\Domain\Rol;
+use Lotto\Kernel\Jerarquia\Domain\PoliticaAlcance;
 
 /**
  * Única implementación del recorrido jerárquico de alcance (issue #85).
@@ -30,6 +31,12 @@ use Lotto\Kernel\Identidad\Domain\Rol;
  */
 final class AlcanceService
 {
+    public function __construct(
+        private ResolverActor $resolverActor,
+        private ResolverNodo $resolverNodo,
+        private PoliticaAlcance $politica,
+    ) {}
+
     /**
      * Apuesta / Estadística / Reporte (listados de apuestas).
      *
@@ -383,6 +390,30 @@ final class AlcanceService
 
         // taquilla: solo se ve a sí misma
         return $q->where('id', $actor->id);
+    }
+
+    /**
+     * ¿El usuario target cuelga del subárbol del actor según la política pura?
+     *
+     * Devuelve null cuando el target no se puede representar como nodo (cadena
+     * incompleta, por ejemplo una taquilla sin agencia) o el actor no se puede
+     * resolver. En ese caso el caller usa el fallback legacy del strangler.
+     */
+    public function usuarioEnSubarbol(User $actor, User $target): ?bool
+    {
+        $nodo = $this->resolverNodo->paraUsuario($target);
+
+        if ($nodo === null) {
+            return null;
+        }
+
+        try {
+            $actorModel = $this->resolverActor->para($actor);
+        } catch (\RuntimeException) {
+            return null;
+        }
+
+        return $this->politica->puedeGestionar($actorModel, $nodo)->esPermitido();
     }
 
     /**

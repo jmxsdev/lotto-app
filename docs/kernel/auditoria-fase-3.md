@@ -16,7 +16,8 @@ que declara y que tiene evidencia ejecutable.
 | 3.1b — Alcance y actor | #113 (`0f30066` + `272adf6` + `a0280d4`) | `Alcance`, `Decision`, `Actor` | `AlcanceTest`, `DecisionTest`, `ActorTest` | Cerrado |
 | 3.2 — Política de alcance | #114 (`d0256f0`) | `Recurso`, `PoliticaAlcance`, `NodoJerarquico` con cadena; ajustes de raíces | `PoliticaAlcanceTest` + tests de nodos | Cerrado |
 | 3.3 — Resolver de actor | #116 (`dd97e46` + `4ff6f30`) | `ResolverActor` | `ResolverActorTest` | Cerrado |
-| 3.4 — Fachada de usuarios | pendiente | `AlcanceService`, `UserPolicy` | contract tests | Pendiente |
+| 3.4a — Decisión de usuarios | #118 | `ResolverNodo`, `AlcanceService::usuarioEnSubarbol`, `UserPolicy` | `ResolverNodoTest`, tests de usuarios | Parcial (single-target) |
+| 3.4b — Listado/creación de usuarios | pendiente | `applyToUsuarios`, `canCreate`/`canAssign` | contract tests | Pendiente |
 | 3.5 — Fachada de entidades | pendiente | bancas, grupos, agencias, taquillas | tests de alcance | Pendiente |
 | 3.6 — Fachada de operación | pendiente | apuestas, tickets, cierres, límites, comisiones, reportes, auditoría | tests por recurso | Pendiente |
 | 3.7 — Cierre | pendiente | limpieza legacy, contract tests, docs | suite completa | Pendiente |
@@ -39,6 +40,8 @@ que declara y que tiene evidencia ejecutable.
 | Decisiones puras, sin DB, sin `abort`, sin Laravel | design §2.4 (H5) | `PoliticaAlcance` | `KernelBoundaryTest` + tests | Hecho |
 | `User` → `Actor` desde operador activo | design §2.3/§5.4 | `ResolverActor` | `ResolverActorTest` | Hecho (app) |
 | Sin operador o inactivo → sin raíces | design §2.4 (H2) | `ResolverActor` | `ResolverActorTest` | Hecho (app) |
+| `User`/entidad → `NodoJerarquico` con cadena | design §2.1/§2.3 | `ResolverNodo` | `ResolverNodoTest` | Hecho (app) |
+| `UserPolicy` delega la decisión single-target | design §2.3/§2.4 (H1) | `AlcanceService::usuarioEnSubarbol`, `UserPolicy::canManageTarget` | `ResolverNodoTest`, tests de usuarios | Parcial (listado/creación legacy) |
 
 ## Cobertura por diff
 
@@ -48,7 +51,9 @@ que declara y que tiene evidencia ejecutable.
 | 3.1b | `Alcance`, `Decision`, `Actor` + tests | Resolver Eloquent, fachada |
 | 3.2 | `Recurso`, `PoliticaAlcance`, cadena de `NodoJerarquico`, tests, design/phase actualizados | Cambios en `AlcanceService`, controllers o DB |
 | 3.3 | `ResolverActor` + tests | Cambios de comportamiento en `AlcanceService` |
-| 3.4–3.6 | Un recurso por diff, con tests de contrato y regresión | Varios recursos en el mismo diff sin tests |
+| 3.4a | `ResolverNodo`, `AlcanceService::usuarioEnSubarbol`, `UserPolicy` + tests | Listado/create legacy, entidades, controllers |
+| 3.4b | `applyToUsuarios`, `canCreate`/`canAssign` + contract tests | Entidades u operación |
+| 3.5–3.6 | Un recurso por diff, con tests de contrato y regresión | Varios recursos en el mismo diff sin tests |
 
 ## Checklist para auditar un diff de Fase 3
 
@@ -62,9 +67,10 @@ que declara y que tiene evidencia ejecutable.
 
 ## Límites conocidos
 
-- `AlcanceService` y `UserPolicy` siguen teniendo la lógica; la integración empieza en 3.4.
-- `puedeGestionar` y `puedeOperar` comparten la regla de jerarquía; la diferencia por recurso se aplica en 3.4–3.6.
-- La regla objetivo permite que un nodo se gestione a sí mismo (`>=`). La regla legacy `puedeGestionarBanca` solo permite super_master/master; 3.4 debe alinearla con test y anuncio (cambio de comportamiento).
+- La integración es parcial: `UserPolicy` delega decisiones single-target; `applyToUsuarios` y `canCreate`/`canAssign` siguen legacy (3.4b).
+- `ResolverActor` y `ResolverNodo` son adaptadores de app; en Fase 4/6 se mueven a `kernel-laravel`.
+- `puedeGestionar` y `puedeOperar` comparten la regla de jerarquía; la diferencia por recurso se aplica en 3.4b–3.6.
+- La regla objetivo permite que un nodo se gestione a sí mismo (`>=`). La regla legacy `puedeGestionarBanca` solo permite super_master/master; 3.5 debe alinearla con test y anuncio (cambio de comportamiento).
 - `system_admin` se reconoce en `ResolverActor`, pero su tabla, provisioning y auditoría son Fase 5e.
 - `bancas.master_id` sigue nullable; una banca sin master no se puede representar como `NodoJerarquico` válido.
 - La suite completa de la app no se corrió para Fase 3.
