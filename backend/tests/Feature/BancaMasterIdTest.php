@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Banca;
+use App\Models\Master;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -94,7 +95,15 @@ class BancaMasterIdTest extends TestCase
     {
         $super = $this->superUser();
         $masterEntity = $this->masterEntityFor($this->masterUser());
-        $banca = Banca::factory()->create(['active' => true]);
+        // La banca nace dentro del árbol del super_master sembrado: la
+        // política pura prohíbe gestionar entidades de otro árbol (H10).
+        $otroMaster = Master::factory()->create([
+            'super_master_id' => $masterEntity->super_master_id,
+        ]);
+        $banca = Banca::factory()->create([
+            'active' => true,
+            'master_id' => $otroMaster->id,
+        ]);
 
         $response = $this->actingAs($super, 'sanctum')
             ->putJson('/api/v1/bancas/'.$banca->id, ['master_id' => $masterEntity->id]);

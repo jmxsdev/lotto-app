@@ -202,7 +202,12 @@ class AgenciaApiTest extends TestCase
     public function test_destroy_soft_delete_en_cascada_taquillas_y_desactiva_usuarios()
     {
         $super = $this->superUser();
-        $local = Agencia::factory()->create(['active' => true]);
+        // El local nace dentro del árbol del super_master sembrado: la
+        // política pura prohíbe gestionar entidades de otro árbol (H10).
+        $local = Agencia::factory()->create([
+            'grupo_id' => $this->grupoSeeded()->id,
+            'active' => true,
+        ]);
         $taquilla = Taquilla::factory()->create([
             'grupo_id' => $local->grupo_id, 'agencia_id' => $local->id, 'active' => true,
         ]);
