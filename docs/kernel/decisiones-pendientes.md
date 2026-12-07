@@ -4,9 +4,9 @@
 **Alcance:** decisiones abiertas del kernel de identidad, jerarquía y alcance.
 **Origen:** límites de Fase 2, auditoría de Fase 3 (#119–#124) y cierre de Fase 3.
 
-> D-01 (autorización por árbol actual) ya está tomada; ver
-> `decisiones-tomadas.md`. Las candidatas por consecuencia son D-02, D-03 y
-> D-06, pero siguen pendientes.
+> D-01, D-02, D-03, D-06 y F2-01 (`master_id` NOT NULL) ya están tomadas; ver
+> `decisiones-tomadas.md`. Quedan D-04, D-05, D-07, D-08, el borrado de
+> operadores y la clave de cierre.
 >
 > Este es el único registro de decisiones pendientes del kernel. `phase-3.md`,
 > `auditoria-fase-3.md` y `auditoria-invariantes.md` referencian este archivo;
@@ -14,10 +14,10 @@
 
 ## Índice
 
-- **A. Decisiones de negocio:** D-01 tomada; D-02 a D-06 pendientes.
+- **A. Decisiones de negocio:** D-04 y D-05 pendientes; D-01/D-02/D-03/D-06 tomadas.
 - **B. Decisiones de proceso/operación:** D-07 a D-09.
-- **C. Identidad y operadores (arrastradas de Fase 2):** límites y borrado de
-  usuarios operadores.
+- **C. Identidad y operadores (arrastradas de Fase 2):** borrado de usuarios
+  operadores y pendientes de F2.
 
 ---
 
@@ -36,60 +36,17 @@ implementación están en [`decisiones-tomadas.md`](decisiones-tomadas.md) D-01.
 
 ---
 
-### D-02 — Visibilidad global del `super_master` en listados
+### D-02 — Tomada: super_master limitado a su árbol
 
-**Contexto:** la gestión de entidades ya aplica H10 (un super_master no gestiona
-otro árbol), pero la **visibilidad/listado** sigue global:
-
-- `applyToUsuarios()`: raíz `SuperMaster` → `whereRaw('1=1')`.
-- `applyToBancas()`: `super_master` → sin filtro.
-- `applyToAuditoria()`: `super_master` → histórico global.
-- `ticketVisible()`: agencia/super/sin rol → global (contrato TICKETS; ver D-03).
-
-H10 dice “acceso entre árboles prohibido, incluso entre super_masters”. El
-diseño de F5c habla del aislamiento de super_master, así que puede ser deuda
-consciente.
-
-**Opciones:**
-
-1. **Mantener global hasta F5c** y declararlo explícitamente en la matriz y en
-   `phase-3.md` (H1/H10 “Parcial por visibilidad de super_master”).
-2. **Acotar ya** los listados al árbol del super_master y agregar tests
-   negativos de dos árboles.
-
-**Recomendación:** opción 1 si F5c es el slice de aislamiento; opción 2 si el
-producto considera H10 vigente desde Fase 3.
-
-**Afecta:** `AlcanceService`, `SuperBancaScopeTest`,
-`AlcanceRecursosContractTest`, `auditoria-invariantes.md` (H1/H10),
-`phase-3.md`.
-
-**Estado:** no implementado; requiere decisión.
+**Estado:** tomada el 2026-12-07. El super_master ya no tiene bypass global;
+gestión y visibilidad se limitan a su árbol. Ver `decisiones-tomadas.md` D-02.
 
 ---
 
-### D-03 — Ticket: paridad global de agencia/super/sin rol
+### D-03 — Tomada: tickets siguen el árbol actual
 
-**Contexto:** `ticketVisible()` conserva la paridad con `TicketController::show`:
-agencia, super_master y usuarios sin rol ven tickets de cualquier árbol. Esto
-choca con H10 y, para `sinRol`, con INV-I5 (“sin rol ⇒ no hay login”). Es la
-cara específica de tickets de D-02.
-
-**Opciones:**
-
-1. **Mantener la paridad** como contrato legacy documentado y verificar que la
-   ruta tenga `permission:view_tickets` (si el middleware ya bloquea `sinRol`,
-   el servicio no es la única defensa).
-2. **Acotar agencia/super** al subárbol y **negar `sinRol`** en el servicio.
-
-**Recomendación:** mantener agencia/super si el contrato de tickets lo exige;
-negar `sinRol` es una corrección de seguridad que no debería esperar, salvo que
-el endpoint ya esté protegido por permiso.
-
-**Afecta:** `AlcanceService::ticketVisible`, `AlcanceRecursosContractTest`,
-`TicketController`, rutas.
-
-**Estado:** no implementado; requiere decisión y verificación de middleware.
+**Estado:** tomada el 2026-12-07. Agencia y super_master se acotan a su árbol;
+`sinRol` se deniega. Ver `decisiones-tomadas.md` D-03.
 
 ---
 
@@ -144,27 +101,10 @@ ficha desde el panel; opción 1 si la API es para integraciones.
 
 ---
 
-### D-06 — Auditoría para banca/grupo/agencia/taquilla
+### D-06 — Tomada: auditoría por nivel
 
-**Contexto:** `applyToAuditoria()` solo recolecta raíces `Nivel::Master`. Un
-actor banca/grupo/agencia/taquilla con operador termina con `1=0`: no ve
-eventos de auditoría. Es el comportamiento legacy (solo super/master), pero H1
-habla del subárbol propio.
-
-**Opciones:**
-
-1. **Mantener solo super/master** y declararlo en `phase-3.md` y en
-   `AuditoriaLecturaTest`.
-2. **Permitir que cada nivel vea los eventos de su subárbol**, filtrando por
-   `banca_id`/`grupo_id`/`agencia_id`/`taquilla_id` según corresponda.
-
-**Recomendación:** opción 2 si auditoría es una capacidad operativa de cada
-nivel; opción 1 si el histórico es solo para super/master por diseño.
-
-**Afecta:** `AlcanceService::applyToAuditoria`, `AuditoriaLecturaTest`,
-`auditoria-fase-3.md`.
-
-**Estado:** no implementado; requiere decisión.
+**Estado:** tomada el 2026-12-07. Cada nivel ve los eventos de su subárbol;
+super_master queda acotado por D-02. Ver `decisiones-tomadas.md` D-06.
 
 ---
 
@@ -240,12 +180,13 @@ final del usuario; el resultado se anota en `phase-3.md` cuando esté disponible
 
 ### Límites conocidos de Fase 2
 
-- `bancas.master_id` sigue nullable. El `NOT NULL` del diseño llega con el caso
-  de uso de creación de master + operador (Fase 4).
+- **Tomada (F2-01):** `bancas.master_id` será NOT NULL; el alta exige master y
+  el flujo "sin master" desaparece. Implementación en F4. Ver
+  `decisiones-tomadas.md` F2-01.
 - `POST /users` con `role=master` todavía no crea entidad ni operador; por eso
   "Nuevo Master" está deshabilitado en el panel.
-- El flujo "Sin master"/desvincular banca se mantiene hasta que `master_id` sea
-  obligatorio (Fase 4).
+- **Consecuencia de F2-01:** el flujo "Sin master"/desvincular banca desaparece;
+  implementación en F4.
 - La regla de la clave de cierre queda parked hasta que se defina el negocio.
 
 ### Borrado de usuarios que son operadores

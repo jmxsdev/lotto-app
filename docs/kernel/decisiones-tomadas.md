@@ -152,40 +152,59 @@ pendiente: esta decisión no tocó código todavía.
 
 ---
 
-## Consecuencias del principio aceptado (candidatas, no tomadas)
+## D-02 — Super_master limitado a su árbol
 
-D-01 fija el principio: **la autorización sigue el árbol actual; la metadata no
-concede acceso.** Por consecuencia lógica, estas decisiones quedan alineadas con
-el mismo principio, pero **no se marcan como tomadas** todavía.
-
-| ID | Por qué se deriva de D-01 | Estado |
-|---|---|---|
-| D-10 | H2/listado vacío: la antigua D-10 quedó absorbida en D-01 | Tomada por consecuencia (integrada en D-01) |
-| D-02 | Si la autorización/visibilidad sigue el árbol, el super_master no puede conservar un bypass global sobre usuarios/bancas/auditoría | Pendiente; no marcada |
-| D-03 | Tickets: la paridad global de agencia/super/sin rol contradice el árbol actual | Pendiente; no marcada |
-| D-06 | Auditoría: cada nivel debería ver su subárbol, no `1=0` para banca/grupo/agencia/taquilla | Pendiente; no marcada |
-| F2 | `bancas.master_id` NOT NULL: un árbol actual completo exige que toda banca tenga master | Precondición estructural; pendiente |
-
-**No se derivan de D-01:** D-04/D-05 (producto/UI), D-07 (operación),
-D-08 (CI), el borrado de operadores (ciclo de vida) y la clave de cierre
-(regla de negocio).
+**Estado:** Tomada (2026-12-07), por consecuencia de D-01.
+**Decisión:** el super_master no conserva un bypass global. La gestión y la
+visibilidad de usuarios, bancas y auditoría se limitan a su árbol. Se elimina
+el `isSuperMaster()` temprano de `UserPolicy` y los listados globales.
+**Consecuencias:** con un solo super no cambia lo visible; con varios, H10
+queda completo. `SuperBancaScopeTest` y los fixtures de dos árboles se
+actualizan.
+**Implementación:** pendiente.
 
 ---
 
-## Otras decisiones que podrían resolverse en el mismo estilo
+## D-03 — Tickets siguen el árbol actual
 
-Además de las consecuencias de D-01, estas no están tomadas; se listan porque
-el contexto de pre-producción (sin usuarios operativos, con reseed y respaldos)
-reduce mucho su coste.
+**Estado:** Tomada (2026-12-07), por consecuencia de D-01.
+**Decisión:** `ticketVisible` y `applyToTickets` usan el árbol actual para
+agencia y super_master; `sinRol` se deniega. `TicketController::show` deja de
+tener paridad global.
+**Consecuencias:** agencia solo ve tickets de su agencia; super solo de su
+árbol; sin rol 403. Los tests de contrato de tickets se actualizan.
+**Implementación:** pendiente.
 
-| ID | Decisión | Por qué es de este estilo | Qué falta decidir |
-|---|---|---|---|
-| D-07 | Re-seed de permisos en bases existentes | En pre-producción basta correr el seeder; no hay rol productivo que preservar | ¿Se documenta o se automatiza? |
-| F2 | Borrado de usuarios operadores | Sin usuarios operativos, se puede elegir la semántica destino (desactivar) sin migración compleja | ¿A/B/C/D? |
-| D-04 | Campos editables de la ficha de banca | Es una decisión de producto, no depende de datos históricos | ¿Contacto, configuración o ambos? |
-| D-05 | Panel de autogestión de banca | Es UI; no hay datos que migrar | ¿API-only o UI? |
-| D-08 | CI con trigger de PR | Decisión de proceso/coste, independiente de datos | ¿Se agrega `pull_request`? |
+---
 
-**No son de este estilo:** la regla de la clave de cierre (necesita definición
-de negocio) y cualquier decisión que dependa de historia contable o de
-comisiones ya devengadas.
+## D-06 — Auditoría por nivel
+
+**Estado:** Tomada (2026-12-07), por consecuencia de D-01.
+**Decisión:** cada nivel ve los eventos de su subárbol. Se filtran por
+`banca_id`/`grupo_id`/`agencia_id`/`taquilla_id`; super_master queda acotado a
+su árbol por D-02.
+**Consecuencias:** banca/grupo/agencia/taquilla dejan de recibir `1=0`;
+`AuditoriaLecturaTest` y los índices de consulta se revisan.
+**Implementación:** pendiente.
+
+---
+
+## F2-01 — `bancas.master_id` NOT NULL
+
+**Estado:** Tomada (2026-12-07).
+**Decisión:** toda banca tiene un master. Desaparece el flujo "Sin
+master"/desvincular banca; el alta exige `master_id` y la cadena siempre está
+completa.
+**Consecuencias:** migración a NOT NULL y backfill/reseed;
+`BancaController@store` exige master; `ResolverNodo::paraBanca` no necesita el
+caso incompleto; `BancaMasterIdTest` y fixtures se actualizan.
+**Implementación:** pendiente (F4, con creación de master+operador).
+
+---
+
+## Pendientes
+
+Las decisiones que no se derivan de D-01 siguen en
+[`decisiones-pendientes.md`](decisiones-pendientes.md): D-04 (campos de banca),
+D-05 (panel), D-07 (permisos), D-08 (CI), F2 borrado de operadores y la clave
+de cierre. No se marcan aquí.
