@@ -53,7 +53,9 @@ gestionar su subárbol; opción 2 si hay flujos reales que dependen de
 `AlcanceService::aplicarUsuariosDeMaster`, tests de usuarios,
 `auditoria-invariantes.md` (I7/H2).
 
-**Estado:** no implementado; requiere decisión.
+**Estado:** en análisis; ver la propuesta detallada en
+[`decisiones-tomadas.md`](decisiones-tomadas.md) D-01. No implementar hasta que
+pase a “Tomada”.
 
 ---
 

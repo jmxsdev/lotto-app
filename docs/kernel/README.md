@@ -15,6 +15,10 @@ El borrado de usuarios que son operadores queda documentado en
 [`decisiones-pendientes.md`](decisiones-pendientes.md). Se decide antes de
 Fase 4; el switch de `bancas.master_id` ya ocurrió en Fase 2.
 
+Las decisiones ya tomadas (con su contexto, consecuencias e implementación) se
+registran en [`decisiones-tomadas.md`](decisiones-tomadas.md). Las propuestas en
+análisis se marcan como tales y no se implementan hasta pasar a “Tomada”.
+
 ## Fases
 
 - [Fase 0 — Red de seguridad e higiene](phase-0.md)
