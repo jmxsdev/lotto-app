@@ -55,6 +55,62 @@ class BancaSelfUpdateTest extends TestCase
         return [$user, $banca];
     }
 
+    /**
+     * @return array{0: User, 1: Banca}
+     */
+    private function bancaSinOperador(): array
+    {
+        $masterUser = User::where('email', 'master@lotto.com')->firstOrFail();
+        $master = Master::where('code', 'M-'.$masterUser->id)->firstOrFail();
+
+        $banca = Banca::factory()->create([
+            'master_id' => $master->id,
+            'active' => true,
+        ]);
+
+        $user = User::factory()->create([
+            'banca_id' => $banca->id,
+            'active' => true,
+        ]);
+        $user->assignRole('banca');
+
+        return [$user, $banca];
+    }
+
+    public function test_banca_sin_operador_edita_su_ficha(): void
+    {
+        [$user, $banca] = $this->bancaSinOperador();
+
+        $this->actingAs($user, 'sanctum')
+            ->putJson('/api/v1/bancas/'.$banca->id, [
+                'name' => 'Banca Sin Operador',
+                'email' => 'sin-operador@example.com',
+            ])
+            ->assertOk()
+            ->assertJsonPath('name', 'Banca Sin Operador');
+
+        $this->assertDatabaseHas('bancas', [
+            'id' => $banca->id,
+            'name' => 'Banca Sin Operador',
+            'email' => 'sin-operador@example.com',
+        ]);
+    }
+
+    public function test_banca_ve_su_detalle_y_no_el_ajeno(): void
+    {
+        [$user, $banca] = $this->bancaPropia();
+        $ajena = Banca::factory()->create();
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/v1/bancas/'.$banca->id)
+            ->assertOk()
+            ->assertJsonPath('id', $banca->id);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/v1/bancas/'.$ajena->id)
+            ->assertStatus(403);
+    }
+
     public function test_banca_lista_solo_su_banca(): void
     {
         [$user, $banca] = $this->bancaPropia();

@@ -16,6 +16,10 @@ use Lotto\Kernel\Identidad\Domain\Rol;
  */
 class UserPolicy
 {
+    public function __construct(
+        private readonly AlcanceService $alcance,
+    ) {}
+
     public function view(User $actor, User $target): bool
     {
         // La ficha propia siempre se puede leer (incluye taquilla).
@@ -153,7 +157,7 @@ class UserPolicy
         }
 
         // Subárbol de la entidad del actor o un usuario creado por él.
-        $subarbol = app(AlcanceService::class)->usuarioEnSubarbol($actor, $target);
+        $subarbol = $this->alcance->usuarioEnSubarbol($actor, $target);
 
         if ($subarbol !== null) {
             return $subarbol || (int) $target->created_by === (int) $actor->id;
@@ -207,7 +211,7 @@ class UserPolicy
             return null;
         }
 
-        return app(AlcanceService::class)->puedeCrearPara($actor, $rol, $data, $target);
+        return $this->alcance->puedeCrearPara($actor, $rol, $data, $target);
     }
 
     /**

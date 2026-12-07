@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Juego;
+use App\Models\JuegoLimite;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Support\Scope\ResolverNodo;
@@ -110,6 +112,51 @@ final class ResolverNodoTest extends TestCase
         $user = User::factory()->withRole('master')->create();
 
         $this->assertNull($this->resolver->paraUsuario($user));
+    }
+
+    public function test_banca_sin_master_no_tiene_nodo(): void
+    {
+        $banca = Banca::factory()->make(['master_id' => null]);
+
+        $this->assertNull($this->resolver->paraEntidad($banca));
+    }
+
+    public function test_grupo_sin_banca_no_tiene_nodo(): void
+    {
+        $grupo = Grupo::factory()->make(['banca_id' => null]);
+
+        $this->assertNull($this->resolver->paraEntidad($grupo));
+    }
+
+    public function test_agencia_sin_grupo_no_tiene_nodo(): void
+    {
+        $agencia = Agencia::factory()->make(['grupo_id' => null]);
+
+        $this->assertNull($this->resolver->paraEntidad($agencia));
+    }
+
+    public function test_limite_con_taquilla_sin_cadena_cae_al_grupo(): void
+    {
+        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
+        $juego = Juego::create([
+            'name' => 'Juego Nodo '.uniqid(),
+            'slug' => 'juego-nodo-'.uniqid(),
+            'type' => 'bingo',
+            'active' => true,
+        ]);
+        $limite = new JuegoLimite([
+            'juego_id' => $juego->id,
+            'banca_id' => Banca::where('code', 'BT001')->value('id'),
+            'grupo_id' => Grupo::where('code', 'GT001')->value('id'),
+            'taquilla_id' => $taquilla->id,
+            'moneda' => 'bs',
+            'limite_minimo' => 1,
+        ]);
+
+        $nodo = $this->resolver->paraRecurso($limite);
+
+        $this->assertNotNull($nodo);
+        $this->assertSame(Nivel::Grupo, $nodo->nivel());
     }
 
     public function test_padre_para_rol_desde_bindings(): void

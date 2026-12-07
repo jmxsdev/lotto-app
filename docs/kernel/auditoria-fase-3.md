@@ -21,7 +21,8 @@ que declara y que tiene evidencia ejecutable.
 | 3.5a — Gestión de entidades | #121 | `AlcanceService::puedeGestionar`, `applyToBancas` | `AlcanceEntidadesGestionTest`, `AlcanceServiceScopeTest` | Cerrado (banca/grupo/agencia; taquilla legacy) |
 | 3.5b — Autogestión de banca | #122 | `BancaController`, `PerfilLoteria` | `BancaSelfUpdateTest`, `PermissionCatalogTest` | Cerrado |
 | 3.6 — Operación de recursos | #123 | `ResolverNodo::paraRecurso`, `AlcanceService::visibilidadDeRecurso`, `puedeOperarTaquilla`, `bancasParaComisiones`, `applyToAuditoria` | `AlcanceRecursosContractTest`, `AlcanceEntidadesTest`, `ComisionesApiTest`, `AuditoriaLecturaTest` | Cerrado (listados legacy) |
-| 3.7 — Cierre | #124 | `AlcanceService::puedeCrearPara`, `UserPolicy`, `ArquitecturaAlcanceTest`, contrato de recursos | `ArquitecturaAlcanceTest`, `AlcanceRecursosContractTest`, suite ampliada | Cerrado |
+| 3.7 — Cierre | #124 | `AlcanceService::puedeCrearPara`, `UserPolicy`, `ArquitecturaAlcanceTest`, contrato de recursos | `ArquitecturaAlcanceTest`, `AlcanceRecursosContractTest`, suite ampliada | Cerrado (limpieza legacy en F4/6) |
+| Post-cierre — Auditoría | `feat/phase-3-auditoria-fixes` | fallback sin operador, banca self, H10, cadenas, service locator | `AlcanceUsuariosSinOperadorTest`, `ResolverNodoTest`, `ResolverActorTest`, `AlcanceEntidadesGestionTest`, `BancaSelfUpdateTest` | Implementado |
 
 ## Matriz por regla
 
@@ -53,6 +54,11 @@ que declara y que tiene evidencia ejecutable.
 | Comisiones y auditoría por raíz | design §2.3/§2.4 (H1) | `bancasParaComisiones`, `applyToAuditoria` | `AlcanceRecursosContractTest`, `ComisionesApiTest`, `AuditoriaLecturaTest` | Hecho (app); super sin filtro/global |
 | Límites por nivel más específico | design §2.3 | `ResolverNodo::paraLimite`, `limiteVisible` | `AlcanceRecursosContractTest`, `LimitesScopedApiTest` | Parcial (agencia/grupo herencia legacy) |
 | La política pura y los resolvers solo viven en la fachada | design §2.4 (H5) | `AlcanceService::puedeCrearPara`, `ArquitecturaAlcanceTest` | `ArquitecturaAlcanceTest` | Hecho |
+| `usuarioEnSubarbol` sin operador → null y fallback legacy | design §2.3/§2.4 (H1) | `AlcanceService::usuarioEnSubarbol` | `AlcanceUsuariosSinOperadorTest` | Hecho |
+| Banca sin operador se gestiona a sí misma | design §2.3 | `puedeGestionarBanca` legacy por `banca_id` | `BancaSelfUpdateTest`, `AlcanceEntidadesGestionTest` | Hecho |
+| Super_master no gestiona entidades de otro árbol (H10) | design §2.4 (H10) | `puedeGestionarEntidadPura` | `AlcanceEntidadesGestionTest` | Hecho (test negativo) |
+| Cadenas incompletas y límite con taquilla sin cadena | design §2.1/§2.3 | `ResolverNodo` | `ResolverNodoTest` | Hecho |
+| `ResolverActor` rechaza nivel incoherente | design §2.3 (I3) | `ResolverActor` | `ResolverActorTest` | Hecho (test) |
 
 ## Cobertura por diff
 
@@ -67,7 +73,7 @@ que declara y que tiene evidencia ejecutable.
 | 3.5a | `puedeGestionar` de banca/grupo/agencia, `applyToBancas` + tests | Taquilla/límites/operación, permisos o guardas de banca |
 | 3.5b | `BancaController`, `PerfilLoteria`, permisos y guardas de banca + tests | Taquilla/límites/operación o cambios de UI |
 | 3.6 | Decisiones de recursos (visibilidad, operación, comisiones, auditoría) + tests | Listados legacy, herencia de límites o cambios de UI |
-| 3.7 | `puedeCrearPara`, centralización de resolvers, contract tests y cierre | Cambios de comportamiento no anunciados |
+| 3.7 | `puedeCrearPara`, centralización de resolvers, contract tests y cierre de contrato/arquitectura | Limpieza legacy (F4/6) o cambios de comportamiento no anunciados |
 
 ## Checklist para auditar un diff de Fase 3
 
@@ -83,6 +89,7 @@ que declara y que tiene evidencia ejecutable.
 ## Límites conocidos
 
 - La gestión de banca/grupo/agencia y las decisiones de recursos delegan en la política pura; los listados siguen legacy para Fase 4/6.
+- Deuda declarada en `decisiones.md`: created_by (D-01/D-10), visibilidad global de super (D-02), ticket (D-03), campos de banca (D-04), panel (D-05), auditoría por rol (D-06), permisos (D-07), CI (D-08) y suite completa (D-09).
 - El fallback sin operador se retira cuando Fase 4 complete el vínculo operador→entidad.
 - Ticket conserva la paridad global de agencia y super_master; auditoría conserva el histórico global de super_master; los límites conservan la herencia legacy de agencia y grupo.
 - La autogestión de banca queda limitada a su ficha (contacto/configuración): no crea, alterna ni elimina su banca.

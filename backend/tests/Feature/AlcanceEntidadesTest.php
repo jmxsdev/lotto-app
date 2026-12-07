@@ -151,7 +151,7 @@ class AlcanceEntidadesTest extends TestCase
             'super_master' => [$this->super, $todos],
             'master' => [$this->masterA, $todos],
             'banca' => [$this->bancaAUser, [
-                'banca' => false, 'grupo' => true, 'agencia' => true, 'taquilla' => true, 'limite' => true,
+                'banca' => true, 'grupo' => true, 'agencia' => true, 'taquilla' => true, 'limite' => true,
             ]],
             'grupo' => [$this->grupoAUser, [
                 'banca' => false, 'grupo' => true, 'agencia' => true, 'taquilla' => true, 'limite' => false,

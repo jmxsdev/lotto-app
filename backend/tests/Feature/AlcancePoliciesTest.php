@@ -144,7 +144,8 @@ class AlcancePoliciesTest extends TestCase
             'super_master' => [$this->superMaster, $todos],
             'master' => [$this->masterA, $todos],
             'banca' => [$this->bancaA, [
-                'banca' => false, 'grupo' => true, 'agencia' => true,
+                // La autogestión de banca aplica también sin operador (legacy).
+                'banca' => true, 'grupo' => true, 'agencia' => true,
                 'taquilla' => true, 'ticket' => true, 'cierre' => true,
             ]],
             'grupo' => [$this->grupoA, [

@@ -6,6 +6,7 @@ use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Master;
+use App\Models\Operador;
 use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
@@ -84,6 +85,24 @@ final class ResolverActorTest extends TestCase
         $actor = $this->resolver->para($user);
 
         $this->assertSame([], $actor->raices());
+    }
+
+    public function test_operador_de_nivel_distinto_al_rol_lanza_excepcion(): void
+    {
+        $banca = Banca::factory()->create();
+        $user = User::factory()->withRole('master')->create();
+
+        Operador::create([
+            'user_id' => $user->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'active' => true,
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("El operador del usuario {$user->id} es banca y su rol es master.");
+
+        $this->resolver->para($user);
     }
 
     public function test_usuario_sin_rol_lanza_excepcion(): void

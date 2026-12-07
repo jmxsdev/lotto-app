@@ -533,9 +533,9 @@ final class AlcanceService
             return null;
         }
 
-        try {
-            $actorModel = $this->resolverActor->para($actor);
-        } catch (\RuntimeException) {
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
             return null;
         }
 
@@ -963,15 +963,23 @@ final class AlcanceService
                 return null;
             }
 
-            foreach ($actorModel->raices() as $raiz) {
-                if ($raiz->nivel === Nivel::Master) {
-                    return Banca::where('master_id', $raiz->id)->pluck('id')->all();
-                }
+            $ids = collect();
 
+            foreach ($actorModel->raices() as $raiz) {
                 if ($raiz->nivel === Nivel::SuperMaster) {
                     // Contrato de comisiones: super_master no lleva filtro.
                     return null;
                 }
+
+                if ($raiz->nivel === Nivel::Master) {
+                    $ids = $ids->merge(
+                        Banca::where('master_id', $raiz->id)->pluck('id'),
+                    );
+                }
+            }
+
+            if ($ids->isNotEmpty()) {
+                return $ids->unique()->values()->all();
             }
         }
 
@@ -1590,6 +1598,13 @@ final class AlcanceService
 
         if ($actor->hasRole('super_master')) {
             return true;
+        }
+
+        // La banca sin operador conserva la autogestión de su propia ficha
+        // mientras dure el strangler (F4 crea el operador al alta).
+        if ($actor->hasRole('banca')) {
+            return $actor->banca_id !== null
+                && (int) $actor->banca_id === (int) $modelo->id;
         }
 
         return $actor->hasRole('master') && $actor->masterCanAccessBanca((int) $modelo->id);
