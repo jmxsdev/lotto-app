@@ -89,7 +89,7 @@ que declara y que tiene evidencia ejecutable.
 ## Límites conocidos
 
 - La gestión de banca/grupo/agencia y las decisiones de recursos delegan en la política pura; los listados siguen legacy para Fase 4/6.
-- Deuda declarada en `decisiones.md`: created_by (D-01/D-10), visibilidad global de super (D-02), ticket (D-03), campos de banca (D-04), panel (D-05), auditoría por rol (D-06), permisos (D-07), CI (D-08) y suite completa (D-09).
+- Deuda declarada en `decisiones-pendientes.md`: created_by/H2 (D-01, fusión de la antigua D-10), visibilidad global de super (D-02), ticket (D-03), campos de banca (D-04), panel (D-05), auditoría por rol (D-06), permisos (D-07), CI (D-08) y suite completa (D-09).
 - El fallback sin operador se retira cuando Fase 4 complete el vínculo operador→entidad.
 - Ticket conserva la paridad global de agencia y super_master; auditoría conserva el histórico global de super_master; los límites conservan la herencia legacy de agencia y grupo.
 - La autogestión de banca queda limitada a su ficha (contacto/configuración): no crea, alterna ni elimina su banca.

@@ -143,7 +143,7 @@ La fase es behavior-preserving: la app debe responder igual.
 - Tests nuevos: actores sin operador, H10 de super_master, niveles de
   `PoliticaAlcance`, cadenas incompletas, nivel incoherente de `ResolverActor`,
   detalle de banca y auditoría master.
-- Decisiones de negocio pendientes: `decisiones.md` (D-01…D-10).
+- Decisiones de negocio pendientes: `decisiones-pendientes.md` (D-01…D-09; D-10 fusionada en D-01).
 
 ## Decisiones clave
 
@@ -194,7 +194,7 @@ La fase es behavior-preserving: la app debe responder igual.
 
 Ninguno de implementación. La deuda declarada (created_by, visibilidad global
 de super_master, ticket, campos de banca, panel, auditoría por rol, permisos,
-CI y suite completa) vive en [`decisiones.md`](../../decisiones.md) (D-01…D-10).
+CI y suite completa) vive en [`decisiones-pendientes.md`](decisiones-pendientes.md) (D-01…D-09; D-10 fusionada en D-01).
 
 ## Límites conocidos
 
@@ -222,7 +222,7 @@ CI y suite completa) vive en [`decisiones.md`](../../decisiones.md) (D-01…D-10
   operador→entidad.
 - La suite completa de la app no se corrió; el cierre usó la suite ampliada de
   Fase 3 (353 tests) y el kernel (76 tests). El Paratest completo queda a cargo
-  del usuario (D-09); el comando está en `decisiones.md`.
+  del usuario (D-09); el comando está en `decisiones-pendientes.md`.
 - La política pura requiere que el resolver provea la cadena de ancestros para
   nodos que no son raíz.
 
