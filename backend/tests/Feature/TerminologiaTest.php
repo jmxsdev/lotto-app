@@ -290,7 +290,10 @@ class TerminologiaTest extends TestCase
 
     public function test_eliminar_grupo_con_taquillas_mensaje_taquillas()
     {
-        $banca = Banca::factory()->create();
+        $master = User::where('email', 'master@lotto.com')->firstOrFail();
+        $banca = Banca::factory()->create([
+            'master_id' => $this->masterEntityFor($master)->id,
+        ]);
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
         Taquilla::factory()->create(['grupo_id' => $grupo->id]);
 
@@ -303,7 +306,10 @@ class TerminologiaTest extends TestCase
 
     public function test_eliminar_grupo_con_agencias_mensaje_agencias()
     {
-        $banca = Banca::factory()->create();
+        $master = User::where('email', 'master@lotto.com')->firstOrFail();
+        $banca = Banca::factory()->create([
+            'master_id' => $this->masterEntityFor($master)->id,
+        ]);
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
         Agencia::factory()->create(['grupo_id' => $grupo->id]);
 
