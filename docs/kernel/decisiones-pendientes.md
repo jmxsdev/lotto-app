@@ -4,13 +4,17 @@
 **Alcance:** decisiones abiertas del kernel de identidad, jerarquía y alcance.
 **Origen:** límites de Fase 2, auditoría de Fase 3 (#119–#124) y cierre de Fase 3.
 
+> D-01 (autorización por árbol actual) ya está tomada; ver
+> `decisiones-tomadas.md`. Las candidatas por consecuencia son D-02, D-03 y
+> D-06, pero siguen pendientes.
+>
 > Este es el único registro de decisiones pendientes del kernel. `phase-3.md`,
 > `auditoria-fase-3.md` y `auditoria-invariantes.md` referencian este archivo;
 > no crear listas paralelas.
 
 ## Índice
 
-- **A. Decisiones de negocio de la auditoría F3:** D-01 a D-06.
+- **A. Decisiones de negocio:** D-01 tomada; D-02 a D-06 pendientes.
 - **B. Decisiones de proceso/operación:** D-07 a D-09.
 - **C. Identidad y operadores (arrastradas de Fase 2):** límites y borrado de
   usuarios operadores.
@@ -19,43 +23,16 @@
 
 ## A. Decisiones de negocio de la auditoría F3
 
-### D-01 — `created_by` como capacidad y H2 del listado
+### D-01 — Tomada: autorización por árbol actual
 
-**Fusiona:** la antigua D-01 (`created_by` como capacidad) y D-10 (H2 en el
-listado de usuarios).
+**Estado:** tomada el 2026-12-07. `created_by` queda como metadata/auditoría;
+la autorización de usuarios se decide por el subárbol actual. Un master sin
+bancas ve un listado vacío (H2).
 
-**Contexto:** `UserPolicy::canManageTarget()` y `applyToUsuarios()` autorizan
-con `created_by` (el usuario que creó la fila). El diseño INV-I7 dice que
-`created_by` es metadata y que el dominio no lo lee para autorizar. La matriz
-`auditoria-invariantes.md` lo marca como “Parcial”, pero el código todavía lo
-usa como capacidad.
+El detalle, el ejemplo de movimiento de árbol, las consecuencias y el plan de
+implementación están en [`decisiones-tomadas.md`](decisiones-tomadas.md) D-01.
 
-Efectos concretos:
-
-- `UserPolicy` concede `update`/`delete` si `target.created_by === actor.id`.
-- `applyToUsuarios()` agrega `orWhere('created_by', $actor->id)` en cada rama.
-- Un master sin bancas devuelve los usuarios que creó, no un listado vacío
-  (H2: “master sin bancas = vacío, nunca global”).
-
-**Opciones:**
-
-1. **Eliminar el grant por `created_by`** y dejar solo la regla de subárbol.
-   Es lo alineado con INV-I7, pero puede quitar acceso a usuarios creados por
-   un actor fuera de su subárbol (caso que el legacy permitía).
-2. **Mantenerlo como excepción documentada** y bajar INV-I7 a “Parcial” hasta
-   F4/F6, cuando se complete el modelo de operadores.
-
-**Recomendación:** opción 1 si el producto confirma que un actor solo debe
-gestionar su subárbol; opción 2 si hay flujos reales que dependen de
-“creador puede gestionar aunque el usuario esté fuera de su árbol”.
-
-**Afecta:** `UserPolicy`, `AlcanceService::applyToUsuarios`,
-`AlcanceService::aplicarUsuariosDeMaster`, tests de usuarios,
-`auditoria-invariantes.md` (I7/H2).
-
-**Estado:** en análisis; ver la propuesta detallada en
-[`decisiones-tomadas.md`](decisiones-tomadas.md) D-01. No implementar hasta que
-pase a “Tomada”.
+**Implementación:** pendiente; no se tocó código en la decisión.
 
 ---
 

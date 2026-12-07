@@ -12,12 +12,11 @@ Las decisiones que siguen abiertas viven en
 
 ## D-01 — La autorización sigue el árbol actual; `created_by` queda como auditoría
 
-**Estado:** propuesta en análisis (no tomada).
+**Estado:** **Tomada** (2026-12-07).
 **Origen:** `decisiones-pendientes.md` D-01 (fusión de la antigua D-01 y D-10).
-**Decisión propuesta:** eliminar el grant por `created_by` en `UserPolicy` y
-`applyToUsuarios`; la gestión se decide solo por el subárbol actual del actor.
-`created_by` se conserva como metadata/auditoría. Un master sin bancas ve un
-listado vacío (H2).
+**Decisión:** la autorización de usuarios se decide exclusivamente por el
+subárbol actual del actor. `created_by` queda como metadata/auditoría y no
+concede ni niega acceso. Un master sin bancas ve un listado vacío (H2).
 
 ### 1. Ejemplo concreto: el usuario se mueve de árbol
 
@@ -118,7 +117,7 @@ Consecuencias:
    explícita (por ejemplo, una delegación o un permiso), no como metadata. Eso
    sería una funcionalidad nueva, no una interpretación de `created_by`.
 
-### 4. Qué habría que cambiar si se acepta
+### 4. Implementación (pendiente)
 
 - `UserPolicy::canManageTarget`: quitar el grant `target.created_by === actor.id`
   y el `or` del fallback. Decidir si se mantiene la denegación al propio creador
@@ -139,7 +138,7 @@ Consecuencias:
 - Reseed: seguro en pre-producción. No hay que remapear `created_by` para
   autorizar; solo se conserva para auditoría.
 
-### 5. ¿Este kernel puede admitirlo?
+### 5. Admisión en el kernel
 
 Sí. La regla “autorización por árbol actual” es exactamente la que implementa
 `PoliticaAlcance`. Lo que el kernel **no** puede admitir sin un concepto nuevo
@@ -147,24 +146,41 @@ es “autorización por autoría histórica”: eso requeriría una entidad de
 delegación/permiso explícita. La propuesta no cambia el kernel; alinea la app
 con él.
 
-**Pregunta para cerrar D-01:** ¿aceptás que la autorización siga el árbol actual
-y que `created_by` quede solo como auditoría, sabiendo que un creador pierde
-acceso si el target se mueve fuera de su subárbol?
+**Confirmación:** aceptada el 2026-12-07. La autorización sigue el árbol
+actual; `created_by` queda solo como auditoría. La implementación queda
+pendiente: esta decisión no tocó código todavía.
+
+---
+
+## Consecuencias del principio aceptado (candidatas, no tomadas)
+
+D-01 fija el principio: **la autorización sigue el árbol actual; la metadata no
+concede acceso.** Por consecuencia lógica, estas decisiones quedan alineadas con
+el mismo principio, pero **no se marcan como tomadas** todavía.
+
+| ID | Por qué se deriva de D-01 | Estado |
+|---|---|---|
+| D-10 | H2/listado vacío: la antigua D-10 quedó absorbida en D-01 | Tomada por consecuencia (integrada en D-01) |
+| D-02 | Si la autorización/visibilidad sigue el árbol, el super_master no puede conservar un bypass global sobre usuarios/bancas/auditoría | Pendiente; no marcada |
+| D-03 | Tickets: la paridad global de agencia/super/sin rol contradice el árbol actual | Pendiente; no marcada |
+| D-06 | Auditoría: cada nivel debería ver su subárbol, no `1=0` para banca/grupo/agencia/taquilla | Pendiente; no marcada |
+| F2 | `bancas.master_id` NOT NULL: un árbol actual completo exige que toda banca tenga master | Precondición estructural; pendiente |
+
+**No se derivan de D-01:** D-04/D-05 (producto/UI), D-07 (operación),
+D-08 (CI), el borrado de operadores (ciclo de vida) y la clave de cierre
+(regla de negocio).
 
 ---
 
 ## Otras decisiones que podrían resolverse en el mismo estilo
 
-Estas no están tomadas; se listan porque el contexto de pre-producción (sin
-usuarios operativos, con reseed y respaldos) reduce mucho su coste.
+Además de las consecuencias de D-01, estas no están tomadas; se listan porque
+el contexto de pre-producción (sin usuarios operativos, con reseed y respaldos)
+reduce mucho su coste.
 
 | ID | Decisión | Por qué es de este estilo | Qué falta decidir |
 |---|---|---|---|
-| D-02 | Acotar la visibilidad del super_master a su árbol | Con un solo super_master no cambia nada visible; con varios, H10 queda completo | ¿F5c o ya? |
-| D-03 | Acotar tickets al árbol y negar `sinRol` | No hay datos legacy que dependan de la paridad global; es una regla de seguridad | ¿Se actualiza `TicketController::show`? |
-| D-06 | Auditoría por nivel (banca/grupo/agencia/taquilla) | Es aditivo: agregar filtros por `banca_id`/`grupo_id`/`agencia_id`/`taquilla_id` | ¿Cada nivel ve su subárbol? |
 | D-07 | Re-seed de permisos en bases existentes | En pre-producción basta correr el seeder; no hay rol productivo que preservar | ¿Se documenta o se automatiza? |
-| F2 | `bancas.master_id` NOT NULL | El reseed permite exigir que toda banca tenga master; desaparece “sin master” | ¿F4 con creación de master+operador? |
 | F2 | Borrado de usuarios operadores | Sin usuarios operativos, se puede elegir la semántica destino (desactivar) sin migración compleja | ¿A/B/C/D? |
 | D-04 | Campos editables de la ficha de banca | Es una decisión de producto, no depende de datos históricos | ¿Contacto, configuración o ambos? |
 | D-05 | Panel de autogestión de banca | Es UI; no hay datos que migrar | ¿API-only o UI? |
