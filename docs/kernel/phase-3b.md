@@ -43,17 +43,17 @@ presupuesto, se corta por recurso, no se mezcla con otro módulo.
 | **F3b-05** | **Completo** | Modelo, matriz, cascada y `sin parent_id` definidos; detalles de migración/caché se resuelven en el slice |
 | **F3b-06** | **Completo** | Opción A elegida; falta el diseño atómico de concurrencia |
 | **F3b-07** | **Completo** | Seeder + comando; implementación directa |
-| **F3b-01** | Parcial | Decisión D-02 tomada; falta mini-diseño técnico de qué listados/bypass se tocan |
-| **F3b-02** | Parcial | Decisión D-03 tomada; falta mini-diseño de paridad de tickets y middleware |
-| **F3b-03** | Parcial | Decisión D-06 tomada; falta diseñar filtros/índices por nivel |
+| **F3b-01** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): bypasses, listados, visibilidad y fixtures de dos árboles |
+| **F3b-02** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): ramas agencia/super, `sinRol` y gates de lectura |
+| **F3b-03** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): filtros por nivel, permisos e índices |
 | **F3b-09** | Parcial | Modelo D-12 definido; faltan alcance, intentos/lockout y reset |
 | **F3b-10** | Parcial | Modelo D-13 definido; faltan historial, desactivación, movimiento y redondeo |
 | **F3b-08** | Pendiente | Diseño de panel “Mi entidad” (UI/API, permisos, estados) |
 | **F3b-11** | Pendiente | Diseño de panel “Participación” (UI/API, validaciones, cascada) |
 
-**Resumen:** 4 slices tienen diseño completo y solo falta implementar
-(F3b-04/05/06/07). 5 tienen la decisión tomada pero necesitan un mini-diseño
-técnico (F3b-01/02/03/09/10). 2 requieren diseño de panel (F3b-08/11).
+**Resumen:** 7 slices tienen diseño completo y solo falta implementar
+(F3b-01/02/03/04/05/06/07). 2 tienen la decisión tomada pero necesitan un
+mini-diseño técnico (F3b-09/10). 2 requieren diseño de panel (F3b-08/11).
 
 ## Estado de implementación (primera ola)
 
