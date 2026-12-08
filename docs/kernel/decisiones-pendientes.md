@@ -5,8 +5,8 @@
 **Origen:** límites de Fase 2, auditoría de Fase 3 (#119–#124) y cierre de Fase 3.
 
 > D-01, D-02, D-03, D-06 y F2-01 (`master_id` NOT NULL) ya están tomadas; ver
-> `decisiones-tomadas.md`. Quedan D-04 (en diseño), D-05, D-07, D-08, el
-> borrado de operadores y la clave de cierre.
+> `decisiones-tomadas.md`. Quedan D-05, D-07, D-08, D-11 (ficha de entidad),
+> el borrado de operadores y la clave de cierre.
 >
 > Este es el único registro de decisiones pendientes del kernel. `phase-3.md`,
 > `auditoria-fase-3.md` y `auditoria-invariantes.md` referencian este archivo;
@@ -14,7 +14,7 @@
 
 ## Índice
 
-- **A. Decisiones de negocio:** D-04 en diseño; D-05 pendiente; D-01/D-02/D-03/D-06 tomadas.
+- **A. Decisiones de negocio:** D-05 y D-11 pendientes; D-01/D-02/D-03/D-04/D-06 tomadas.
 - **B. Decisiones de proceso/operación:** D-07 a D-09.
 - **C. Identidad y operadores (arrastradas de Fase 2):** borrado de usuarios
   operadores y pendientes de F2.
@@ -50,26 +50,14 @@ gestión y visibilidad se limitan a su árbol. Ver `decisiones-tomadas.md` D-02.
 
 ---
 
-### D-04 — En diseño: configuración heredada y overrides por entidad
+### D-04 — Tomada: configuración heredada por árbol
 
-**Estado:** en diseño (no tomada).
-**Dirección:** cada entidad gestiona su configuración dentro de los parámetros
-del padre. Herencia + overrides: `subset` para monedas; `ceiling` para
-vigencia, tiempo y máximo de ventas; `floor` para mínimos. Ejemplo: super 100 →
-master 90 → banca 80; el hijo no puede superar el techo del padre.
+**Estado:** tomada el 2026-12-07. Cada entidad gestiona su configuración dentro
+de los parámetros del padre; `max_ventas_totales_bs` es acumulado y se define
+por juego con un global de entidad que actúa como default. Ver
+`decisiones-tomadas.md` D-04.
 
-**Diseño detallado:** [`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md).
-
-**Decidido en el diseño:** cascada B con advertencia y auditoría; el padre
-puede editar el override de un hijo dentro de su propio límite;
-`max_ventas_totales_bs` se define por juego y admite un override global de
-entidad.
-
-**Preguntas abiertas:** período de `max_ventas_totales_bs`; si el global de
-entidad es techo o reemplazo del valor por juego; parámetros de
-agencia/taquilla; si al subir el padre se fuerzan los overrides de los hijos.
-
-**Implementación:** pendiente; no es Fase 3.
+**Implementación:** pendiente.
 
 ---
 
@@ -93,6 +81,28 @@ ficha desde el panel; opción 1 si la API es para integraciones.
 `panel/src/pages/bancas/detalle.astro`, docs de panel.
 
 **Estado:** no implementado; requiere decisión.
+
+---
+
+### D-11 — En diseño: ficha de contacto y fiscal en el kernel
+
+**Estado:** en diseño (no tomada).
+**Contexto:** banca, grupo, taquilla y agencia tienen `rif`, email, teléfono,
+dirección, estado y municipio; master y super_master no tienen esos campos. La
+validación está duplicada en controllers y no hay un módulo reutilizable para
+el otro sistema.
+
+**Propuesta:** módulo puro `Lotto\Kernel\Entidades` con `FichaContacto`,
+`FichaFiscal`, `PerfilEntidad` y `ValidadorFicha`; el adaptador Eloquent queda
+en la app/`kernel-laravel`. La ficha no se hereda: cada entidad tiene la suya.
+
+**Diseño detallado:** [`diseno-ficha-entidad.md`](diseno-ficha-entidad.md).
+
+**Preguntas abiertas:** qué campos fiscales necesita el otro sistema (RIF,
+razón social, dirección fiscal, régimen, retenciones, país); qué entidades
+llevan ficha fiscal; tabla genérica vs columnas; reglas de validación por país.
+
+**Implementación:** pendiente.
 
 ---
 

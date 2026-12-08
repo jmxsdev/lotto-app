@@ -177,6 +177,41 @@ tener paridad global.
 
 ---
 
+## D-04 — Configuración heredada por árbol
+
+**Estado:** Tomada (2026-12-07).
+**Decisión:** cada entidad gestiona su configuración dentro de los parámetros
+del padre, con herencia y overrides. Modos: `subset` (monedas), `ceiling`
+(vigencia, tiempo, máximos) y `floor` (mínimos).
+
+Reglas cerradas:
+
+- **`max_ventas_totales_bs`:** se define por juego. El global de la entidad es
+  el valor por defecto para todos sus juegos; si la entidad edita un juego
+  específico, ese juego usa su valor propio y el global queda para los demás.
+  No se suman: el juego específico reemplaza al global en ese juego.
+- El valor global y el específico respetan el límite efectivo del **padre**.
+  El global de la entidad es un default, no un techo para sus propios juegos;
+  el techo lo pone el ancestro.
+- **Período:** acumulado. No se reinicia por día, mes ni cierre; al alcanzar el
+  máximo acumulado del juego, no se venden más jugadas de ese juego.
+- **Niveles:** super/master/banca/grupo configuran monedas y vigencia;
+  agencia/taquilla solo tiempo de eliminación y máximo de ventas. Los límites
+  por juego se mantienen en banca/grupo/taquilla.
+- **Cambio de padre:** cascada B. Al bajar, los hijos que queden por encima se
+  ajustan al nuevo límite; al subir, se mantienen los overrides de los hijos.
+  Antes de aplicar se muestra la lista de entidades afectadas; cada cambio se
+  audita y todo corre en una transacción.
+- **Padre edita hijo:** un ancestro puede editar el override de un descendiente
+  dentro de su propio límite; el hijo se autorregula dentro del límite del
+  padre; el hijo no edita al padre.
+- **Contacto/fiscal:** es independiente de la configuración heredada; ver D-11.
+
+**Implementación:** pendiente.
+**Detalle:** [`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md).
+
+---
+
 ## D-06 — Auditoría por nivel
 
 **Estado:** Tomada (2026-12-07), por consecuencia de D-01.
@@ -205,6 +240,6 @@ caso incompleto; `BancaMasterIdTest` y fixtures se actualizan.
 ## Pendientes
 
 Las decisiones que no se derivan de D-01 siguen en
-[`decisiones-pendientes.md`](decisiones-pendientes.md): D-04 (campos de banca),
-D-05 (panel), D-07 (permisos), D-08 (CI), F2 borrado de operadores y la clave
-de cierre. No se marcan aquí.
+[`decisiones-pendientes.md`](decisiones-pendientes.md): D-05 (panel), D-07
+(permisos), D-08 (CI), D-11 (ficha de contacto/fiscal), F2 borrado de
+operadores y la clave de cierre. No se marcan aquí.

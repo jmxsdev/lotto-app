@@ -1,6 +1,6 @@
 # Diseño — Configuración heredada por árbol
 
-**Estado:** borrador de diseño para D-04 (no implementado).
+**Estado:** D-04 tomada (2026-12-07); implementación pendiente.
 **Fecha:** 2026-12-07.
 **Decisión relacionada:** `decisiones-pendientes.md` D-04.
 **Alcance:** configuración de entidades (límites, monedas, vigencias, tiempos)
@@ -97,10 +97,10 @@ Error `422` con el parámetro, el valor del hijo y el límite del padre.
 
 | Parámetro | Tipo | Niveles | Modo | Regla | Ejemplo |
 |---|---|---|---|---|---|
-| `monedas_permitidas` | subset | super → master → banca → grupo → agencia → taquilla | subset | hijo ⊆ padre | super `{bs,usd}` → master `{bs}` → banca solo puede `{bs}` |
-| `vigencia_premios` | entero (días) | super → master → banca → grupo → taquilla | ceiling | hijo ≤ padre | super 30 → master 20 → banca 15 |
-| `tiempo_eliminacion` | entero (minutos) | super → master → banca → grupo → taquilla | ceiling | hijo ≤ padre | super 120 → master 60 → banca 30 |
-| `max_ventas_totales_bs` | decimal (Bs/periodo) | super → master → banca → grupo → agencia → taquilla | ceiling | hijo ≤ padre | super 100 → master 90 → banca 80 |
+| `monedas_permitidas` | subset | super → master → banca → grupo | subset | hijo ⊆ padre | super `{bs,usd}` → master `{bs}` → banca solo puede `{bs}` |
+| `vigencia_premios` | entero (días) | super → master → banca → grupo | ceiling | hijo ≤ padre | super 30 → master 20 → banca 15 |
+| `tiempo_eliminacion` | entero (minutos) | super → master → banca → grupo → agencia → taquilla | ceiling | hijo ≤ padre | super 120 → master 60 → banca 30 |
+| `max_ventas_totales_bs` | decimal (Bs acumulados) | super → master → banca → grupo → agencia → taquilla | default + override | el global es default; el juego específico lo reemplaza; ambos respetan al padre | super 100 → master 90 → banca global 80; banca juego X 70 |
 | `limite_maximo_apuesta` | decimal | banca → grupo → taquilla (hoy `JuegoLimite`) | ceiling | hijo ≤ padre | banca 100 → grupo 80 → taquilla 50 |
 | `limite_minimo_apuesta` | decimal | banca → grupo → taquilla | floor | hijo ≥ padre | banca 10 → grupo 20 → taquilla 30 |
 | `config` JSON | — | — | — | No usar para configuración operativa | Se reemplaza por parámetros tipados |
@@ -115,17 +115,25 @@ El límite base se define **por juego** (como `JuegoLimite`). Además, cada
 entidad puede definir un `max_ventas_totales_bs` **global de entidad** que
 aplica a todos sus juegos.
 
-Precedencia propuesta:
+Precedencia decidida:
 
-- el valor global de la entidad es un **techo** para todos sus juegos;
-- el límite por juego debe ser ≤ ese techo;
-- el valor efectivo de un juego es su límite por juego si existe; si no, el
-  global de la entidad; si no, el heredado del padre.
+- el valor global de la entidad es el **default** para todos sus juegos;
+- si la entidad edita un juego específico, ese juego usa su valor propio y el
+  global queda para los demás;
+- no se suman: el juego específico **reemplaza** al global en ese juego;
+- el global y el específico respetan el límite efectivo del **padre**; el
+  global de la entidad no es un techo para sus propios juegos, el techo lo pone
+  el ancestro;
+- el período es **acumulado**: no se reinicia por día, mes ni cierre.
 
-Alternativa a confirmar: que el valor global de la entidad **reemplace por
-completo** el valor por juego (el per-game se ignora cuando hay global). La
-propuesta de techo conserva la granularidad por juego y evita que un juego
-supere el total de la entidad.
+Ejemplo:
+
+```text
+banca global = 80
+juego X = 70   → efectivo 70
+juego Y = —    → efectivo 80 (global)
+juego Z = 90   → inválido si el padre tiene 80; válido solo si el padre permite 90
+```
 
 ## 5. Ejemplo completo
 
@@ -204,10 +212,9 @@ Cuando un padre cambia un parámetro:
    - cada cambio se audita con actor, entidad, clave, antes/después y motivo.
 5. Si algo falla, rollback completo.
 
-**A confirmar:** si al **subir** el padre también se deben forzar los overrides
-de los hijos al nuevo valor, o si se mantienen los valores más restrictivos.
-La propuesta es mantenerlos: un aumento del padre no debería relajar
-automáticamente a un hijo que había elegido un límite más bajo.
+**Decidido:** al **subir** el padre se mantienen los overrides de los hijos;
+un aumento del padre no relaja automáticamente a un hijo que había elegido un
+límite más bajo. Solo se actualizan los hijos que heredan (sin override).
 
 Ejemplo de advertencia:
 
@@ -276,18 +283,18 @@ mantener sus columnas como compatibilidad mientras se migra.
 
 ## 11. Preguntas abiertas
 
-1. ¿`max_ventas_totales_bs` es diario, mensual, por cierre o acumulado?
-2. Para el máximo por juego + override de entidad: ¿el global es un techo (los
-   juegos pueden bajar) o reemplaza por completo el valor del juego?
-3. ¿Qué parámetros aplican a agencia y taquilla?
-4. Al **subir** el límite del padre, ¿los hijos con override se mantienen o se
-   fuerzan al nuevo valor?
-5. ¿Se necesita caché/materialización para validar ventas en cada apuesta?
-6. ¿La configuración se audita con aprobación o solo con registro?
+1. ¿El contador acumulado se lleva por **entidad y juego** (sumando las ventas
+   de sus taquillas) o por **taquilla y juego**?
+2. ¿Se necesita caché/materialización para validar ventas en cada apuesta?
+3. ¿La configuración se audita con aprobación o solo con registro?
+4. ¿La migración de las columnas actuales va a tabla genérica o se mantienen
+   como caché materializada?
 
-**Ya decidido:** cascada B con advertencia y auditoría; el padre puede editar el
-override de un hijo dentro de su propio límite; `max_ventas_totales_bs` se
-define por juego y admite un override global de entidad.
+**Ya decidido:** período acumulado; global de entidad como default y el juego
+específico lo reemplaza; niveles de agencia/taquilla (solo tiempo y máximo de
+ventas); cascada B con advertencia y auditoría; el padre puede editar el
+override de un hijo dentro de su propio límite; al subir el padre se mantienen
+los overrides de los hijos.
 
 ## 12. Primer slice sugerido
 
