@@ -305,8 +305,8 @@ deben producir la misma matriz.
 
 1. cambios locales;
 2. tests locales del parche de Fase 3 (suite específica + tests nuevos);
-3. al terminar el parche y antes de iniciar F4, suite completa (Paratest +
-   kernel).
+3. al terminar el parche de F3 y antes de iniciar F3b, suite completa
+   (Paratest + kernel).
 
 El trigger de CI por PR queda diferido.
 

@@ -1,9 +1,21 @@
 # Fase 3 — Alcance puro
 
-**Estado:** cerrada. Correcciones de auditoría post-cierre en curso.
+**Estado:** cierre en curso. Parche de auditoría local; no abrir F3b hasta merge y suite completa.
 **Fecha:** 2026-12-07.
 **Rama actual:** `feat/phase-3-auditoria-fixes`.
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
+
+## Corte de fases
+
+| Fase | Alcance |
+|---|---|
+| **F3 — cierre** | Parche de auditoría (D-01, banca self, H10, fixtures), suite completa, push/PR/merge y docs |
+| **F3b — propuesto** | D-02 (super acotado), D-03 (tickets), D-04 (configuración), D-05 (panel), D-06 (auditoría por nivel), D-07 (permisos), D-11 (ficha), D-12 (clave), D-13 (participación) |
+| **F4** | F2-01 (`master_id` NOT NULL), F2-a (borrado de operadores), F2-b (`POST master`) |
+
+La suite completa se corre **al terminar el parche de F3 y antes de iniciar F3b**.
+D-02/D-03/D-06 se proponen para F3b; si se consideran parte de F3, pasan a ser
+bloqueantes de cierre.
 
 ## Objetivo
 
@@ -228,5 +240,6 @@ CI y suite completa) vive en [`decisiones-pendientes.md`](decisiones-pendientes.
 
 ## Siguiente
 
-Fase 4: mover `ResolverActor`/`ResolverNodo` a `kernel-laravel` y migrar los
-scopes de listado.
+1. Cerrar F3: merge del parche de auditoría y suite completa.
+2. Abrir F3b con D-02/D-03/D-04/D-05/D-06/D-07/D-11/D-12/D-13.
+3. F4: identidad (F2-01/F2-a/F2-b) y `kernel-laravel`.

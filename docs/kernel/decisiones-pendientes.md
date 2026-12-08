@@ -5,6 +5,18 @@
 [`decisiones-tomadas.md`](decisiones-tomadas.md). Este archivo solo lista lo que
 queda implementar, diferir o verificar.
 
+## Corte de fases
+
+| Fase | Trabajo |
+|---|---|
+| **F3 — cierre** | Parche de auditoría local + suite completa + push/PR/merge |
+| **F3b — propuesto** | D-02, D-03, D-04, D-05, D-06, D-07, D-11, D-12, D-13 |
+| **F4** | F2-01, F2-a, F2-b |
+| **Proceso** | D-08 gate local; D-09 suite (parte del cierre F3) |
+
+D-02/D-03/D-06 se proponen para F3b. Si se consideran parte de F3, son
+bloqueantes de cierre y deben implementarse antes de la suite final.
+
 ## Implementación de decisiones tomadas
 
 | ID | Qué falta |
@@ -67,7 +79,7 @@ composer test:parallel && vendor/bin/phpunit --configuration=packages/kernel/php
 
 Estado: última corrida completa **1924/1930**; los 6 fallos eran fixtures de
 H10 y ya se corrigieron (39/39 en los tres archivos afectados). Falta la corrida
-completa final después del parche de Fase 3 y antes de F4.
+completa final después del parche de Fase 3 y **antes de iniciar F3b**.
 
 ## Deudas F2/F4
 
@@ -85,7 +97,7 @@ completa final después del parche de Fase 3 y antes de F4.
 
 ## Preguntas abiertas
 
-1. **D-08:** confirmar que “antes de empezar fase 3” significa antes de **F4**.
+1. **D-08:** confirmado: la suite completa va después del parche de F3 y antes de **F3b**.
 2. **F2-a:** definir la marca de “desactivado por ancestro” vs “desactivado por
    decisión propia” para que la reactivación no reviva hijos que ya estaban
    inactivos.
