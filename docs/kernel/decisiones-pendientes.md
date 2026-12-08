@@ -55,8 +55,9 @@ gestión y visibilidad se limitan a su árbol. Ver `decisiones-tomadas.md` D-02.
 **Estado:** tomada el 2026-12-07. Cada entidad gestiona su configuración dentro
 de los parámetros del padre; `max_ventas_totales_bs` es acumulado y se define
 por juego con un global de entidad que actúa como default; un juego específico
-puede quedar por encima o por debajo del global, siempre ≤ padre. Ver
-`decisiones-tomadas.md` D-04.
+puede quedar por encima o por debajo del global, siempre ≤ padre. Los límites
+por juego/moneda incluyen mínimo, máximo, participación y tiempo; `vigencia_premios`
+es un parámetro de entidad. Ver `decisiones-tomadas.md` D-04.
 
 **Implementación:** pendiente.
 

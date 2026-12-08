@@ -115,6 +115,8 @@ Error `422` con el parámetro, el valor del hijo y el límite del padre.
 | `max_ventas_totales_bs` | decimal (Bs acumulados) | super → master → banca → grupo → agencia → taquilla | global masivo + override | el global aplica a todos; el juego específico lo reemplaza; ambos ≤ padre | super 100 → master 90 → banca global 80; banca juego X 85 |
 | `limite_maximo_apuesta` | decimal | banca → grupo → taquilla (hoy `JuegoLimite`) | ceiling | hijo ≤ padre | banca 100 → grupo 80 → taquilla 50 |
 | `limite_minimo_apuesta` | decimal | banca → grupo → taquilla | floor | hijo ≥ padre | banca 10 → grupo 20 → taquilla 30 |
+| `participacion` | decimal | banca → grupo → taquilla | ceiling | hijo ≤ padre (a confirmar) | banca 20 → grupo 15 → taquilla 10 |
+| `limite_tiempo` | entero | banca → grupo → taquilla | ceiling | hijo ≤ padre | banca 60 → grupo 40 → taquilla 20 |
 | `config` JSON | — | — | — | No usar para configuración operativa | Se reemplaza por parámetros tipados |
 
 **Por confirmar:** qué parámetros aplican a agencia y taquilla; si `vigencia_premios`
@@ -156,15 +158,20 @@ Campos aceptados en este módulo:
 - `monto_minimo`
 - `monto_maximo`
 - `participacion`
+- `limite_tiempo`
 
 Validación propuesta:
 
 - `monto_maximo` hijo ≤ padre;
 - `monto_minimo` hijo ≥ padre;
-- `participacion` hijo ≤ padre (dirección a confirmar).
+- `participacion` hijo ≤ padre (dirección a confirmar);
+- `limite_tiempo` hijo ≤ padre.
 
-`porcentaje_pago`, `fraccion`, `limite_tiempo` y comisiones **no** forman parte
-de este módulo; se construyen en el módulo de comisiones posterior.
+`porcentaje_pago`, `fraccion` y comisiones **no** forman parte de este módulo;
+se construyen en el módulo de comisiones posterior.
+
+`vigencia_premios` no es un límite por juego: es un parámetro de entidad (días)
+y se rige por la matriz general de herencia.
 
 ## 5. Ejemplo completo
 

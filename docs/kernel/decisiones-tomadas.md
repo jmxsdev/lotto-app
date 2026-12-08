@@ -197,9 +197,12 @@ Reglas cerradas:
   entidad. Si una entidad se mueve a otro subárbol, se recalcula contra el nuevo
   padre y se aplica la misma política B (advertencia/auditoría) si hay overrides
   inválidos. Nunca conserva las leyes del árbol anterior.
-- **Límites por juego:** por juego y por moneda (BS/USD), solo
-  `monto_minimo`, `monto_maximo` y `participacion`. `porcentaje_pago`,
-  `fraccion`, `limite_tiempo` y comisiones quedan para el módulo de comisiones.
+- **Límites por juego:** por juego y por moneda (BS/USD):
+  `monto_minimo`, `monto_maximo`, `participacion` y `limite_tiempo`.
+  `porcentaje_pago`, `fraccion` y comisiones quedan para el módulo de
+  comisiones.
+- **Vigencia:** `vigencia_premios` se mantiene como parámetro de entidad
+  (días), con herencia y techo del padre.
 - **Período:** acumulado. No se reinicia por día, mes ni cierre; al alcanzar el
   máximo acumulado del juego, no se venden más jugadas de ese juego.
 - **Niveles:** super/master/banca/grupo configuran monedas y vigencia;
