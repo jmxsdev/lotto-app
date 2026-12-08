@@ -1,7 +1,7 @@
 # Fase 3 — Alcance puro
 
-**Estado:** cierre en curso. Parche de auditoría local; no abrir F3b hasta merge y suite completa.
-**Fecha:** 2026-12-07.
+**Estado:** cierre verificado (suite completa verde); pendiente merge de la cadena #119–#125.
+**Fecha:** 2026-12-08.
 **Rama actual:** `feat/phase-3-auditoria-fixes`.
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 
@@ -199,14 +199,15 @@ La fase es behavior-preserving: la app debe responder igual.
 - `AlcanceRecursosContractTest`: **7/7, 78 assertions**.
 - Cierre (3.7): **353/353, 2,382 assertions**; kernel **76/76, 166 assertions**.
 - Correcciones de auditoría: **48/48, 216 assertions**.
+- **Suite completa final: 1930/1930, 12,182 assertions; kernel 76/76.**
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
 ## Pendiente
 
-Ninguno de implementación. La deuda declarada (created_by, visibilidad global
-de super_master, ticket, campos de banca, panel, auditoría por rol, permisos,
-CI y suite completa) vive en [`decisiones-pendientes.md`](decisiones-pendientes.md) (D-01…D-09; D-10 fusionada en D-01).
+F3b y F4 según el corte de fases. No quedan decisiones de negocio abiertas; la
+implementación y las deudas viven en
+[`decisiones-pendientes.md`](decisiones-pendientes.md).
 
 ## Límites conocidos
 
@@ -232,9 +233,8 @@ CI y suite completa) vive en [`decisiones-pendientes.md`](decisiones-pendientes.
   entre super_masters; los tests usan árboles dentro del actor.
 - El fallback sin operador se retira cuando Fase 4 complete el vínculo
   operador→entidad.
-- La suite completa de la app no se corrió; el cierre usó la suite ampliada de
-  Fase 3 (353 tests) y el kernel (76 tests). El Paratest completo queda a cargo
-  del usuario (D-09); el comando está en `decisiones-pendientes.md`.
+- La suite completa de la app ya se corrió: **1930/1930, 12,182 assertions**;
+  kernel **76/76**. El cierre queda pendiente de merge de la cadena.
 - La política pura requiere que el resolver provea la cadena de ancestros para
   nodos que no son raíz.
 

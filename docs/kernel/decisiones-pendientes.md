@@ -77,9 +77,9 @@ cd /home/gzuz/Documentos/lotto-app-worktrees/kernel-identidad/backend
 composer test:parallel && vendor/bin/phpunit --configuration=packages/kernel/phpunit.xml
 ```
 
-Estado: última corrida completa **1924/1930**; los 6 fallos eran fixtures de
-H10 y ya se corrigieron (39/39 en los tres archivos afectados). Falta la corrida
-completa final después del parche de Fase 3 y **antes de iniciar F3b**.
+Estado: **verde**. Suite completa **1930/1930, 12,182 assertions**; kernel
+**76/76**. La corrida se hizo después del parche de Fase 3 y antes de iniciar
+F3b.
 
 ## Deudas F2/F4
 

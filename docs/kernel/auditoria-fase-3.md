@@ -22,7 +22,7 @@ que declara y que tiene evidencia ejecutable.
 | 3.5b — Autogestión de banca | #122 | `BancaController`, `PerfilLoteria` | `BancaSelfUpdateTest`, `PermissionCatalogTest` | Cerrado |
 | 3.6 — Operación de recursos | #123 | `ResolverNodo::paraRecurso`, `AlcanceService::visibilidadDeRecurso`, `puedeOperarTaquilla`, `bancasParaComisiones`, `applyToAuditoria` | `AlcanceRecursosContractTest`, `AlcanceEntidadesTest`, `ComisionesApiTest`, `AuditoriaLecturaTest` | Cerrado (listados legacy) |
 | 3.7 — Cierre | #124 | `AlcanceService::puedeCrearPara`, `UserPolicy`, `ArquitecturaAlcanceTest`, contrato de recursos | `ArquitecturaAlcanceTest`, `AlcanceRecursosContractTest`, suite ampliada | Cerrado (limpieza legacy en F4/6) |
-| Post-cierre — Auditoría | `feat/phase-3-auditoria-fixes` | fallback sin operador, banca self, H10, cadenas, service locator | `AlcanceUsuariosSinOperadorTest`, `ResolverNodoTest`, `ResolverActorTest`, `AlcanceEntidadesGestionTest`, `BancaSelfUpdateTest` | Implementado |
+| Post-cierre — Auditoría | `feat/phase-3-auditoria-fixes` | fallback sin operador, banca self, H10, cadenas, service locator | `AlcanceUsuariosSinOperadorTest`, `ResolverNodoTest`, `ResolverActorTest`, `AlcanceEntidadesGestionTest`, `BancaSelfUpdateTest` | Verificado: 1930/12182 + kernel 76/76; pendiente merge |
 
 ## Matriz por regla
 
