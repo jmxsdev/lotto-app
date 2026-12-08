@@ -1,268 +1,77 @@
-# Decisiones pendientes — Fase 3 / Fase 4
+# Decisiones pendientes — implementación y deudas
 
-**Actualizado:** 2026-12-07.
-**Alcance:** decisiones abiertas del kernel de identidad, jerarquía y alcance.
-**Origen:** límites de Fase 2, auditoría de Fase 3 (#119–#124) y cierre de Fase 3.
+**Actualizado:** 2026-12-08.
+**Estado:** todas las decisiones de negocio de Fase 3 están tomadas en
+[`decisiones-tomadas.md`](decisiones-tomadas.md). Este archivo solo lista lo que
+queda implementar, diferir o verificar.
 
-> D-01, D-02, D-03, D-06 y F2-01 (`master_id` NOT NULL) ya están tomadas; ver
-> `decisiones-tomadas.md`. Quedan D-05, D-07, D-08, el borrado de operadores
-> y la clave de cierre.
->
-> Este es el único registro de decisiones pendientes del kernel. `phase-3.md`,
-> `auditoria-fase-3.md` y `auditoria-invariantes.md` referencian este archivo;
-> no crear listas paralelas.
+## Implementación de decisiones tomadas
 
-## Índice
+| ID | Qué falta |
+|---|---|
+| D-02 | Quitar el bypass global del super_master en `UserPolicy` y listados; tests de dos árboles |
+| D-03 | Acotar tickets al árbol y negar `sinRol`; adaptar `TicketController::show` |
+| D-04 | Módulo de configuración heredada: catálogo, tabla, resolver, validador, límites por juego/moneda, cascada B, sin `parent_id` |
+| D-05 | Panel “Mi entidad” con ficha (D-11) y configuración (D-04) |
+| D-06 | Auditoría por nivel: filtros por banca/grupo/agencia/taquilla |
+| D-07 | Comando `permissions:sync` + seeder como fuente de verdad |
+| D-11 | Módulo de ficha de contacto/fiscal en el kernel |
+| F2-01 | Migración a `bancas.master_id NOT NULL`, backfill/reseed y eliminación del flujo “sin master” |
+| D-12 | Diseño de detalle de la clave operativa heredada (ver abajo) |
 
-- **A. Decisiones de negocio:** D-05 pendiente; D-01/D-02/D-03/D-04/D-06/D-11 tomadas.
-- **B. Decisiones de proceso/operación:** D-07 a D-09.
-- **C. Identidad y operadores (arrastradas de Fase 2):** borrado de usuarios
-  operadores y pendientes de F2.
+## Diferido a F4
 
----
+### F2-b — `POST /users` con `role=master`
 
-## A. Decisiones de negocio de la auditoría F3
+Mientras F4 no implemente la creación de entidad + operador:
 
-### D-01 — Tomada: autorización por árbol actual
+- la API debe rechazar `role=master` con 422;
+- no debe quedar ningún usuario master huérfano;
+- el panel “Nuevo Master” sigue deshabilitado.
 
-**Estado:** tomada el 2026-12-07. `created_by` queda como metadata/auditoría;
-la autorización de usuarios se decide por el subárbol actual. Un master sin
-bancas ve un listado vacío (H2).
+En F4 se implementa en una transacción:
 
-El detalle, el ejemplo de movimiento de árbol, las consecuencias y el plan de
-implementación están en [`decisiones-tomadas.md`](decisiones-tomadas.md) D-01.
+1. crear la entidad `masters` bajo el super_master;
+2. crear el `operadores`;
+3. crear/actualizar el usuario;
+4. auditar.
 
-**Implementación:** pendiente; no se tocó código en la decisión.
+## Operativo
 
----
+### D-09 — Suite completa
 
-### D-02 — Tomada: super_master limitado a su árbol
-
-**Estado:** tomada el 2026-12-07. El super_master ya no tiene bypass global;
-gestión y visibilidad se limitan a su árbol. Ver `decisiones-tomadas.md` D-02.
-
----
-
-### D-03 — Tomada: tickets siguen el árbol actual
-
-**Estado:** tomada el 2026-12-07. Agencia y super_master se acotan a su árbol;
-`sinRol` se deniega. Ver `decisiones-tomadas.md` D-03.
-
----
-
-### D-04 — Tomada: configuración heredada por árbol
-
-**Estado:** tomada el 2026-12-07. Cada entidad gestiona su configuración dentro
-de los parámetros del padre; `max_ventas_totales_bs` es acumulado y se define
-por juego con un global de entidad que actúa como default; un juego específico
-puede quedar por encima o por debajo del global, siempre ≤ padre. Los límites
-por juego/moneda incluyen mínimo, máximo, participación y tiempo; `vigencia_premios`
-es un parámetro de entidad. Ver `decisiones-tomadas.md` D-04.
-
-**Implementación:** pendiente.
-
----
-
-### D-05 — Panel de autogestión de banca
-
-**Contexto:** la feature #122 es API-only. `AdminLayout` solo muestra “Bancas”
-a super_master/master y `bancas/detalle` mantiene `canEditBanca` para esos
-roles. Una banca no tiene menú ni formulario editable. Ver D-04 para los
-campos.
-
-**Opciones:**
-
-1. **API-only por ahora**, documentado como límite.
-2. **Agregar UI**: menú “Mi banca”, formulario de ficha propia y guards de
-   campos inmutables.
-
-**Recomendación:** opción 2 si el objetivo de producto es que la banca edite su
-ficha desde el panel; opción 1 si la API es para integraciones.
-
-**Afecta:** `panel/src/layouts/AdminLayout.astro`,
-`panel/src/pages/bancas/detalle.astro`, docs de panel.
-
-**Estado:** no implementado; requiere decisión.
-
----
-
-### D-11 — Tomada: ficha de contacto y fiscal
-
-**Estado:** tomada el 2026-12-07. Campos: email, teléfono, dirección, estado,
-municipio, RIF, razón social, dirección fiscal, país y régimen opcional. La
-ficha no se hereda. Ver `decisiones-tomadas.md` D-11.
-
-**Implementación:** pendiente.
-
----
-
-### D-06 — Tomada: auditoría por nivel
-
-**Estado:** tomada el 2026-12-07. Cada nivel ve los eventos de su subárbol;
-super_master queda acotado por D-02. Ver `decisiones-tomadas.md` D-06.
-
----
-
-## B. Decisiones de proceso/operación
-
-### D-07 — Re-seed de permisos en bases existentes
-
-**Contexto:** `PerfilLoteria` pasó a 26 permisos para banca (`view_bancas`,
-`manage_bancas`). Los tests usan `DatabaseSeeder` fresco, pero una base
-dev/prod existente conserva la matriz vieja hasta correr
-`RolesAndPermissionsSeeder`.
-
-**Opciones:**
-
-1. **Documentar** el comando:
-   `php artisan db:seed --class=RolesAndPermissionsSeeder --force`.
-2. **Automatizar** con un comando idempotente `permissions:sync` o una
-   migración de datos.
-
-**Recomendación:** opción 2 para despliegues repetibles; opción 1 como mínimo
-antes de habilitar la feature.
-
-**Afecta:** `database/seeders/RolesAndPermissionsSeeder.php`,
-`app/Console/Commands`, docs de despliegue.
-
-**Estado:** documentado como pendiente; no se agregó comando.
-
----
-
-### D-08 — CI con trigger de PR
-
-**Contexto:** `.github/workflows/ci-cd.yml` corre en `push` a `main` y manual
-dispatch; no hay trigger de PR. La suite del kernel y la app no bloquean PRs.
-
-**Opciones:**
-
-1. **Agregar `pull_request`** al workflow con la suite de app + kernel.
-2. **Mantener push a main** y usar el Paratest manual como gate de revisión.
-
-**Recomendación:** opción 1 si el costo de CI es aceptable; es la única forma
-de que H6/contratos se validen antes de merge.
-
-**Afecta:** `.github/workflows/ci-cd.yml`, docs de CI.
-
-**Estado:** no implementado; requiere decisión de proceso/costo.
-
----
-
-### D-09 — Suite completa y evidencia de cierre
-
-**Contexto:** la auditoría marca “Fase 3 cerrada” con la suite completa de la
-app sin correr. El usuario ejecutará Paratest manualmente con la suite completa
-incluyendo el kernel.
-
-**Comando acordado:**
+Comando:
 
 ```bash
 cd /home/gzuz/Documentos/lotto-app-worktrees/kernel-identidad/backend
 composer test:parallel && vendor/bin/phpunit --configuration=packages/kernel/phpunit.xml
 ```
 
-**Estado:** el `GRANT` para `lotto_kernel_test_test\_%` ya se aplicó y una
-corrida paralela mínima de 2 procesos pasó (3/3). La última suite completa del
-usuario quedó en 1924/1930; los 6 fallos eran fixtures de H10 y ya se
-corrigieron (39/39 en los tres archivos afectados). Falta la corrida completa
-final del usuario; el resultado se anota en `phase-3.md` cuando esté disponible.
+Estado: última corrida completa **1924/1930**; los 6 fallos eran fixtures de
+H10 y ya se corrigieron (39/39 en los tres archivos afectados). Falta la corrida
+completa final después del parche de Fase 3 y antes de F4.
 
----
+## Deudas F2/F4
 
-## C. Identidad y operadores (arrastradas de Fase 2)
+- **Migración `master_id` NOT NULL:** la migración histórica es fresh-only;
+  para una base con datos hay que backfillear entidades/operadores y remapear
+  `bancas.master_id`. En pre-producción se puede reseedear.
+- **F2-a (desactivación):** definir el comportamiento de las bancas de un master
+  desactivado: reasignar operador o desactivar las bancas. No cascada silenciosa.
+- **D-08:** el gate es local (parche de Fase 3 + suite completa antes de F4). El
+  trigger de CI por PR queda diferido; si se retoma, MySQL y grants de bases
+  paralelas deben configurarse en el workflow.
+- **D-07:** el comando y el seeder deben producir la misma matriz de 26 permisos
+  para banca y limpiar la caché de Spatie.
 
-> Estos límites siguen vigentes al cierre de Fase 3; no se resolvieron en F3.
+## Preguntas abiertas
 
-### Límites conocidos de Fase 2
-
-- **Tomada (F2-01):** `bancas.master_id` será NOT NULL; el alta exige master y
-  el flujo "sin master" desaparece. Implementación en F4. Ver
-  `decisiones-tomadas.md` F2-01.
-- `POST /users` con `role=master` todavía no crea entidad ni operador; por eso
-  "Nuevo Master" está deshabilitado en el panel.
-- **Consecuencia de F2-01:** el flujo "Sin master"/desvincular banca desaparece;
-  implementación en F4.
-- La regla de la clave de cierre queda parked hasta que se defina el negocio.
-
-### Borrado de usuarios que son operadores
-
-**Contexto**
-
-En el Modelo B, `users` es identidad y cada entidad de la jerarquía tiene como
-máximo un operador activo (`operadores`); exactamente uno es el objetivo del
-dominio. Un usuario con rol `master` no es el master: es el operador de una fila
-`masters`.
-
-**Comportamiento actual**
-
-- `User` no usa `SoftDeletes`; `DELETE /users/{id}` hace un `DELETE` real.
-- `bancas.master_id` es nullable y apunta a `masters.id` con `nullOnDelete`
-  (post-switch de Fase 2).
-- `operadores.user_id` apunta a `users.id` con `cascadeOnDelete`.
-- `POST /users` con `role=master` todavía no crea la entidad `masters` ni el
-  operador; la creación llega con el caso de uso de Fase 4.
-- `UserPolicy::delete` permite a un super_master borrar a un usuario que no sea
-  super_master, incluido un master con bancas.
-- `UserController::destroy` no verifica si el usuario es operador de una
-  entidad con hijos.
-
-**Supuesto de migración de Fase 2**
-
-La migración `2026_11_28_000001_switch_bancas_master_id_to_masters` es
-**fresh-only**: asume que `bancas.master_id` ya apunta a `masters.id` o que la
-tabla está vacía. Si detecta valores que no existen en `masters`, aborta con un
-mensaje explícito antes de tocar la FK. No hay backfill de ids de `users` a
-entidades en esta fase.
-
-Para desarrollo: `php artisan migrate:fresh --seed`. Para una base con datos:
-primero hay que backfillear entidades/operadores y remapear `bancas.master_id`;
-eso queda para F4 o para un comando dedicado.
-
-**Escenarios**
-
-1. **Borrar un master**
-   - `bancas.master_id` sigue apuntando a `masters.id` (la entidad no se borra);
-   - `operadores` se borra por cascada;
-   - la entidad `masters` queda sin operador.
-
-2. **Borrar un usuario banca/grupo/agencia/taquilla**
-   - su fila en `operadores` se borra;
-   - la entidad queda sin operador.
-
-3. **Soft-delete de una entidad**
-   - la entidad queda con `deleted_at`;
-   - su operador sigue `active = 1` apuntando a una entidad invisible.
-
-**Opciones**
-
-| Opción | Qué hace | Ventaja | Coste |
-|---|---|---|---|
-| A. Bloquear | 422 si el usuario es operador de una entidad con hijos | Simple, no pierde datos | No resuelve la baja del usuario |
-| B. Desactivar | `active = false` en user y operador; la entidad se conserva | Coherente con el dominio | Cambia el contrato de `DELETE` |
-| C. Reasignar | Transferir el operador a otro usuario | Mantiene la entidad operativa | Flujo de producto y auditoría |
-| D. Cascada | Borrar entidad + operador | Consistencia | Pierde histórico y jerarquía |
-
-**Recomendación**
-
-- **Interino:** A (422) para no dejar entidades sin operador.
-- **Destino:** B (desactivación) para usuarios que son operadores; el hard
-  delete queda para usuarios sin entidades o para un comando administrativo.
-- C solo si el producto necesita transferir una entidad entre usuarios.
-
-**Relación con D-01:** la decisión de `created_by` puede afectar quién puede
-borrar a un usuario, pero no reemplaza esta decisión de ciclo de vida del
-operador.
-
-**Preguntas abiertas**
-
-- ¿`DELETE /users` se mantiene y cambia de semántica, o se agrega
-  `PATCH /users/{id}/deactivate`?
-- ¿Un master puede quedar sin operador en un estado de mantenimiento?
-- ¿Qué pasa con las bancas de un master desactivado? ¿Se desactivan en cascada
-  o quedan visibles para el super_master?
-- ¿La transferencia de operador es una operación de negocio o solo de soporte?
-
-**Cuándo decidir**
-
-Antes de implementar los casos de uso de identidad de Fase 4. El switch de
-`bancas.master_id` ya ocurrió en Fase 2; esta decisión no lo bloquea.
+1. **D-08:** confirmar que “antes de empezar fase 3” significa antes de **F4**.
+2. **D-12:** “hacia arriba” — ¿el padre puede validar con la clave del hijo, o
+   solo se hereda hacia abajo? La herencia natural es hacia abajo; lo otro
+   requiere una regla explícita.
+3. **F2-a:** para un master con bancas, ¿se reasigna el operador o se desactivan
+   las bancas? La decisión B no define el caso con hijos.
+4. **D-04:** el contador acumulado de ventas, ¿se lleva por entidad y juego
+   (sumando taquillas) o por taquilla y juego? ¿La `participacion` del hijo debe
+   ser ≤ padre o dentro de un rango?

@@ -22,7 +22,9 @@ análisis se marcan como tales y no se implementan hasta pasar a “Tomada”.
 El diseño de configuración heredada (D-04) está en
 [`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md). El
 módulo de ficha de contacto/fiscal (D-11) está en
-[`diseno-ficha-entidad.md`](diseno-ficha-entidad.md).
+[`diseno-ficha-entidad.md`](diseno-ficha-entidad.md). La clave operativa
+heredada (D-12) está en
+[`diseno-clave-operativa.md`](diseno-clave-operativa.md).
 
 ## Fases
 

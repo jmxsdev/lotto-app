@@ -222,6 +222,24 @@ Reglas cerradas:
 
 ---
 
+## D-05 — Panel “Mi entidad”
+
+**Estado:** Tomada (2026-12-08).
+**Decisión:** panel reutilizable para banca, grupo, agencia y taquilla (banca
+como primer caso), con dos pestañas:
+
+- **Ficha:** contacto/fiscal de D-11.
+- **Configuración:** valores efectivos y overrides de D-04.
+
+La identidad (`code`, `master_id`/`banca_id`/`grupo_id`/`agencia_id`, `active`)
+queda de solo lectura. La configuración muestra el origen (propio/heredado) y el
+techo del padre. Los cambios con hijos usan la cascada B: advertencia, lista de
+entidades afectadas y auditoría.
+
+**Implementación:** pendiente.
+
+---
+
 ## D-11 — Ficha de contacto y fiscal
 
 **Estado:** Tomada (2026-12-07).
@@ -254,6 +272,40 @@ su árbol por D-02.
 
 ---
 
+## D-07 — Sincronización de permisos
+
+**Estado:** Tomada (2026-12-08).
+**Decisión:** se mantiene el seeder como fuente de verdad y se agrega un comando
+idempotente `permissions:sync` que:
+
+- lee `PerfilLoteria`;
+- sincroniza los permisos por rol;
+- limpia la caché de Spatie;
+- reporta el conteo por rol.
+
+El seeder queda para bases frescas/CI; el comando para bases existentes. Ambos
+deben producir la misma matriz.
+
+**Implementación:** pendiente.
+
+---
+
+## D-08 — Gate local y suite completa
+
+**Estado:** Tomada (2026-12-08).
+**Decisión:** no se agrega trigger de CI por PR ahora. El flujo es:
+
+1. cambios locales;
+2. tests locales del parche de Fase 3 (suite específica + tests nuevos);
+3. al terminar el parche y antes de iniciar F4, suite completa (Paratest +
+   kernel).
+
+El trigger de CI por PR queda diferido.
+
+**Implementación:** pendiente (workflow/documentación).
+
+---
+
 ## F2-01 — `bancas.master_id` NOT NULL
 
 **Estado:** Tomada (2026-12-07).
@@ -267,9 +319,46 @@ caso incompleto; `BancaMasterIdTest` y fixtures se actualizan.
 
 ---
 
+## F2-a — Borrado de usuarios operadores
+
+**Estado:** Tomada (2026-12-08).
+**Decisión:** opción B: desactivar usuario y operador (`active=false`),
+conservar la entidad y el historial, y auditar. `DELETE /users` cambia de
+semántica para usuarios que son operadores.
+
+Si la entidad tiene hijos (por ejemplo, un master con bancas), no se borra en
+cascada: se requiere reasignar el operador o desactivar las entidades hijas. El
+sistema debe guiar/validar ese caso.
+
+**Implementación:** F4.
+
+---
+
+## D-12 — Clave operativa heredada
+
+**Estado:** Tomada en principio (2026-12-08); diseño de detalle pendiente.
+**Decisión:** abstraer la clave de cierre como una **clave operativa
+configurable por entidad y heredada por el ancestro más cercano**:
+
+- un hijo sin clave propia usa la clave del padre/madre más cercano;
+- un hijo puede definir su propia clave;
+- un ancestro puede resetearla con auditoría;
+- la clave se guarda hasheada, con intentos fallidos/lockout y auditoría;
+- sirve para cierre de caja y para futuras claves operativas (por ejemplo, un
+  PIN por grupo administrado por la banca).
+
+**Abierto:** “hacia arriba” (si el padre puede validar con la clave del hijo),
+alcance por nivel, intentos/lockout y si se exige siempre o solo en ciertos
+cierres.
+
+**Diseño:** [`diseno-clave-operativa.md`](diseno-clave-operativa.md).
+**Implementación:** F4/F5.
+
+---
+
 ## Pendientes
 
-Las decisiones que no se derivan de D-01 siguen en
-[`decisiones-pendientes.md`](decisiones-pendientes.md): D-05 (panel), D-07
-(permisos), D-08 (CI), F2 borrado de operadores y la clave de cierre. No se
-marcan aquí.
+No quedan decisiones de negocio abiertas. Quedan implementaciones y deudas:
+D-02/D-03/D-04/D-05/D-06/D-07/D-11/F2-01, el detalle de D-12, F2-a en F4,
+F2-b diferida a F4 y la corrida D-09. Ver
+[`decisiones-pendientes.md`](decisiones-pendientes.md).
