@@ -326,9 +326,12 @@ caso incompleto; `BancaMasterIdTest` y fixtures se actualizan.
 conservar la entidad y el historial, y auditar. `DELETE /users` cambia de
 semántica para usuarios que son operadores.
 
-Si la entidad tiene hijos (por ejemplo, un master con bancas), no se borra en
-cascada: se requiere reasignar el operador o desactivar las entidades hijas. El
-sistema debe guiar/validar ese caso.
+**Desactivación en cascada (general):** al desactivar una entidad se desactiva
+todo su subárbol, como una poda. Al reactivarla, se reactivan los descendientes
+que fueron desactivados por esa poda; los que ya estaban inactivos por decisión
+propia no se reactivan. Aplica a cualquier entidad con hijos, no solo al master.
+El sistema debe distinguir “desactivado por ancestro” de “desactivado por
+decisión propia” (marca o campo de origen) y auditar ambos casos.
 
 **Implementación:** F4.
 
@@ -347,9 +350,11 @@ configurable por entidad y heredada por el ancestro más cercano**:
 - sirve para cierre de caja y para futuras claves operativas (por ejemplo, un
   PIN por grupo administrado por la banca).
 
-**Abierto:** “hacia arriba” (si el padre puede validar con la clave del hijo),
-alcance por nivel, intentos/lockout y si se exige siempre o solo en ciertos
-cierres.
+**Herencia:** padre → hijo. El hijo usa la clave del ancestro más cercano;
+puede definir la suya; el ancestro puede resetearla. No hay herencia hijo →
+padre.
+**Abierto:** alcance por nivel, intentos/lockout y si se exige siempre o solo en
+ciertos cierres.
 
 **Diseño:** [`diseno-clave-operativa.md`](diseno-clave-operativa.md).
 **Implementación:** F4/F5.

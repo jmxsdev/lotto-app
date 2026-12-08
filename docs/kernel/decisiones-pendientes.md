@@ -70,8 +70,12 @@ completa final después del parche de Fase 3 y antes de F4.
 2. **D-12:** “hacia arriba” — ¿el padre puede validar con la clave del hijo, o
    solo se hereda hacia abajo? La herencia natural es hacia abajo; lo otro
    requiere una regla explícita.
-3. **F2-a:** para un master con bancas, ¿se reasigna el operador o se desactivan
-   las bancas? La decisión B no define el caso con hijos.
+3. **F2-a:** definir la marca de “desactivado por ancestro” vs “desactivado por
+   decisión propia” para que la reactivación no reviva hijos que ya estaban
+   inactivos. La poda y la reactivación general ya están decididas.
 4. **D-04:** el contador acumulado de ventas, ¿se lleva por entidad y juego
-   (sumando taquillas) o por taquilla y juego? ¿La `participacion` del hijo debe
-   ser ≤ padre o dentro de un rango?
+   (sumando taquillas), por taquilla y juego, o ambos? ¿La `participacion` del
+   hijo es techo, rango o se difiere a comisiones? Ver
+   `diseno-contadores-ventas.md`.
+5. **D-12:** alcance por nivel, intentos/lockout y exigencia; la herencia ya está
+   decidida padre → hijo.

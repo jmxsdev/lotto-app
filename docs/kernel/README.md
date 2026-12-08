@@ -24,7 +24,9 @@ El diseño de configuración heredada (D-04) está en
 módulo de ficha de contacto/fiscal (D-11) está en
 [`diseno-ficha-entidad.md`](diseno-ficha-entidad.md). La clave operativa
 heredada (D-12) está en
-[`diseno-clave-operativa.md`](diseno-clave-operativa.md).
+[`diseno-clave-operativa.md`](diseno-clave-operativa.md). Los contadores y
+límites de venta están en
+[`diseno-contadores-ventas.md`](diseno-contadores-ventas.md).
 
 ## Fases
 
