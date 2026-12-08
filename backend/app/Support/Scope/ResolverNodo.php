@@ -80,11 +80,19 @@ final class ResolverNodo
     private function paraLimite(JuegoLimite $limite): ?NodoJerarquico
     {
         if ($limite->taquilla !== null) {
-            return $this->paraEntidad($limite->taquilla);
+            $nodo = $this->paraEntidad($limite->taquilla);
+
+            if ($nodo !== null) {
+                return $nodo;
+            }
         }
 
         if ($limite->grupo !== null) {
-            return $this->paraEntidad($limite->grupo);
+            $nodo = $this->paraEntidad($limite->grupo);
+
+            if ($nodo !== null) {
+                return $nodo;
+            }
         }
 
         if ($limite->banca !== null) {

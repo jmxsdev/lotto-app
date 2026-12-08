@@ -70,9 +70,18 @@ class AgenciaDestroyCascadaTest extends TestCase
      *
      * @return array{0: Banca, 1: Grupo, 2: Agencia, 3: Taquilla, 4: User}
      */
+    private function bancaEnArbolSembrado(array $attributes = []): Banca
+    {
+        $master = User::where('email', 'master@lotto.com')->firstOrFail();
+
+        return Banca::factory()->create($attributes + [
+            'master_id' => $this->masterEntityFor($master)->id,
+        ]);
+    }
+
     private function crearJerarquiaConTaquilla(string $prefijo): array
     {
-        $banca = Banca::factory()->create([
+        $banca = $this->bancaEnArbolSembrado([
             'name' => "Banca {$prefijo}",
             'code' => "DCB-{$prefijo}",
             'active' => true,
@@ -158,7 +167,7 @@ class AgenciaDestroyCascadaTest extends TestCase
 
     public function test_destroy_local_sin_taquillas_borrado_normal()
     {
-        $banca = Banca::factory()->create(['name' => 'Banca Sola', 'code' => 'DCS-SOLO', 'active' => true]);
+        $banca = $this->bancaEnArbolSembrado(['name' => 'Banca Sola', 'code' => 'DCS-SOLO', 'active' => true]);
         $grupo = Grupo::factory()->create(['name' => 'Grupo Sola', 'code' => 'DCS-GRUPO', 'banca_id' => $banca->id, 'active' => true]);
         $local = Agencia::factory()->create(['name' => 'Local Sola', 'code' => 'DCS-LOCAL', 'grupo_id' => $grupo->id, 'active' => true]);
 

@@ -8,7 +8,6 @@ use App\Models\Banca;
 use App\Models\CierreCaja;
 use App\Models\Grupo;
 use App\Models\JuegoLimite;
-use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -534,9 +533,9 @@ final class AlcanceService
             return null;
         }
 
-        try {
-            $actorModel = $this->resolverActor->para($actor);
-        } catch (\RuntimeException) {
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
             return null;
         }
 
@@ -582,6 +581,25 @@ final class AlcanceService
         }
 
         return $this->politica->puedeCrear($actorModel, $rol, $padre)->esPermitido();
+    }
+
+    /**
+     * Creación/asignación resolviendo el padre desde los vínculos del alta.
+     *
+     * Devuelve null cuando el padre no se puede resolver; el caller usa el
+     * fallback legacy.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function puedeCrearPara(User $actor, Rol $rol, array $data, ?User $target = null): ?bool
+    {
+        $padre = $this->resolverNodo->padreParaRol($rol, $data, $target);
+
+        if ($padre === null) {
+            return null;
+        }
+
+        return $this->puedeCrear($actor, $rol, $padre);
     }
 
     /**
@@ -945,15 +963,23 @@ final class AlcanceService
                 return null;
             }
 
-            foreach ($actorModel->raices() as $raiz) {
-                if ($raiz->nivel === Nivel::Master) {
-                    return Banca::where('master_id', $raiz->id)->pluck('id')->all();
-                }
+            $ids = collect();
 
+            foreach ($actorModel->raices() as $raiz) {
                 if ($raiz->nivel === Nivel::SuperMaster) {
                     // Contrato de comisiones: super_master no lleva filtro.
                     return null;
                 }
+
+                if ($raiz->nivel === Nivel::Master) {
+                    $ids = $ids->merge(
+                        Banca::where('master_id', $raiz->id)->pluck('id'),
+                    );
+                }
+            }
+
+            if ($ids->isNotEmpty()) {
+                return $ids->unique()->values()->all();
             }
         }
 
@@ -1572,6 +1598,13 @@ final class AlcanceService
 
         if ($actor->hasRole('super_master')) {
             return true;
+        }
+
+        // La banca sin operador conserva la autogestión de su propia ficha
+        // mientras dure el strangler (F4 crea el operador al alta).
+        if ($actor->hasRole('banca')) {
+            return $actor->banca_id !== null
+                && (int) $actor->banca_id === (int) $modelo->id;
         }
 
         return $actor->hasRole('master') && $actor->masterCanAccessBanca((int) $modelo->id);

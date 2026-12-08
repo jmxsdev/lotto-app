@@ -24,11 +24,11 @@ La columna **Fase** indica dónde se implementa o se implementó. Un invariante
 |---|---|---|---|---|---|
 | I1 | Un rol por usuario | 1/4 | Spatie `assignRole`/`syncRoles` (legacy) | Tests de roles actuales | Parcial |
 | I2 | El nivel se deriva del rol | 1/3.3 | `Rol::nivel()`, `ResolverActor` | `RolTest`, `ResolverActorTest` | Hecho |
-| I3 | El vínculo es coherente con el rol | 3.3 | `ResolverActor` valida nivel del operador | `ResolverActorTest` | Hecho |
+| I3 | El vínculo es coherente con el rol | 3.3 | `ResolverActor` valida nivel del operador | `ResolverActorTest` (incluye nivel incoherente) | Hecho |
 | I4 | Taquilla requiere cadena activa para autenticarse | 4 | `verify.mac` y auth actuales | Tests de activación/auth | Parcial |
 | I5 | Sin rol no hay login (403) | 4 | `AuthController` actual | Tests de auth | Parcial |
 | I6 | Un super_master es intocable desde otro árbol | 5c | `UserPolicy`/`AlcanceService` actuales | Tests de alcance | Parcial |
-| I7 | `created_by` es metadata, no capacidad | 1/2 | Modelos y auditoría; no se usa para autorizar | Tests de usuarios/auditoría | Hecho (legacy) |
+| I7 | `created_by` es metadata, no capacidad | 1/2 | Modelos y auditoría; todavía autoriza en usuarios | Tests de usuarios/auditoría | Parcial (D-01) |
 | I8 | El rol es inmutable | 5a | — | — | Pendiente |
 | I9 | Un operador activo por entidad, seis niveles | 2/5b | `operadores` con único activo; chequeo de dominio/repositorio pendiente | `EntidadesRaizYOperadoresTest` | Parcial |
 | I10 | Mismo rol idempotente; rol distinto es error | 5a | — | — | Pendiente |
@@ -44,16 +44,16 @@ La columna **Fase** indica dónde se implementa o se implementó. Un invariante
 
 | ID | Regla | Fase | Implementación | Evidencia | Estado |
 |---|---|---|---|---|---|
-| H1 | Solo el subárbol propio es visible/gestionable/operable | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `ResolverNodoTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosTest` | Parcial |
-| H2 | Master sin bancas = vacío, nunca global | 3.2/3.3 | `Actor`, `Alcance::para`, `ResolverActor` | `PoliticaAlcanceTest`, `ResolverActorTest` | Hecho (kernel) |
+| H1 | Solo el subárbol propio es visible/gestionable/operable | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `ResolverNodoTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosContractTest`, `AlcanceUsuariosSinOperadorTest` | Parcial (D-02/D-03/D-06) |
+| H2 | Master sin bancas = vacío, nunca global | 3.2/3.3 | `Actor`, `Alcance::para`, `ResolverActor`; el listado de usuarios usa `created_by` | `PoliticaAlcanceTest`, `ResolverActorTest` | Parcial (D-10) |
 | H3 | Ver, gestionar y operar son decisiones independientes | 3.2 | `PoliticaAlcance` métodos separados | `PoliticaAlcanceTest` | Hecho (kernel) |
 | H4 | Árbol de seis niveles | 3.1a | `NodoJerarquico`, `CadenaJerarquica` | `NodoJerarquicoTest`, `CadenaJerarquicaTest` | Hecho |
-| H5 | Las decisiones son puras (sin `abort`, sin queries) | 3.2 | `PoliticaAlcance` | `KernelBoundaryTest`, tests de política | Hecho |
-| H6 | `permission:` de ruta es la puerta gruesa; la política es la fina | 3.4–3.6 | Rutas actuales + política | Tests de rutas y alcance | Parcial |
+| H5 | Las decisiones son puras (sin `abort`, sin queries) | 3.2/3.7 | `PoliticaAlcance`; `ArquitecturaAlcanceTest` | `KernelBoundaryTest`, `ArquitecturaAlcanceTest` | Hecho |
+| H6 | `permission:` de ruta es la puerta gruesa; la política es la fina | 3.4–3.6 | Rutas actuales + política | Tests de rutas y alcance | Parcial (CI sin trigger PR; D-08) |
 | H7 | Todo nodo excepto super_master tiene padre | 3.1a/2 | `NodoJerarquico`; FKs de DB | `NodoJerarquicoTest` | Hecho (kernel) |
 | H8 | Todo master pertenece a exactamente un super_master | 2 | `masters.super_master_id` NOT NULL | `EntidadesRaizYOperadoresTest` | Hecho (DB) |
 | H9 | Ningún actor de negocio es global; solo system_admin | 3.2/5e | `Actor`, `Alcance`; system_admin pendiente | `ActorTest`, `AlcanceTest` | Parcial |
-| H10 | Acceso entre árboles prohibido, incluso entre super_masters | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosTest` | Parcial |
+| H10 | Acceso entre árboles prohibido, incluso entre super_masters | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosContractTest` | Parcial (D-02/D-03/D-06) |
 
 > Autogestión: la política pura permite que un nodo se gestione a sí mismo
 > (`jerarquía >=`); la fachada legacy todavía niega la banca propia. Se alinea

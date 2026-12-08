@@ -1,9 +1,10 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Contract;
 
 use App\Models\Agencia;
 use App\Models\Apuesta;
+use App\Models\AuditEvent;
 use App\Models\Banca;
 use App\Models\CierreCaja;
 use App\Models\Grupo;
@@ -17,6 +18,7 @@ use App\Models\User;
 use App\Support\Scope\AlcanceService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -25,7 +27,7 @@ use Tests\TestCase;
  * Actores con operador activo (árbol sembrado) y un árbol ajeno con su propio
  * master/super_master. Cubre apuestas, tickets, cierres, límites y comisiones.
  */
-final class AlcanceRecursosTest extends TestCase
+final class AlcanceRecursosContractTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -208,6 +210,36 @@ final class AlcanceRecursosTest extends TestCase
             [(int) $this->ajeno['banca']->id],
             $this->alcance->bancasParaComisiones($foreignUser),
         );
+    }
+
+    public function test_auditoria_master_aisla_su_arbol(): void
+    {
+        $propiaBanca = (int) $this->propio['taquilla']->grupo->banca_id;
+        $ajenaBanca = (int) $this->ajeno['banca']->id;
+
+        $propio = $this->auditEvent($propiaBanca);
+        $ajeno = $this->auditEvent($ajenaBanca);
+        $global = $this->auditEvent(null);
+
+        $ids = $this->alcance
+            ->applyToAuditoria(AuditEvent::query(), $this->master)
+            ->pluck('id')
+            ->all();
+
+        $this->assertContains($propio->id, $ids);
+        $this->assertNotContains($ajeno->id, $ids);
+        $this->assertNotContains($global->id, $ids);
+    }
+
+    private function auditEvent(?int $bancaId): AuditEvent
+    {
+        return AuditEvent::create([
+            'event_uuid' => (string) Str::uuid(),
+            'occurred_at' => now(),
+            'actor_type' => 'user',
+            'action' => 'test.event',
+            'banca_id' => $bancaId,
+        ]);
     }
 
     /**

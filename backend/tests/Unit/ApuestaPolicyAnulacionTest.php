@@ -242,6 +242,11 @@ class ApuestaPolicyAnulacionTest extends TestCase
 
     public function test_ownership_por_rol_dentro_del_arbol(): void
     {
+        // El master debe administrar la banca antes de crear/cachear la
+        // apuesta: la policy resuelve la cadena desde el árbol persistido.
+        $master = $this->usuario('master');
+        $this->banca->update(['master_id' => $this->masterEntityFor($master)->id]);
+
         $apuesta = $this->apuesta();
 
         foreach (['taquilla', 'agencia', 'grupo', 'banca', 'super_master'] as $role) {
@@ -252,10 +257,6 @@ class ApuestaPolicyAnulacionTest extends TestCase
                 "rol {$role} puede anular una apuesta de su propio árbol"
             );
         }
-
-        // master: solo si administra la banca de la apuesta (#84, caso 2).
-        $master = $this->usuario('master');
-        $this->banca->update(['master_id' => $this->masterEntityFor($master)->id]);
 
         $this->assertNull(
             $this->policy->motivoNoAnulable($master, $apuesta),

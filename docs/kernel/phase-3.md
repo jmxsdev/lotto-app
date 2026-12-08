@@ -1,9 +1,21 @@
 # Fase 3 — Alcance puro
 
-**Estado:** en curso. 3.1a, 3.1b, 3.2, 3.3, 3.4a, 3.4b, 3.5a, 3.5b y 3.6 cerrados; 3.7 pendiente.
-**Fecha:** 2026-12-04.
-**Rama actual:** `feat/phase-3-alcance-operacion` (PR #123).
+**Estado:** cierre verificado (suite completa verde); pendiente merge de la cadena #119–#125.
+**Fecha:** 2026-12-08.
+**Rama actual:** `feat/phase-3-auditoria-fixes`.
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
+
+## Corte de fases
+
+| Fase | Alcance |
+|---|---|
+| **F3 — cierre** | Parche de auditoría (D-01, banca self, H10, fixtures), suite completa, push/PR/merge y docs |
+| **F3b — propuesto** | D-02 (super acotado), D-03 (tickets), D-04 (configuración), D-05 (panel), D-06 (auditoría por nivel), D-07 (permisos), D-11 (ficha), D-12 (clave), D-13 (participación) |
+| **F4** | F2-01 (`master_id` NOT NULL), F2-a (borrado de operadores), F2-b (`POST master`) |
+
+La suite completa se corre **al terminar el parche de F3 y antes de iniciar F3b**.
+D-02/D-03/D-06 se proponen para F3b; si se consideran parte de F3, pasan a ser
+bloqueantes de cierre.
 
 ## Objetivo
 
@@ -74,8 +86,9 @@ La fase es behavior-preserving: la app debe responder igual.
 - Sin operador activo no hay raíces efectivas: creación y asignación conservan
   el fallback legacy completo.
 - Tests: `ResolverNodoTest` 8/8, 38 assertions; usuarios/alcance/auditoría
-  103/103, 499 assertions; masters/entidades/políticas 20/20, 384 assertions;
-  `AgenciaScopeTest` 23/23, 55 assertions.
+  103/103, 499 assertions (rerun con el fix: 109/109, 720 assertions);
+  masters/entidades/políticas 20/20, 384 assertions; `AgenciaScopeTest`
+  23/23, 55 assertions.
 
 ### 3.5a — Gestión de entidades (#121)
 
@@ -114,8 +127,35 @@ La fase es behavior-preserving: la app debe responder igual.
 - `bancasParaComisiones` usa la raíz master; super_master sigue sin filtro.
   `applyToAuditoria` usa la raíz master; super_master conserva el histórico
   global.
-- Tests: `AlcanceRecursosTest` 6/6, 75 assertions; recursos/regresión
+- Tests: `AlcanceRecursosContractTest` 6/6, 75 assertions; recursos/regresión
   187/187, 1,675 assertions.
+
+### 3.7 — Cierre de la fase (#124)
+
+- `AlcanceService::puedeCrearPara` centraliza la resolución del padre;
+  `UserPolicy` ya no usa `ResolverNodo` directamente.
+- `ArquitecturaAlcanceTest` verifica que `PoliticaAlcance` solo se use en la
+  fachada y que `ResolverActor`/`ResolverNodo` no salgan de la capa de alcance.
+- `AlcanceRecursosContractTest` (en `tests/Feature/Contract/`) fija el contrato
+  de dos árboles para usuarios, entidades y recursos.
+- Tests: suite ampliada de Fase 3 353/353, 2,382 assertions; kernel 74/74,
+  162 assertions.
+- No elimina ramas legacy: la limpieza real queda en F4/6; este slice cierra
+  contrato y arquitectura.
+
+### Correcciones de auditoría (post-cierre)
+
+- `usuarioEnSubarbol` usa `actorPuro`: sin operador devuelve null y
+  `UserPolicy` cae al legacy para update/delete.
+- `puedeGestionarBanca` legacy permite la banca propia por `banca_id`; la
+  autogestión funciona también sin operador.
+- `paraLimite` cae al grupo/banca si la taquilla no tiene cadena.
+- `bancasParaComisiones` acumula todas las raíces master.
+- `UserPolicy` inyecta `AlcanceService`; se elimina el service locator.
+- Tests nuevos: actores sin operador, H10 de super_master, niveles de
+  `PoliticaAlcance`, cadenas incompletas, nivel incoherente de `ResolverActor`,
+  detalle de banca y auditoría master.
+- Decisiones de negocio pendientes: `decisiones-pendientes.md` (D-01…D-09; D-10 fusionada en D-01).
 
 ## Decisiones clave
 
@@ -144,26 +184,30 @@ La fase es behavior-preserving: la app debe responder igual.
 
 ## Tests
 
-- Kernel suite completa: **74/74, 162 assertions, 17 ms** (incluye el test de autogestión de #118).
-- `PoliticaAlcanceTest`: **9/9, 32 assertions**.
-- `ResolverActorTest`: **6/6, 47 assertions**.
-- `ResolverNodoTest`: **8/8, 38 assertions**.
-- Usuarios/alcance/auditoría: **103/103, 499 assertions**.
+- Kernel suite completa: **76/76, 166 assertions**.
+- `PoliticaAlcanceTest`: **11/11, 36 assertions**.
+- `ResolverActorTest`: **7/7** (incluye nivel incoherente).
+- `ResolverNodoTest`: **12/12, 43 assertions** (incluye cadenas incompletas y límite).
+- Usuarios/alcance/auditoría: **103/103, 499 assertions**; rerun con el fix: **109/109, 720 assertions**.
 - Masters/entidades/políticas: **20/20, 384 assertions**.
 - Entidades/API/auditoría (3.5a): **155/155, 1,140 assertions**.
 - Entidades/API/auditoría/permisos (3.5b): **189/189, 1,345 assertions**.
-- `AlcanceEntidadesGestionTest`: **8/8, 10 assertions**.
-- `BancaSelfUpdateTest`: **6/6**.
+- `AlcanceEntidadesGestionTest`: **11/11, 16 assertions**.
+- `BancaSelfUpdateTest`: **8/8**.
+- `AlcanceUsuariosSinOperadorTest`: **3/3, 9 assertions**.
 - Recursos (3.6): **187/187, 1,675 assertions**.
-- `AlcanceRecursosTest`: **6/6, 75 assertions**.
+- `AlcanceRecursosContractTest`: **7/7, 78 assertions**.
+- Cierre (3.7): **353/353, 2,382 assertions**; kernel **76/76, 166 assertions**.
+- Correcciones de auditoría: **48/48, 216 assertions**.
+- **Suite completa final: 1930/1930, 12,182 assertions; kernel 76/76.**
 - `vendor/bin/pint --test` → passed.
 - CI: la suite del kernel corre en `push` a `main`; no hay trigger de PR.
 
 ## Pendiente
 
-| Slice | Qué falta |
-|---|---|
-| 3.7 | Limpieza de ramas legacy, contract tests y cierre de la fase |
+F3b y F4 según el corte de fases. No quedan decisiones de negocio abiertas; la
+implementación y las deudas viven en
+[`decisiones-pendientes.md`](decisiones-pendientes.md).
 
 ## Límites conocidos
 
@@ -175,6 +219,10 @@ La fase es behavior-preserving: la app debe responder igual.
 - Ticket conserva la paridad global de agencia y super_master; auditoría
   conserva el histórico global de super_master; los límites conservan la
   herencia legacy de agencia y grupo.
+- `created_by` sigue autorizando en usuarios (D-01/D-10); la visibilidad de
+  super_master sigue global en listados (D-02); ticket conserva su paridad
+  (D-03); la ficha de banca y el panel tienen alcance por decidir (D-04/D-05);
+  auditoría por rol y CI están en D-06/D-08; el re-seed de permisos en D-07.
 - `canCreate`/`canAssign` delegan para banca/grupo/agencia/taquilla; master y
   super_master siguen por la ruta legacy.
 - `ResolverActor` y `ResolverNodo` son adaptadores de la app; en Fase 4/6 se
@@ -183,10 +231,15 @@ La fase es behavior-preserving: la app debe responder igual.
   integrar cada recurso.
 - H10: la política pura niega entidades y recursos de otro árbol, incluso
   entre super_masters; los tests usan árboles dentro del actor.
-- La suite completa de la app no se corrió para Fase 3.
+- El fallback sin operador se retira cuando Fase 4 complete el vínculo
+  operador→entidad.
+- La suite completa de la app ya se corrió: **1930/1930, 12,182 assertions**;
+  kernel **76/76**. El cierre queda pendiente de merge de la cadena.
 - La política pura requiere que el resolver provea la cadena de ancestros para
   nodos que no son raíz.
 
 ## Siguiente
 
-3.7: contract tests, limpieza legacy y cierre de la fase.
+1. Cerrar F3: merge del parche de auditoría y suite completa.
+2. Abrir F3b con D-02/D-03/D-04/D-05/D-06/D-07/D-11/D-12/D-13.
+3. F4: identidad (F2-01/F2-a/F2-b) y `kernel-laravel`.
