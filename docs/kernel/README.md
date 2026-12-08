@@ -36,6 +36,7 @@ de ganancias (D-13) está en
 - [Fase 1 — Vocabulario compartido](phase-1.md)
 - [Fase 2 — Entidades raíz y `master_id` como entidad](phase-2.md)
 - [Fase 3 — Alcance puro](phase-3.md)
+- [Fase 3b — Módulos y ajustes de alcance](phase-3b.md)
 
 ## Auditoría de invariantes
 
