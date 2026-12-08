@@ -121,6 +121,39 @@ final class AlcanceEntidadesGestionTest extends TestCase
         ));
     }
 
+    public function test_banca_sin_operador_gestiona_su_banca(): void
+    {
+        $user = User::factory()->withRole('banca')->create([
+            'banca_id' => $this->banca()->id,
+        ]);
+
+        $this->assertTrue($this->alcance->puedeGestionar(
+            $user,
+            'banca',
+            $this->banca(),
+        ));
+    }
+
+    public function test_super_master_no_gestiona_entidades_de_otro_arbol(): void
+    {
+        $otraBanca = Banca::factory()->create();
+        $otroGrupo = Grupo::factory()->create(['banca_id' => $otraBanca->id]);
+        $otraAgencia = Agencia::factory()->create(['grupo_id' => $otroGrupo->id]);
+        $super = $this->user('super@lotto.com');
+
+        $this->assertFalse($this->alcance->puedeGestionar($super, 'banca', $otraBanca));
+        $this->assertFalse($this->alcance->puedeGestionar($super, 'grupo', $otroGrupo));
+        $this->assertFalse($this->alcance->puedeGestionar($super, 'agencia', $otraAgencia));
+    }
+
+    public function test_master_gestiona_grupo_y_agencia_de_su_arbol(): void
+    {
+        $master = $this->user('master@lotto.com');
+
+        $this->assertTrue($this->alcance->puedeGestionar($master, 'grupo', $this->grupo()));
+        $this->assertTrue($this->alcance->puedeGestionar($master, 'agencia', $this->agencia()));
+    }
+
     private function user(string $email): User
     {
         return User::where('email', $email)->firstOrFail();

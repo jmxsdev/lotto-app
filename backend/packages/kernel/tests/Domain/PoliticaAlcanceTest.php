@@ -34,6 +34,24 @@ final class PoliticaAlcanceTest extends TestCase
         $this->assertTrue($this->politica->puedeCrear($actor, Rol::Master, $super)->esPermitido());
     }
 
+    public function test_sistema_puede_crear_super_master_y_master(): void
+    {
+        $super = $this->superMaster(1);
+        $actor = Actor::sistema(1);
+
+        $this->assertTrue($this->politica->puedeCrear($actor, Rol::SuperMaster, $super)->esPermitido());
+        $this->assertTrue($this->politica->puedeCrear($actor, Rol::Master, $super)->esPermitido());
+    }
+
+    public function test_super_master_puede_crear_master_en_su_arbol(): void
+    {
+        $super = $this->superMaster(1);
+        $actor = Actor::negocio(2, Rol::SuperMaster, Nivel::SuperMaster, $super->id);
+
+        $this->assertTrue($this->politica->puedeCrear($actor, Rol::Master, $super)->esPermitido());
+        $this->assertTrue($this->politica->puedeCrear($actor, Rol::SuperMaster, $super)->esDenegado());
+    }
+
     public function test_super_master_solo_ve_su_arbol(): void
     {
         $superA = $this->superMaster(1);
