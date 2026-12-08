@@ -26,7 +26,9 @@ módulo de ficha de contacto/fiscal (D-11) está en
 heredada (D-12) está en
 [`diseno-clave-operativa.md`](diseno-clave-operativa.md). Los contadores y
 límites de venta están en
-[`diseno-contadores-ventas.md`](diseno-contadores-ventas.md).
+[`diseno-contadores-ventas.md`](diseno-contadores-ventas.md). La participación
+de ganancias (D-13) está en
+[`diseno-participaciones.md`](diseno-participaciones.md).
 
 ## Fases
 

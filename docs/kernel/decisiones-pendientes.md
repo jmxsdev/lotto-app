@@ -11,13 +11,31 @@ queda implementar, diferir o verificar.
 |---|---|
 | D-02 | Quitar el bypass global del super_master en `UserPolicy` y listados; tests de dos árboles |
 | D-03 | Acotar tickets al árbol y negar `sinRol`; adaptar `TicketController::show` |
-| D-04 | Módulo de configuración heredada: catálogo, tabla, resolver, validador, límites por juego/moneda, cascada B, sin `parent_id` |
-| D-05 | Panel “Mi entidad” con ficha (D-11) y configuración (D-04) |
+| D-04 | Módulo de configuración heredada: catálogo, tabla, resolver, validador, límites por juego/moneda, contador A (entidad+juego+moneda), cascada B, sin `parent_id` |
+| D-05 | Panel “Mi entidad” con ficha (D-11), configuración (D-04) y participación (D-13) |
 | D-06 | Auditoría por nivel: filtros por banca/grupo/agencia/taquilla |
 | D-07 | Comando `permissions:sync` + seeder como fuente de verdad |
 | D-11 | Módulo de ficha de contacto/fiscal en el kernel |
 | F2-01 | Migración a `bancas.master_id NOT NULL`, backfill/reseed y eliminación del flujo “sin master” |
 | D-12 | Diseño de detalle de la clave operativa heredada (ver abajo) |
+
+## En diseño
+
+### D-13 — Participación de ganancias
+
+Módulo de kernel para asignar porcentajes de ganancias en el árbol:
+
+- super_master = 100%;
+- cada padre asigna a sus hijos directos, suma cero;
+- lo no asignado queda retenido;
+- el cálculo de ganancias queda fuera: cada sistema pasa un monto o usa el
+  porcentaje efectivo.
+
+Diseño: [`diseno-participaciones.md`](diseno-participaciones.md).
+
+Preguntas abiertas: historial por período, qué pasa con la participación de una
+entidad desactivada, movimiento a otro padre, redondeo del residuo y si el
+campo legacy `juego_limites.participacion` se retira.
 
 ## Diferido a F4
 
@@ -56,8 +74,9 @@ completa final después del parche de Fase 3 y antes de F4.
 - **Migración `master_id` NOT NULL:** la migración histórica es fresh-only;
   para una base con datos hay que backfillear entidades/operadores y remapear
   `bancas.master_id`. En pre-producción se puede reseedear.
-- **F2-a (desactivación):** definir el comportamiento de las bancas de un master
-  desactivado: reasignar operador o desactivar las bancas. No cascada silenciosa.
+- **F2-a (desactivación):** la poda y la reactivación general están decididas.
+  Falta la marca de “desactivado por ancestro” vs “desactivado por decisión
+  propia” para no revivir hijos que ya estaban inactivos.
 - **D-08:** el gate es local (parche de Fase 3 + suite completa antes de F4). El
   trigger de CI por PR queda diferido; si se retoma, MySQL y grants de bases
   paralelas deben configurarse en el workflow.
@@ -67,15 +86,13 @@ completa final después del parche de Fase 3 y antes de F4.
 ## Preguntas abiertas
 
 1. **D-08:** confirmar que “antes de empezar fase 3” significa antes de **F4**.
-2. **D-12:** “hacia arriba” — ¿el padre puede validar con la clave del hijo, o
-   solo se hereda hacia abajo? La herencia natural es hacia abajo; lo otro
-   requiere una regla explícita.
-3. **F2-a:** definir la marca de “desactivado por ancestro” vs “desactivado por
+2. **F2-a:** definir la marca de “desactivado por ancestro” vs “desactivado por
    decisión propia” para que la reactivación no reviva hijos que ya estaban
-   inactivos. La poda y la reactivación general ya están decididas.
-4. **D-04:** el contador acumulado de ventas, ¿se lleva por entidad y juego
-   (sumando taquillas), por taquilla y juego, o ambos? ¿La `participacion` del
-   hijo es techo, rango o se difiere a comisiones? Ver
-   `diseno-contadores-ventas.md`.
-5. **D-12:** alcance por nivel, intentos/lockout y exigencia; la herencia ya está
+   inactivos.
+3. **D-12:** alcance por nivel, intentos/lockout y exigencia; la herencia ya está
    decidida padre → hijo.
+4. **D-13:** historial por período, participación de una entidad desactivada,
+   movimiento a otro padre, redondeo del residuo y retiro del campo legacy
+   `juego_limites.participacion`.
+5. **D-04:** el contador A está confirmado. Queda definir si el campo legacy
+   `juego_limites.participacion` se retira o queda como dato histórico.

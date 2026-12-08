@@ -203,6 +203,12 @@ Reglas cerradas:
   comisiones.
 - **Vigencia:** `vigencia_premios` se mantiene como parámetro de entidad
   (días), con herencia y techo del padre.
+- **Contador de ventas:** opción A (entidad + juego + moneda). La venta de una
+  taquilla suma al contador de la entidad y se valida contra el límite efectivo
+  de cada ancestro.
+- **Participación de ganancias:** el campo `participacion` de `juego_limites`
+  es un dato legacy por juego; la participación de ganancias (suma cero, árbol
+  padre→hijo) es un módulo separado (D-13).
 - **Período:** acumulado. No se reinicia por día, mes ni cierre; al alcanzar el
   máximo acumulado del juego, no se venden más jugadas de ese juego.
 - **Niveles:** super/master/banca/grupo configuran monedas y vigencia;
@@ -230,6 +236,8 @@ como primer caso), con dos pestañas:
 
 - **Ficha:** contacto/fiscal de D-11.
 - **Configuración:** valores efectivos y overrides de D-04.
+- **Participación:** asignar porcentajes a los hijos directos, ver disponible y
+  retenido (cuando D-13 cierre).
 
 La identidad (`code`, `master_id`/`banca_id`/`grupo_id`/`agencia_id`, `active`)
 queda de solo lectura. La configuración muestra el origen (propio/heredado) y el

@@ -1,6 +1,6 @@
 # Diseño — Contadores y límites de venta
 
-**Estado:** propuesta; detalle de D-04 pendiente.
+**Estado:** opción A elegida (2026-12-08); implementación pendiente.
 **Objetivo:** definir si el máximo acumulado de ventas se controla por entidad,
 por taquilla o por ambos, y si conviene un módulo de kernel para contadores.
 **No implementado.**
@@ -60,9 +60,11 @@ T2 puede vender hasta 40 (por el total de B1, aunque su sub-límite sea 60)
 - **Ventaja:** controla el total de la entidad y el peso de cada taquilla.
 - **Coste:** dos contadores y una validación transaccional.
 
-**Recomendación:** A si “máximo de ventas totales” debe ser el total de la
-entidad. C si además se necesita limitar cada taquilla. B solo si el negocio
-acepta que el máximo se aplique por taquilla y no como total.
+**Decisión:** opción A. El máximo es el total de la entidad, sumando sus
+taquillas. Cada venta incrementa el contador de la entidad (y de los ancestros
+que tengan límite) y se rechaza si supera el límite efectivo de cualquiera de
+ellos. B y C quedan descartadas por ahora; C podría retomarse si se necesitan
+sub-límites por taquilla.
 
 ## 3. Módulo de kernel propuesto
 
@@ -84,8 +86,11 @@ propio adaptador.
 
 ## 4. `participacion`
 
-Hoy `juego_limites.participacion` es un decimal 0-100 sin lector de negocio
-(dato muerto). El módulo de comisiones lo definirá. Opciones:
+**Aclaración:** `juego_limites.participacion` es un decimal 0-100 por juego,
+sin lector de negocio (dato muerto). **No es** la participación de ganancias
+del árbol (D-13). Esta sección solo documenta el campo legacy; la participación
+real vive en [`diseno-participaciones.md`](diseno-participaciones.md). Opciones
+para el campo legacy:
 
 1. **Techo simple:** hijo ≤ padre. Ejemplo: banca 20 → grupo 15 → taquilla 10.
 2. **Rango:** el padre define mínimo y máximo; el hijo se mueve dentro. Requiere

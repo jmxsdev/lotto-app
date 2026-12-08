@@ -149,9 +149,10 @@ banca juego Y = 95         → inválido (95 > 90)
 Si la banca quiere todos sus juegos en 85, define el global en 85 (≤ 90) y
 luego puede bajar algún juego en particular.
 
-El alcance del contador (entidad/juego, taquilla/juego o ambos) y la regla de
-`participacion` se detallan en
-[`diseno-contadores-ventas.md`](diseno-contadores-ventas.md).
+El contador de ventas usa la opción A (entidad + juego + moneda, sumando
+taquillas). La participación de ganancias (suma cero, árbol padre→hijo) es un
+módulo separado: [`diseno-participaciones.md`](diseno-participaciones.md). El
+campo `juego_limites.participacion` es legacy y no es ese concepto.
 
 ### 4.2 Límites por juego
 
