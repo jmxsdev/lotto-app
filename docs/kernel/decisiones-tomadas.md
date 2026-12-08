@@ -187,10 +187,11 @@ del padre, con herencia y overrides. Modos: `subset` (monedas), `ceiling`
 Reglas cerradas:
 
 - **`max_ventas_totales_bs`:** se define por juego. El global de la entidad es
-  una **configuración masiva** para todos sus juegos y, a la vez, el **techo de
-  los overrides por juego**. Si no hay override, el juego usa el global; si hay
-  override, debe ser ≤ global. No se suman. El global respeta el techo del
-  padre; el padre es el techo del global.
+  una **configuración masiva por defecto** para todos sus juegos: al definir el
+  global, todos los juegos quedan con ese valor. Si la entidad edita un juego
+  específico, ese juego usa su valor propio (puede ser mayor o menor que el
+  global) y los demás conservan el global. El único techo es el límite efectivo
+  del padre: tanto el global como el override deben ser ≤ padre. No se suman.
 - **Sin `parent_id`:** las filas de configuración no guardan un id de padre ni
   copian valores. El valor efectivo se resuelve por la **cadena actual** de la
   entidad. Si una entidad se mueve a otro subárbol, se recalcula contra el nuevo

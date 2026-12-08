@@ -112,7 +112,7 @@ Error `422` con el parámetro, el valor del hijo y el límite del padre.
 | `monedas_permitidas` | subset | super → master → banca → grupo | subset | hijo ⊆ padre | super `{bs,usd}` → master `{bs}` → banca solo puede `{bs}` |
 | `vigencia_premios` | entero (días) | super → master → banca → grupo | ceiling | hijo ≤ padre | super 30 → master 20 → banca 15 |
 | `tiempo_eliminacion` | entero (minutos) | super → master → banca → grupo → agencia → taquilla | ceiling | hijo ≤ padre | super 120 → master 60 → banca 30 |
-| `max_ventas_totales_bs` | decimal (Bs acumulados) | super → master → banca → grupo → agencia → taquilla | default + override | el global es default; el juego específico lo reemplaza; ambos respetan al padre | super 100 → master 90 → banca global 80; banca juego X 70 |
+| `max_ventas_totales_bs` | decimal (Bs acumulados) | super → master → banca → grupo → agencia → taquilla | global masivo + override | el global aplica a todos; el juego específico lo reemplaza; ambos ≤ padre | super 100 → master 90 → banca global 80; banca juego X 85 |
 | `limite_maximo_apuesta` | decimal | banca → grupo → taquilla (hoy `JuegoLimite`) | ceiling | hijo ≤ padre | banca 100 → grupo 80 → taquilla 50 |
 | `limite_minimo_apuesta` | decimal | banca → grupo → taquilla | floor | hijo ≥ padre | banca 10 → grupo 20 → taquilla 30 |
 | `config` JSON | — | — | — | No usar para configuración operativa | Se reemplaza por parámetros tipados |
@@ -121,16 +121,17 @@ Error `422` con el parámetro, el valor del hijo y el límite del padre.
 y `tiempo_eliminacion` también se configuran en master/super; y el período de
 `max_ventas_totales_bs`.
 
-### 4.1 `max_ventas_totales_bs`: global masivo y techo de overrides
+### 4.1 `max_ventas_totales_bs`: global masivo y override por juego
 
 El límite base se define **por juego**. El global de la entidad es una
-**configuración masiva** para todos sus juegos y, a la vez, el **techo de los
-overrides por juego**:
+**configuración masiva por defecto** para todos sus juegos:
 
-- si un juego no tiene override, usa el global de la entidad;
-- si tiene override, debe ser ≤ global; el juego puede bajar, no subir por
-  encima del global;
-- el global respeta el techo del padre; el padre es el techo del global;
+- al definir el global, todos los juegos quedan con ese valor;
+- si la entidad edita un juego específico, ese juego usa su valor propio y los
+  demás conservan el global;
+- el valor específico puede ser **mayor o menor** que el global;
+- el único techo es el límite efectivo del **padre**: tanto el global como el
+  override deben ser ≤ padre;
 - no se suman;
 - el período es **acumulado**: no se reinicia por día, mes ni cierre.
 
@@ -138,14 +139,13 @@ Ejemplo:
 
 ```text
 padre master = 90
-banca global = 80
-banca juego X = 70   → efectivo 70
-banca juego Y = —    → efectivo 80 (global)
-banca juego Z = 85   → inválido (85 > 80)
+banca global = 80          → todos los juegos a 80
+banca juego X = 85         → juego X 85, los demás 80 (85 ≤ 90)
+banca juego Y = 95         → inválido (95 > 90)
 ```
 
-Si la banca quiere 85 para el juego Z, primero debe subir su global a 85
-(siempre ≤ 90 del master) y luego configurar el juego.
+Si la banca quiere todos sus juegos en 85, define el global en 85 (≤ 90) y
+luego puede bajar algún juego en particular.
 
 ### 4.2 Límites por juego
 
