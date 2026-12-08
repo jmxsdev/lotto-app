@@ -106,8 +106,26 @@ Error `422` con el parámetro, el valor del hijo y el límite del padre.
 | `config` JSON | — | — | — | No usar para configuración operativa | Se reemplaza por parámetros tipados |
 
 **Por confirmar:** qué parámetros aplican a agencia y taquilla; si `vigencia_premios`
-y `tiempo_eliminacion` también se configuran en master/super; y si
-`max_ventas_totales_bs` es diario, mensual o por período de cierre.
+y `tiempo_eliminacion` también se configuran en master/super; y el período de
+`max_ventas_totales_bs`.
+
+### 4.1 `max_ventas_totales_bs`: por juego y override de entidad
+
+El límite base se define **por juego** (como `JuegoLimite`). Además, cada
+entidad puede definir un `max_ventas_totales_bs` **global de entidad** que
+aplica a todos sus juegos.
+
+Precedencia propuesta:
+
+- el valor global de la entidad es un **techo** para todos sus juegos;
+- el límite por juego debe ser ≤ ese techo;
+- el valor efectivo de un juego es su límite por juego si existe; si no, el
+  global de la entidad; si no, el heredado del padre.
+
+Alternativa a confirmar: que el valor global de la entidad **reemplace por
+completo** el valor por juego (el per-game se ignora cuando hay global). La
+propuesta de techo conserva la granularidad por juego y evita que un juego
+supere el total de la entidad.
 
 ## 5. Ejemplo completo
 
@@ -170,20 +188,36 @@ Resultados:
 
 ## 6. Cambio de un padre con hijos configurados
 
-Este es el punto de decisión más delicado. Ejemplo: el super_master baja
-`max_ventas_totales_bs` de 100 a 85, pero M1 tiene 90 y B1 tiene 80.
+**Decisión:** opción **B (cascada)**, con confirmación y auditoría.
 
-Opciones:
+Cuando un padre cambia un parámetro:
 
-| Opción | Qué hace | Ventaja | Coste |
-|---|---|---|---|
-| A. Rechazar | 422 si algún descendiente quedaría inválido; lista los conflictos | Consistencia fuerte, sin sorpresas | Hay que ajustar hijos antes |
-| B. Clampear | Baja automáticamente los overrides inválidos al nuevo techo | Un solo cambio | Cambia configuraciones sin que el hijo lo pida |
-| C. Invalidar | Deja los valores, marca inválidos y bloquea operaciones hasta corregir | No pierde información | Estado inconsistente temporal |
+1. Se calcula el nuevo valor efectivo.
+2. Se listan los descendientes afectados.
+3. Se muestra una advertencia: “Esto modificará N entidades: …”.
+4. Al confirmar, se aplica en una transacción:
+   - si el nuevo límite es **menor**, los overrides de los hijos que queden por
+     encima se ajustan al nuevo límite (clamp);
+   - si el nuevo límite es **mayor**, los hijos sin override heredan el nuevo
+     valor automáticamente; los hijos con override se mantienen si siguen
+     siendo válidos;
+   - cada cambio se audita con actor, entidad, clave, antes/después y motivo.
+5. Si algo falla, rollback completo.
 
-**Recomendación:** A por defecto; B solo con un flag explícito de cascada y
-auditoría. La opción C se puede usar si el producto necesita que el cambio del
-padre sea inmediato y los hijos se corrijan después.
+**A confirmar:** si al **subir** el padre también se deben forzar los overrides
+de los hijos al nuevo valor, o si se mantienen los valores más restrictivos.
+La propuesta es mantenerlos: un aumento del padre no debería relajar
+automáticamente a un hijo que había elegido un límite más bajo.
+
+Ejemplo de advertencia:
+
+```text
+Vas a cambiar max_ventas_totales_bs de 100 a 85.
+Se modificarán 2 entidades:
+- Master M1: 90 → 85
+- Banca B1: 90 → 85
+¿Continuar?
+```
 
 ## 7. Autorización
 
@@ -191,9 +225,10 @@ Con D-01 (la autorización sigue el árbol actual):
 
 - una entidad puede editar su propia configuración dentro de los límites del
   padre;
-- un ancestro puede editar la configuración de un descendiente dentro de sus
-  propios límites;
-- un hijo no puede editar a un ancestro;
+- un ancestro puede editar el override de un descendiente, pero el valor debe
+  respetar el límite efectivo del ancestro. Ejemplo: master 90 puede fijar
+  banca 80 o 85; no puede fijar 95. La banca también puede editar su propio 80;
+  no puede subir a 95. Un hijo no puede editar a un ancestro;
 - todo cambio queda auditado con actor, entidad, clave, antes/después y motivo.
 
 La banca puede gestionar **toda su configuración**, no solo contacto, pero
@@ -241,16 +276,18 @@ mantener sus columnas como compatibilidad mientras se migra.
 
 ## 11. Preguntas abiertas
 
-1. ¿La restricción es solo techo, o también piso y subconjunto? La propuesta
-   usa ceiling/floor/subset según el parámetro.
-2. ¿Qué pasa cuando un padre baja un límite por debajo de un hijo? ¿A, B o C?
-3. ¿`max_ventas_totales_bs` es diario, mensual, por cierre o acumulado? ¿Aplica
-   por juego o al total de la entidad?
-4. ¿Qué parámetros aplican a agencia y taquilla?
-5. ¿Un padre puede editar el override de un hijo, o solo definir su propio
-   valor y el hijo se autorregula?
-6. ¿Se necesita caché/materialización para validar ventas en cada apuesta?
-7. ¿La configuración se audita con aprobación o solo con registro?
+1. ¿`max_ventas_totales_bs` es diario, mensual, por cierre o acumulado?
+2. Para el máximo por juego + override de entidad: ¿el global es un techo (los
+   juegos pueden bajar) o reemplaza por completo el valor del juego?
+3. ¿Qué parámetros aplican a agencia y taquilla?
+4. Al **subir** el límite del padre, ¿los hijos con override se mantienen o se
+   fuerzan al nuevo valor?
+5. ¿Se necesita caché/materialización para validar ventas en cada apuesta?
+6. ¿La configuración se audita con aprobación o solo con registro?
+
+**Ya decidido:** cascada B con advertencia y auditoría; el padre puede editar el
+override de un hijo dentro de su propio límite; `max_ventas_totales_bs` se
+define por juego y admite un override global de entidad.
 
 ## 12. Primer slice sugerido
 

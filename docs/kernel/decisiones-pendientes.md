@@ -60,10 +60,14 @@ master 90 → banca 80; el hijo no puede superar el techo del padre.
 
 **Diseño detallado:** [`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md).
 
-**Preguntas abiertas:** qué pasa cuando un padre baja un límite por debajo de un
-hijo (rechazar/clampear/invalidar); período de `max_ventas_totales_bs`; qué
-parámetros aplican a agencia/taquilla; si un padre puede editar el override de
-un hijo.
+**Decidido en el diseño:** cascada B con advertencia y auditoría; el padre
+puede editar el override de un hijo dentro de su propio límite;
+`max_ventas_totales_bs` se define por juego y admite un override global de
+entidad.
+
+**Preguntas abiertas:** período de `max_ventas_totales_bs`; si el global de
+entidad es techo o reemplazo del valor por juego; parámetros de
+agencia/taquilla; si al subir el padre se fuerzan los overrides de los hijos.
 
 **Implementación:** pendiente; no es Fase 3.
 
