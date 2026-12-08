@@ -55,6 +55,24 @@ presupuesto, se corta por recurso, no se mezcla con otro módulo.
 (F3b-04/05/06/07). 5 tienen la decisión tomada pero necesitan un mini-diseño
 técnico (F3b-01/02/03/09/10). 2 requieren diseño de panel (F3b-08/11).
 
+## Estado de implementación (primera ola)
+
+| Slice | Implementado | PR | Pendiente |
+|---|---|---|---|
+| F3b-04 | Kernel de ficha (value objects + validador) | #127 | — |
+| F3b-04b | Tabla `perfiles_entidad` + adaptador + API de perfil | #131 | Panel F3b-08 |
+| F3b-05 | Kernel de configuración heredada | #129 | — |
+| F3b-05b | Tabla `configuraciones_entidad` + adaptador + API | #129 | Panel F3b-08 |
+| F3b-06 | Kernel de contador A | #130 | — |
+| F3b-06b | Tabla `contadores_ventas` + adaptador atómico | #130 | Integración con ventas |
+| F3b-07 | Comando `permissions:sync` | #128 | — |
+
+- Kernel: **104/104, 242 assertions**.
+- APIs/adaptadores: **14/14** (perfil 5, configuración 5, contador 4).
+- Permisos: **2/2**.
+- No se encontraron bloqueos de decisión de negocio.
+- La suite completa se corre al cierre de F3b.
+
 ## Orden recomendado
 
 1. **Ajustes de alcance:** F3b-01, F3b-02, F3b-03.
