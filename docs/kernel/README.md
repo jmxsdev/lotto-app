@@ -19,6 +19,9 @@ Las decisiones ya tomadas (con su contexto, consecuencias e implementación) se
 registran en [`decisiones-tomadas.md`](decisiones-tomadas.md). Las propuestas en
 análisis se marcan como tales y no se implementan hasta pasar a “Tomada”.
 
+El diseño de configuración heredada (D-04) está en
+[`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md).
+
 ## Fases
 
 - [Fase 0 — Red de seguridad e higiene](phase-0.md)

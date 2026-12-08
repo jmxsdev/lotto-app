@@ -5,8 +5,8 @@
 **Origen:** límites de Fase 2, auditoría de Fase 3 (#119–#124) y cierre de Fase 3.
 
 > D-01, D-02, D-03, D-06 y F2-01 (`master_id` NOT NULL) ya están tomadas; ver
-> `decisiones-tomadas.md`. Quedan D-04, D-05, D-07, D-08, el borrado de
-> operadores y la clave de cierre.
+> `decisiones-tomadas.md`. Quedan D-04 (en diseño), D-05, D-07, D-08, el
+> borrado de operadores y la clave de cierre.
 >
 > Este es el único registro de decisiones pendientes del kernel. `phase-3.md`,
 > `auditoria-fase-3.md` y `auditoria-invariantes.md` referencian este archivo;
@@ -14,7 +14,7 @@
 
 ## Índice
 
-- **A. Decisiones de negocio:** D-04 y D-05 pendientes; D-01/D-02/D-03/D-06 tomadas.
+- **A. Decisiones de negocio:** D-04 en diseño; D-05 pendiente; D-01/D-02/D-03/D-06 tomadas.
 - **B. Decisiones de proceso/operación:** D-07 a D-09.
 - **C. Identidad y operadores (arrastradas de Fase 2):** borrado de usuarios
   operadores y pendientes de F2.
@@ -50,31 +50,22 @@ gestión y visibilidad se limitan a su árbol. Ver `decisiones-tomadas.md` D-02.
 
 ---
 
-### D-04 — Campos editables de la ficha propia de banca
+### D-04 — En diseño: configuración heredada y overrides por entidad
 
-**Contexto:** `BancaController@update` permite a una banca editar `name`,
-`config`, `monedas_permitidas`, `vigencia_premios`, `tiempo_eliminacion` y
-contacto. El PR #122 habla de “contacto/configuración”, pero no hay una lista
-blanca de producto. Los tests solo cubren contacto. Ver D-05 para la UI.
+**Estado:** en diseño (no tomada).
+**Dirección:** cada entidad gestiona su configuración dentro de los parámetros
+del padre. Herencia + overrides: `subset` para monedas; `ceiling` para
+vigencia, tiempo y máximo de ventas; `floor` para mínimos. Ejemplo: super 100 →
+master 90 → banca 80; el hijo no puede superar el techo del padre.
 
-**Opciones:**
+**Diseño detallado:** [`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md).
 
-1. **Solo contacto/ficha**: `name` (¿o inmutable?), rif, email, teléfono,
-   dirección, estado, municipio.
-2. **Contacto + configuración operativa**: agregar `config`,
-   `monedas_permitidas`, `vigencia_premios`, `tiempo_eliminacion`, con tests
-   por campo.
-3. **Incluir límites** (`limites`) en la autogestión; hoy solo se manejan en
-   `store`, no en `update`.
+**Preguntas abiertas:** qué pasa cuando un padre baja un límite por debajo de un
+hijo (rechazar/clampear/invalidar); período de `max_ventas_totales_bs`; qué
+parámetros aplican a agencia/taquilla; si un padre puede editar el override de
+un hijo.
 
-**Recomendación:** definir la lista exacta antes de ampliar; si `name` es
-identidad, tratarlo como `code` (inmutable). La configuración operativa
-(monedas/vigencias) debería tener una decisión explícita por su impacto.
-
-**Afecta:** `BancaController@update`, `BancaSelfUpdateTest`, `PerfilLoteria`,
-panel.
-
-**Estado:** no implementado; requiere decisión.
+**Implementación:** pendiente; no es Fase 3.
 
 ---
 
