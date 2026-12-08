@@ -187,12 +187,18 @@ del padre, con herencia y overrides. Modos: `subset` (monedas), `ceiling`
 Reglas cerradas:
 
 - **`max_ventas_totales_bs`:** se define por juego. El global de la entidad es
-  el valor por defecto para todos sus juegos; si la entidad edita un juego
-  específico, ese juego usa su valor propio y el global queda para los demás.
-  No se suman: el juego específico reemplaza al global en ese juego.
-- El valor global y el específico respetan el límite efectivo del **padre**.
-  El global de la entidad es un default, no un techo para sus propios juegos;
-  el techo lo pone el ancestro.
+  una **configuración masiva** para todos sus juegos y, a la vez, el **techo de
+  los overrides por juego**. Si no hay override, el juego usa el global; si hay
+  override, debe ser ≤ global. No se suman. El global respeta el techo del
+  padre; el padre es el techo del global.
+- **Sin `parent_id`:** las filas de configuración no guardan un id de padre ni
+  copian valores. El valor efectivo se resuelve por la **cadena actual** de la
+  entidad. Si una entidad se mueve a otro subárbol, se recalcula contra el nuevo
+  padre y se aplica la misma política B (advertencia/auditoría) si hay overrides
+  inválidos. Nunca conserva las leyes del árbol anterior.
+- **Límites por juego:** por juego y por moneda (BS/USD), solo
+  `monto_minimo`, `monto_maximo` y `participacion`. `porcentaje_pago`,
+  `fraccion`, `limite_tiempo` y comisiones quedan para el módulo de comisiones.
 - **Período:** acumulado. No se reinicia por día, mes ni cierre; al alcanzar el
   máximo acumulado del juego, no se venden más jugadas de ese juego.
 - **Niveles:** super/master/banca/grupo configuran monedas y vigencia;
@@ -209,6 +215,26 @@ Reglas cerradas:
 
 **Implementación:** pendiente.
 **Detalle:** [`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md).
+
+---
+
+## D-11 — Ficha de contacto y fiscal
+
+**Estado:** Tomada (2026-12-07).
+**Decisión:** módulo puro en `Lotto\Kernel\Entidades` con:
+
+- `FichaContacto`: email, teléfono, dirección, estado, municipio.
+- `FichaFiscal`: RIF, razón social, dirección fiscal, país, régimen
+  (campo opcional por ahora; los valores se definen después).
+- `PerfilEntidad`: nombre, código, contacto, fiscal.
+- `ValidadorFicha`: RIF, email, teléfono y campos requeridos.
+
+La ficha **no se hereda**: cada entidad tiene la suya. Si se necesitan más
+campos, se agregan al kernel. Los límites por juego no son parte de este módulo;
+viven en la configuración (D-04).
+
+**Implementación:** pendiente.
+**Detalle:** [`diseno-ficha-entidad.md`](diseno-ficha-entidad.md).
 
 ---
 
@@ -241,5 +267,5 @@ caso incompleto; `BancaMasterIdTest` y fixtures se actualizan.
 
 Las decisiones que no se derivan de D-01 siguen en
 [`decisiones-pendientes.md`](decisiones-pendientes.md): D-05 (panel), D-07
-(permisos), D-08 (CI), D-11 (ficha de contacto/fiscal), F2 borrado de
-operadores y la clave de cierre. No se marcan aquí.
+(permisos), D-08 (CI), F2 borrado de operadores y la clave de cierre. No se
+marcan aquí.

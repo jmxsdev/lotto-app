@@ -1,6 +1,6 @@
 # Diseño — Ficha de contacto y fiscal de entidades
 
-**Estado:** borrador de diseño para D-11 (no implementado).
+**Estado:** D-11 tomada (2026-12-07); implementación pendiente.
 **Fecha:** 2026-12-07.
 **Decisión relacionada:** `decisiones-pendientes.md` D-11.
 **Objetivo:** módulo de kernel reutilizable para la ficha de contacto y fiscal
@@ -48,9 +48,8 @@ FichaFiscal
   - rif: ?string
   - razonSocial: ?string
   - direccionFiscal: ?string
-  - regimenFiscal: ?string   // a definir con el otro sistema
-  - pais: ?string            // a definir
-  - retenciones: ?bool       // a definir
+  - pais: ?string
+  - regimenFiscal: ?string   // opcional; valores a definir
 
 PerfilEntidad
   - nombre: string
@@ -62,6 +61,9 @@ PerfilEntidad
 `PerfilEntidad` no incluye configuración heredada; esa vive en el módulo de
 configuración (D-04). Si el producto quiere una vista única, se compone en la
 app.
+
+**D-11 no incluye límites.** Los límites por juego (mínimo, máximo,
+participación, BS/USD) son parte de D-04.
 
 ### 2.2 Validación pura
 
@@ -127,17 +129,20 @@ El módulo debe ser PHP puro:
 
 ## 3. Preguntas abiertas
 
-1. **Campos fiscales del otro sistema:** ¿alcanza con `rif` + razón social +
-   dirección fiscal, o necesita régimen fiscal, retenciones, país, tipo de
-   contribuyente, etc.?
-2. **Entidades con ficha fiscal:** ¿solo banca/grupo/agencia/taquilla, o
-   también master/super_master?
-3. **Validación:** ¿RIF venezolano únicamente o multi-país? ¿El otro sistema
+1. **Entidades con ficha:** ¿solo banca/grupo/agencia/taquilla, o también
+   master/super_master?
+2. **Validación:** ¿RIF venezolano únicamente o multi-país? ¿El otro sistema
    tiene otra regla?
-4. **Persistencia:** ¿tabla genérica `perfiles_entidad` o columnas por entidad?
-5. **API/UI:** ¿se expone un endpoint genérico o se mantienen los actuales?
-6. **Datos existentes:** ¿se migran las columnas actuales o se dejan como
+3. **Persistencia:** ¿tabla genérica `perfiles_entidad` o columnas por entidad?
+4. **API/UI:** ¿se expone un endpoint genérico o se mantienen los actuales?
+5. **Datos existentes:** ¿se migran las columnas actuales o se dejan como
    compatibilidad?
+6. **Valores de `regimenFiscal`:** el campo existe como opcional; los valores
+   se definen cuando el otro sistema los confirme.
+
+**Campos ya definidos:** email, teléfono, dirección, estado, municipio, RIF,
+razón social, dirección fiscal, país y régimen opcional. Si se necesitan más,
+se agregan al kernel.
 
 ## 4. Primer slice sugerido
 

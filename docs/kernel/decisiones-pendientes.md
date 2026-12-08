@@ -5,8 +5,8 @@
 **Origen:** límites de Fase 2, auditoría de Fase 3 (#119–#124) y cierre de Fase 3.
 
 > D-01, D-02, D-03, D-06 y F2-01 (`master_id` NOT NULL) ya están tomadas; ver
-> `decisiones-tomadas.md`. Quedan D-05, D-07, D-08, D-11 (ficha de entidad),
-> el borrado de operadores y la clave de cierre.
+> `decisiones-tomadas.md`. Quedan D-05, D-07, D-08, el borrado de operadores
+> y la clave de cierre.
 >
 > Este es el único registro de decisiones pendientes del kernel. `phase-3.md`,
 > `auditoria-fase-3.md` y `auditoria-invariantes.md` referencian este archivo;
@@ -14,7 +14,7 @@
 
 ## Índice
 
-- **A. Decisiones de negocio:** D-05 y D-11 pendientes; D-01/D-02/D-03/D-04/D-06 tomadas.
+- **A. Decisiones de negocio:** D-05 pendiente; D-01/D-02/D-03/D-04/D-06/D-11 tomadas.
 - **B. Decisiones de proceso/operación:** D-07 a D-09.
 - **C. Identidad y operadores (arrastradas de Fase 2):** borrado de usuarios
   operadores y pendientes de F2.
@@ -84,23 +84,11 @@ ficha desde el panel; opción 1 si la API es para integraciones.
 
 ---
 
-### D-11 — En diseño: ficha de contacto y fiscal en el kernel
+### D-11 — Tomada: ficha de contacto y fiscal
 
-**Estado:** en diseño (no tomada).
-**Contexto:** banca, grupo, taquilla y agencia tienen `rif`, email, teléfono,
-dirección, estado y municipio; master y super_master no tienen esos campos. La
-validación está duplicada en controllers y no hay un módulo reutilizable para
-el otro sistema.
-
-**Propuesta:** módulo puro `Lotto\Kernel\Entidades` con `FichaContacto`,
-`FichaFiscal`, `PerfilEntidad` y `ValidadorFicha`; el adaptador Eloquent queda
-en la app/`kernel-laravel`. La ficha no se hereda: cada entidad tiene la suya.
-
-**Diseño detallado:** [`diseno-ficha-entidad.md`](diseno-ficha-entidad.md).
-
-**Preguntas abiertas:** qué campos fiscales necesita el otro sistema (RIF,
-razón social, dirección fiscal, régimen, retenciones, país); qué entidades
-llevan ficha fiscal; tabla genérica vs columnas; reglas de validación por país.
+**Estado:** tomada el 2026-12-07. Campos: email, teléfono, dirección, estado,
+municipio, RIF, razón social, dirección fiscal, país y régimen opcional. La
+ficha no se hereda. Ver `decisiones-tomadas.md` D-11.
 
 **Implementación:** pendiente.
 

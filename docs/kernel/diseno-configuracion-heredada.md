@@ -80,7 +80,19 @@ caché materializada (decisión de implementación).
 5. Para `floor`: toma el override más cercano, validando `hijo ≥ padre`.
 6. Devuelve `valor`, `origen` (propio/heredado/default) y `limites` del padre.
 
-### 3.4 Validación de override
+### 3.4 Resolución dinámica, sin `parent_id`
+
+Las filas de configuración **no guardan un `parent_id`** ni copian valores del
+padre. El valor efectivo se resuelve por la **cadena actual** de la entidad:
+
+- si la entidad se mueve de subárbol, la próxima resolución usa el nuevo padre;
+- no se conserva la configuración del árbol anterior;
+- si el movimiento deja overrides inválidos, se aplica la misma política B
+  (advertencia, cascada y auditoría) o se rechaza el movimiento;
+- esto evita el error de atar la configuración a un id padre específico, igual
+  que pasaba con la creación de entidades.
+
+### 3.5 Validación de override
 
 Al crear/editar una configuración:
 
@@ -109,31 +121,50 @@ Error `422` con el parámetro, el valor del hijo y el límite del padre.
 y `tiempo_eliminacion` también se configuran en master/super; y el período de
 `max_ventas_totales_bs`.
 
-### 4.1 `max_ventas_totales_bs`: por juego y override de entidad
+### 4.1 `max_ventas_totales_bs`: global masivo y techo de overrides
 
-El límite base se define **por juego** (como `JuegoLimite`). Además, cada
-entidad puede definir un `max_ventas_totales_bs` **global de entidad** que
-aplica a todos sus juegos.
+El límite base se define **por juego**. El global de la entidad es una
+**configuración masiva** para todos sus juegos y, a la vez, el **techo de los
+overrides por juego**:
 
-Precedencia decidida:
-
-- el valor global de la entidad es el **default** para todos sus juegos;
-- si la entidad edita un juego específico, ese juego usa su valor propio y el
-  global queda para los demás;
-- no se suman: el juego específico **reemplaza** al global en ese juego;
-- el global y el específico respetan el límite efectivo del **padre**; el
-  global de la entidad no es un techo para sus propios juegos, el techo lo pone
-  el ancestro;
+- si un juego no tiene override, usa el global de la entidad;
+- si tiene override, debe ser ≤ global; el juego puede bajar, no subir por
+  encima del global;
+- el global respeta el techo del padre; el padre es el techo del global;
+- no se suman;
 - el período es **acumulado**: no se reinicia por día, mes ni cierre.
 
 Ejemplo:
 
 ```text
+padre master = 90
 banca global = 80
-juego X = 70   → efectivo 70
-juego Y = —    → efectivo 80 (global)
-juego Z = 90   → inválido si el padre tiene 80; válido solo si el padre permite 90
+banca juego X = 70   → efectivo 70
+banca juego Y = —    → efectivo 80 (global)
+banca juego Z = 85   → inválido (85 > 80)
 ```
+
+Si la banca quiere 85 para el juego Z, primero debe subir su global a 85
+(siempre ≤ 90 del master) y luego configurar el juego.
+
+### 4.2 Límites por juego
+
+Los límites por juego se configuran por **juego** y por **moneda** (BS/USD).
+
+Campos aceptados en este módulo:
+
+- `monto_minimo`
+- `monto_maximo`
+- `participacion`
+
+Validación propuesta:
+
+- `monto_maximo` hijo ≤ padre;
+- `monto_minimo` hijo ≥ padre;
+- `participacion` hijo ≤ padre (dirección a confirmar).
+
+`porcentaje_pago`, `fraccion`, `limite_tiempo` y comisiones **no** forman parte
+de este módulo; se construyen en el módulo de comisiones posterior.
 
 ## 5. Ejemplo completo
 
@@ -216,6 +247,11 @@ Cuando un padre cambia un parámetro:
 un aumento del padre no relaja automáticamente a un hijo que había elegido un
 límite más bajo. Solo se actualizan los hijos que heredan (sin override).
 
+**Movimiento de entidad:** si una entidad cambia de subárbol, se recalcula
+contra el nuevo padre; no se conserva la configuración del árbol anterior. Si
+sus overrides o los de sus descendientes quedan inválidos, se aplica la misma
+política B (advertencia, cascada y auditoría) o se rechaza el movimiento.
+
 Ejemplo de advertencia:
 
 ```text
@@ -285,16 +321,18 @@ mantener sus columnas como compatibilidad mientras se migra.
 
 1. ¿El contador acumulado se lleva por **entidad y juego** (sumando las ventas
    de sus taquillas) o por **taquilla y juego**?
-2. ¿Se necesita caché/materialización para validar ventas en cada apuesta?
-3. ¿La configuración se audita con aprobación o solo con registro?
-4. ¿La migración de las columnas actuales va a tabla genérica o se mantienen
+2. ¿La `participacion` del hijo debe ser ≤ padre o dentro de un rango?
+3. ¿Se necesita caché/materialización para validar ventas en cada apuesta?
+4. ¿La configuración se audita con aprobación o solo con registro?
+5. ¿La migración de las columnas actuales va a tabla genérica o se mantienen
    como caché materializada?
 
-**Ya decidido:** período acumulado; global de entidad como default y el juego
-específico lo reemplaza; niveles de agencia/taquilla (solo tiempo y máximo de
-ventas); cascada B con advertencia y auditoría; el padre puede editar el
-override de un hijo dentro de su propio límite; al subir el padre se mantienen
-los overrides de los hijos.
+**Ya decidido:** período acumulado; global de entidad como configuración masiva
+y techo de overrides por juego; límites por juego/moneda con mínimo, máximo y
+participación; sin `parent_id`, resolución por cadena actual; niveles de
+agencia/taquilla (solo tiempo y máximo de ventas); cascada B con advertencia y
+auditoría; el padre puede editar el override de un hijo dentro de su propio
+límite; al subir el padre se mantienen los overrides de los hijos.
 
 ## 12. Primer slice sugerido
 
