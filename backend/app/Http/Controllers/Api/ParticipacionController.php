@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Participacion;
+use App\Services\ParticipacionConsultaService;
+use App\Services\ParticipacionService;
+use App\Support\Scope\AlcanceService;
+use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Lotto\Kernel\Limites\Domain\Moneda;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Participaciones\Domain\Periodo;
+use Lotto\Kernel\Participaciones\Domain\Porcentaje;
+
+/**
+ * Participación de ganancias (D-13).
+ *
+ * Lectura por árbol y consulta de ganancias (ventas − premios pagados). No
+ * persiste distribuciones: cada consulta recalcula. La asignación de
+ * porcentajes se implementa en el slice de escritura.
+ */
+final class ParticipacionController extends Controller
+{
+    public function __construct(
+        private readonly ParticipacionService $participaciones,
+        private readonly ParticipacionConsultaService $consulta,
+        private readonly AlcanceService $alcance,
+    ) {}
+
+    public function estado(Request $request, string $tipo, int $id): JsonResponse
+    {
+        $modelo = $this->entidad($tipo, $id);
+
+        if (! $this->alcance->alcanceDeEntidad($request->user(), $tipo, $modelo)) {
+            abort(403, 'No tienes acceso a la participación de esta entidad.');
+        }
+
+        $fecha = $this->fecha((string) $request->query('fecha', now()->toDateString()));
+        $juegoId = $this->juegoId($request);
+
+        $estado = $this->participaciones->estado(new EntidadRef($tipo, $id), $juegoId, $fecha);
+
+        return response()->json([
+            'entidad' => ['tipo' => $tipo, 'id' => $id],
+            'fecha' => $fecha->format('Y-m-d'),
+            'juego_id' => $juegoId,
+            'asignado_bps' => $estado['asignado']->bps,
+            'asignado' => $estado['asignado']->aPorcentaje(),
+            'retenido_bps' => $estado['retenido']->bps,
+            'retenido' => $estado['retenido']->aPorcentaje(),
+            'disponible_bps' => $estado['disponible']->bps,
+            'disponible' => $estado['disponible']->aPorcentaje(),
+            'hijos' => $estado['hijos'],
+        ]);
+    }
+
+    public function consulta(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'tipo' => 'required|in:super_master,master,banca,grupo,agencia,taquilla',
+            'id' => 'required|integer|min:1',
+            'desde' => 'required|date',
+            'hasta' => 'required|date',
+            'juego_id' => 'nullable|integer|exists:juegos,id',
+            'moneda' => 'required|in:bs,usd',
+        ]);
+
+        $tipo = (string) $validated['tipo'];
+        $id = (int) $validated['id'];
+        $modelo = $this->entidad($tipo, $id);
+
+        if (! $this->alcance->alcanceDeEntidad($request->user(), $tipo, $modelo)) {
+            abort(403, 'No tienes acceso a esta entidad.');
+        }
+
+        $periodo = new Periodo(
+            new DateTimeImmutable((string) $validated['desde'].' 00:00:00'),
+            new DateTimeImmutable((string) $validated['hasta'].' 23:59:59'),
+        );
+
+        $resultado = $this->consulta->consulta(
+            new EntidadRef($tipo, $id),
+            $periodo,
+            isset($validated['juego_id']) ? (int) $validated['juego_id'] : null,
+            Moneda::from((string) $validated['moneda']),
+        );
+
+        return response()->json([
+            'entidad' => ['tipo' => $tipo, 'id' => $id],
+            'periodo' => [
+                'desde' => $periodo->desde->format('Y-m-d'),
+                'hasta' => $periodo->hasta->format('Y-m-d'),
+            ],
+            'juego_id' => isset($validated['juego_id']) ? (int) $validated['juego_id'] : null,
+            'moneda' => $validated['moneda'],
+            'resumen' => $this->resumenFormateado($resultado['resumen']),
+            'distribucion' => $resultado['distribucion'],
+        ]);
+    }
+
+    public function historial(Request $request, string $hijo_tipo, int $hijo_id): JsonResponse
+    {
+        $modelo = $this->entidad($hijo_tipo, $hijo_id);
+
+        if (! $this->alcance->alcanceDeEntidad($request->user(), $hijo_tipo, $modelo)) {
+            abort(403, 'No tienes acceso a la participación de esta entidad.');
+        }
+
+        $query = Participacion::query()
+            ->where('hijo_tipo', $hijo_tipo)
+            ->where('hijo_id', $hijo_id)
+            ->when($request->query('juego_id') !== null, fn ($q) => $q->where('juego_id', (int) $request->query('juego_id')))
+            ->orderByDesc('vigente_desde')
+            ->orderByDesc('id');
+
+        return response()->json([
+            'data' => $query->get()->map(fn (Participacion $fila): array => [
+                'id' => $fila->id,
+                'padre' => ['tipo' => $fila->padre_tipo, 'id' => $fila->padre_id],
+                'hijo' => ['tipo' => $fila->hijo_tipo, 'id' => $fila->hijo_id],
+                'juego_id' => $fila->juego_id,
+                'porcentaje_bps' => $fila->porcentaje_bps,
+                'porcentaje' => Porcentaje::desdeBps($fila->porcentaje_bps)->aPorcentaje(),
+                'vigente_desde' => $fila->vigente_desde?->toIso8601String(),
+                'vigente_hasta' => $fila->vigente_hasta?->toIso8601String(),
+            ])->all(),
+        ]);
+    }
+
+    /**
+     * @param  array{ventas_centavos: int, premios_centavos: int, ganancia_centavos: int}  $resumen
+     * @return array<string, mixed>
+     */
+    private function resumenFormateado(array $resumen): array
+    {
+        return [
+            'ventas_centavos' => $resumen['ventas_centavos'],
+            'ventas' => number_format($resumen['ventas_centavos'] / 100, 2, '.', ''),
+            'premios_centavos' => $resumen['premios_centavos'],
+            'premios' => number_format($resumen['premios_centavos'] / 100, 2, '.', ''),
+            'ganancia_centavos' => $resumen['ganancia_centavos'],
+            'ganancia' => number_format($resumen['ganancia_centavos'] / 100, 2, '.', ''),
+        ];
+    }
+
+    private function entidad(string $tipo, int $id): Model
+    {
+        $modelo = $this->participaciones->entidad(new EntidadRef($tipo, $id));
+
+        if ($modelo === null) {
+            abort(404, 'Tipo de entidad no soportado.');
+        }
+
+        return $modelo;
+    }
+
+    private function fecha(string $fecha): DateTimeImmutable
+    {
+        $valor = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
+
+        if ($valor === false) {
+            abort(422, 'La fecha debe tener formato Y-m-d.');
+        }
+
+        return $valor;
+    }
+
+    private function juegoId(Request $request): ?int
+    {
+        $juegoId = $request->query('juego_id');
+
+        return $juegoId !== null && $juegoId !== '' ? (int) $juegoId : null;
+    }
+}

@@ -34,13 +34,13 @@ final class EntidadConfiguracionApiTest extends TestCase
                 'efectiva' => [
                     'monedas_permitidas' => ['valor', 'origen', 'limite_padre'],
                     'vigencia_premios' => ['valor', 'origen', 'limite_padre'],
-                    'max_ventas_totales' => ['valor', 'origen', 'limite_padre'],
+                    'tiempo_eliminacion' => ['valor', 'origen', 'limite_padre'],
                 ],
                 'propios',
             ]);
     }
 
-    public function test_banca_configura_su_maximo_y_sincroniza_legacy(): void
+    public function test_banca_configura_su_tiempo_y_sincroniza_legacy(): void
     {
         $bancaUser = User::where('email', 'banca@lotto.com')->firstOrFail();
         $banca = Banca::where('code', 'BT001')->firstOrFail();
@@ -48,21 +48,22 @@ final class EntidadConfiguracionApiTest extends TestCase
         $response = $this->actingAs($bancaUser, 'sanctum')
             ->putJson("/api/v1/entidades/banca/{$banca->id}/configuracion", [
                 'valores' => [
-                    'max_ventas_totales' => 80,
+                    'tiempo_eliminacion' => 5,
                     'monedas_permitidas' => ['bs' => true, 'usd' => false],
                 ],
             ]);
 
         $response->assertOk()
-            ->assertJsonPath('efectiva.max_ventas_totales.valor', 80)
-            ->assertJsonPath('efectiva.max_ventas_totales.origen', 'propio');
+            ->assertJsonPath('efectiva.tiempo_eliminacion.valor', 5)
+            ->assertJsonPath('efectiva.tiempo_eliminacion.origen', 'propio');
 
         $this->assertDatabaseHas('configuraciones_entidad', [
             'entidad_tipo' => 'banca',
             'entidad_id' => $banca->id,
-            'clave' => 'max_ventas_totales',
+            'clave' => 'tiempo_eliminacion',
         ]);
         $this->assertSame(['bs' => true, 'usd' => false], $banca->fresh()->monedas_permitidas);
+        $this->assertSame(5, $banca->fresh()->tiempo_eliminacion);
     }
 
     public function test_grupo_no_puede_habilitar_una_moneda_que_la_banca_no_permite(): void

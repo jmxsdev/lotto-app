@@ -809,6 +809,7 @@ final class AlcanceService
     public function alcanceDeEntidad(User $actor, string $entidad, Model $modelo): bool
     {
         return match ($entidad) {
+            'super_master', 'master' => $this->visibilidadDeRecurso($actor, $modelo) ?? false,
             'banca' => $this->bancaVisible($actor, $modelo),
             'grupo' => $this->grupoVisible($actor, $modelo),
             'agencia' => $this->agenciaVisible($actor, $modelo),
@@ -825,6 +826,7 @@ final class AlcanceService
     public function puedeGestionar(User $actor, string $entidad, Model $modelo): bool
     {
         return match ($entidad) {
+            'super_master', 'master' => $this->puedeGestionarEntidadPura($actor, $modelo) ?? false,
             'banca' => $this->puedeGestionarEntidadPura($actor, $modelo)
                 ?? $this->puedeGestionarBanca($actor, $modelo),
             'grupo' => $this->puedeGestionarEntidadPura($actor, $modelo)

@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Agencia;
+use App\Models\Apuesta;
+use App\Models\Banca;
+use App\Models\Grupo;
+use App\Models\Juego;
+use App\Models\Master;
+use App\Models\Pago;
+use App\Models\Participacion;
+use App\Models\Taquilla;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * D-13 — consulta de participación por juego.
+ *
+ * Gasto = premios pagados; el premio se atribuye al período del sorteo de la
+ * apuesta, no a la fecha de pago. La distribución no se persiste.
+ */
+final class ParticipacionConsultaApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    private function superUser(): User
+    {
+        return User::where('email', 'super@lotto.com')->firstOrFail();
+    }
+
+    private function juegoId(): int
+    {
+        return (int) Juego::where('slug', 'lotto-activo')->value('id');
+    }
+
+    private function asignar(string $padreTipo, int $padreId, string $hijoTipo, int $hijoId, int $bps): void
+    {
+        Participacion::create([
+            'padre_tipo' => $padreTipo,
+            'padre_id' => $padreId,
+            'hijo_tipo' => $hijoTipo,
+            'hijo_id' => $hijoId,
+            'juego_id' => null,
+            'porcentaje_bps' => $bps,
+            'vigente_desde' => '2025-01-01 00:00:00',
+            'vigente_hasta' => null,
+        ]);
+    }
+
+    public function test_consulta_reparte_la_ganancia_y_atribuye_premios_al_sorteo(): void
+    {
+        $super = $this->superUser();
+        $superId = (int) $super->operador->entidad->id;
+        $master = Master::where('code', 'M-2')->firstOrFail();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $grupo = Grupo::where('code', 'GT001')->firstOrFail();
+        $agencia = Agencia::where('code', 'LT001')->firstOrFail();
+        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
+        $taquilla->update(['agencia_id' => $agencia->id, 'active' => true]);
+
+        $this->asignar('super_master', $superId, 'master', (int) $master->id, 1_000);
+        $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 400);
+        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $grupo->id, 200);
+        $this->asignar('grupo', (int) $grupo->id, 'agencia', (int) $agencia->id, 100);
+        $this->asignar('agencia', (int) $agencia->id, 'taquilla', (int) $taquilla->id, 50);
+
+        $juegoId = $this->juegoId();
+
+        $apuesta = Apuesta::create([
+            'taquilla_id' => $taquilla->id,
+            'juego_id' => $juegoId,
+            'combinacion' => ['animal' => 'Perro'],
+            'amount_bs' => 1_000,
+            'amount_usd' => 0,
+            'exchange_rate_applied' => 36.50,
+            'total_bs_equivalent' => 1_000,
+            'estado' => 'pendiente',
+            'fecha_hora' => '2026-01-15 10:00:00',
+            'sorteo_hora' => '2026-01-15 13:00:00',
+        ]);
+
+        // El pago se hace después (fecha real de creación), pero la apuesta es
+        // de enero: la consulta de enero debe restarlo.
+        Pago::create([
+            'taquilla_id' => $taquilla->id,
+            'apuesta_id' => $apuesta->id,
+            'amount_bs' => 400,
+            'amount_usd' => 0,
+            'exchange_rate_applied' => 36.50,
+            'tipo' => 'egreso',
+            'concepto' => 'Premio',
+            'created_by' => $super->id,
+        ]);
+
+        $response = $this->actingAs($super, 'sanctum')->getJson(
+            '/api/v1/participaciones/consulta?'
+            .'tipo=super_master&id='.$superId
+            .'&desde=2026-01-01&hasta=2026-01-31'
+            .'&moneda=bs&juego_id='.$juegoId,
+        );
+
+        $response->assertOk()
+            ->assertJsonPath('resumen.ventas', '1000.00')
+            ->assertJsonPath('resumen.premios', '400.00')
+            ->assertJsonPath('resumen.ganancia', '600.00');
+
+        $filas = collect($response->json('distribucion'));
+
+        $this->assertSame(540.0, (float) $filas->firstWhere('entidad.tipo', 'super_master')['monto']);
+        $this->assertSame(36.0, (float) $filas->firstWhere('entidad.tipo', 'master')['monto']);
+        $this->assertSame(12.0, (float) $filas->firstWhere('entidad.tipo', 'banca')['monto']);
+        $this->assertSame(6.0, (float) $filas->firstWhere('entidad.tipo', 'grupo')['monto']);
+        $this->assertSame(3.0, (float) $filas->firstWhere('entidad.tipo', 'agencia')['monto']);
+        $this->assertSame(3.0, (float) $filas->firstWhere('entidad.tipo', 'taquilla')['monto']);
+    }
+}

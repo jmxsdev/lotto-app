@@ -1,0 +1,249 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Agencia;
+use App\Models\Banca;
+use App\Models\Grupo;
+use App\Models\Master;
+use App\Models\Participacion;
+use App\Models\SuperMaster;
+use App\Models\Taquilla;
+use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Participaciones\Domain\NodoParticipacion;
+use Lotto\Kernel\Participaciones\Domain\PoliticaParticipacion;
+use Lotto\Kernel\Participaciones\Domain\Porcentaje;
+
+/**
+ * Resuelve el árbol de participación por la cadena actual.
+ *
+ * La fila por juego reemplaza a la global; si no hay fila para el juego, se
+ * usa la global. La raíz puede ser el super_master (total del sistema = 100%)
+ * o una entidad con su porcentaje asignado (subárbol).
+ */
+final class ParticipacionService
+{
+    public const TIPOS = ['super_master', 'master', 'banca', 'grupo', 'agencia', 'taquilla'];
+
+    public function __construct(
+        private readonly PoliticaParticipacion $politica = new PoliticaParticipacion,
+    ) {}
+
+    public function arbol(EntidadRef $raiz, ?int $juegoId, DateTimeImmutable $fecha): NodoParticipacion
+    {
+        $mapa = $this->mapaPorcentajes($juegoId, $fecha);
+
+        return $this->nodo($raiz, $this->asignadoDe($raiz, $mapa), $mapa, $juegoId);
+    }
+
+    /**
+     * @return array{entidad: EntidadRef, asignado: Porcentaje, retenido: Porcentaje, disponible: Porcentaje, hijos: array<int, array<string, mixed>>}
+     */
+    public function estado(EntidadRef $entidad, ?int $juegoId, DateTimeImmutable $fecha): array
+    {
+        $nodo = $this->arbol($entidad, $juegoId, $fecha);
+
+        $hijos = array_map(function (NodoParticipacion $hijo): array {
+            $modelo = $this->entidad($hijo->entidad);
+
+            return [
+                'entidad' => ['tipo' => $hijo->entidad->tipo, 'id' => $hijo->entidad->id],
+                'nombre' => $modelo?->getAttribute('name'),
+                'codigo' => $modelo?->getAttribute('code'),
+                'porcentaje_bps' => $hijo->asignado->bps,
+                'porcentaje' => $hijo->asignado->aPorcentaje(),
+                'activa' => $hijo->activa,
+            ];
+        }, $nodo->hijos);
+
+        return [
+            'entidad' => $nodo->entidad,
+            'asignado' => $nodo->asignado,
+            'retenido' => $nodo->retenido($this->politica),
+            'disponible' => $this->politica->disponible(
+                $nodo->asignado,
+                ...array_map(static fn (NodoParticipacion $h): Porcentaje => $h->asignado, $nodo->hijos),
+            ),
+            'hijos' => $hijos,
+        ];
+    }
+
+    /**
+     * @return array<string, Participacion>
+     */
+    private function mapaPorcentajes(?int $juegoId, DateTimeImmutable $fecha): array
+    {
+        $filas = Participacion::query()
+            ->where('vigente_desde', '<=', $fecha)
+            ->where(function ($query) use ($fecha): void {
+                $query->whereNull('vigente_hasta')
+                    ->orWhere('vigente_hasta', '>', $fecha);
+            })
+            ->where(function ($query) use ($juegoId): void {
+                $query->whereNull('juego_id');
+
+                if ($juegoId !== null) {
+                    $query->orWhere('juego_id', $juegoId);
+                }
+            })
+            ->get();
+
+        $global = [];
+        $porJuego = [];
+
+        foreach ($filas as $fila) {
+            $clave = $this->claveFila($fila->padre_tipo, (int) $fila->padre_id, $fila->hijo_tipo, (int) $fila->hijo_id);
+
+            if ($fila->juego_id === null) {
+                $global[$clave] = $fila;
+            } else {
+                $porJuego[$clave] = $fila;
+            }
+        }
+
+        return $porJuego + $global;
+    }
+
+    /**
+     * @param  array<string, Participacion>  $mapa
+     */
+    private function nodo(EntidadRef $entidad, Porcentaje $asignado, array $mapa, ?int $juegoId): NodoParticipacion
+    {
+        $modelo = $this->entidad($entidad);
+
+        if ($modelo === null) {
+            throw new \InvalidArgumentException("Entidad {$entidad->clave()} no encontrada.");
+        }
+
+        $hijos = [];
+
+        foreach ($this->hijosDe($entidad, $modelo) as [$hijoRef, $hijoModelo]) {
+            $hijos[] = $this->nodo(
+                $hijoRef,
+                $this->porcentajeDe($mapa, $entidad, $hijoRef),
+                $mapa,
+                $juegoId,
+            );
+        }
+
+        return new NodoParticipacion(
+            $entidad,
+            $asignado,
+            $hijos,
+            (bool) $modelo->getAttribute('active'),
+        );
+    }
+
+    /**
+     * @param  array<string, Participacion>  $mapa
+     */
+    private function porcentajeDe(array $mapa, EntidadRef $padre, EntidadRef $hijo): Porcentaje
+    {
+        $fila = $mapa[$this->claveFila($padre->tipo, $padre->id, $hijo->tipo, $hijo->id)] ?? null;
+
+        return $fila !== null
+            ? Porcentaje::desdeBps((int) $fila->porcentaje_bps)
+            : Porcentaje::cero();
+    }
+
+    /**
+     * @param  array<string, Participacion>  $mapa
+     */
+    private function asignadoDe(EntidadRef $entidad, array $mapa): Porcentaje
+    {
+        if ($entidad->tipo === 'super_master') {
+            return Porcentaje::cien();
+        }
+
+        $padre = $this->padreDe($entidad);
+
+        return $padre !== null
+            ? $this->porcentajeDe($mapa, $padre, $entidad)
+            : Porcentaje::cero();
+    }
+
+    private function padreDe(EntidadRef $entidad): ?EntidadRef
+    {
+        $modelo = $this->entidad($entidad);
+
+        if ($modelo === null) {
+            return null;
+        }
+
+        return match (true) {
+            $modelo instanceof Master => $modelo->super_master_id !== null
+                ? new EntidadRef('super_master', (int) $modelo->super_master_id)
+                : null,
+            $modelo instanceof Banca => $modelo->master_id !== null
+                ? new EntidadRef('master', (int) $modelo->master_id)
+                : null,
+            $modelo instanceof Grupo => $modelo->banca_id !== null
+                ? new EntidadRef('banca', (int) $modelo->banca_id)
+                : null,
+            $modelo instanceof Agencia => $modelo->grupo_id !== null
+                ? new EntidadRef('grupo', (int) $modelo->grupo_id)
+                : null,
+            $modelo instanceof Taquilla => $modelo->agencia_id !== null
+                ? new EntidadRef('agencia', (int) $modelo->agencia_id)
+                : null,
+            default => null,
+        };
+    }
+
+    /**
+     * @return array<int, array{0: EntidadRef, 1: Model}>
+     */
+    private function hijosDe(EntidadRef $entidad, Model $modelo): array
+    {
+        $hijos = match (true) {
+            $modelo instanceof SuperMaster => Master::query()
+                ->where('super_master_id', $modelo->id)
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Master $hijo): array => [new EntidadRef('master', (int) $hijo->id), $hijo]),
+            $modelo instanceof Master => Banca::query()
+                ->where('master_id', $modelo->id)
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Banca $hijo): array => [new EntidadRef('banca', (int) $hijo->id), $hijo]),
+            $modelo instanceof Banca => Grupo::query()
+                ->where('banca_id', $modelo->id)
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Grupo $hijo): array => [new EntidadRef('grupo', (int) $hijo->id), $hijo]),
+            $modelo instanceof Grupo => Agencia::query()
+                ->where('grupo_id', $modelo->id)
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Agencia $hijo): array => [new EntidadRef('agencia', (int) $hijo->id), $hijo]),
+            $modelo instanceof Agencia => Taquilla::query()
+                ->where('agencia_id', $modelo->id)
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Taquilla $hijo): array => [new EntidadRef('taquilla', (int) $hijo->id), $hijo]),
+            default => collect(),
+        };
+
+        return $hijos->all();
+    }
+
+    public function entidad(EntidadRef $entidad): ?Model
+    {
+        return match ($entidad->tipo) {
+            'super_master' => SuperMaster::find($entidad->id),
+            'master' => Master::find($entidad->id),
+            'banca' => Banca::find($entidad->id),
+            'grupo' => Grupo::find($entidad->id),
+            'agencia' => Agencia::find($entidad->id),
+            'taquilla' => Taquilla::find($entidad->id),
+            default => null,
+        };
+    }
+
+    private function claveFila(string $padreTipo, int $padreId, string $hijoTipo, int $hijoId): string
+    {
+        return $padreTipo.':'.$padreId.'|'.$hijoTipo.':'.$hijoId;
+    }
+}

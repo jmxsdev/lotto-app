@@ -402,9 +402,24 @@ class JuegoController extends Controller
         $tipo = str_replace('_id', '', (string) array_key_first($entidad));
         $entidadId = (int) $entidad[array_key_first($entidad)];
 
-        $juegos = Juego::where('active', true)->orderBy('id')->get(['id', 'name', 'slug', 'type']);
+        $juegos = Juego::where('active', true)
+            ->with('tipoJuego:id,codigo,nombre,limites_schema')
+            ->orderBy('id')
+            ->get(['id', 'name', 'slug', 'type', 'tipo_id'])
+            ->map(fn (Juego $juego): array => [
+                'id' => $juego->id,
+                'name' => $juego->name,
+                'slug' => $juego->slug,
+                'type' => $juego->type,
+                'tipo_id' => $juego->tipo_id,
+                'tipo' => $juego->tipoJuego !== null ? [
+                    'codigo' => $juego->tipoJuego->codigo,
+                    'nombre' => $juego->tipoJuego->nombre,
+                    'limites_schema' => $juego->tipoJuego->limites_schema,
+                ] : null,
+            ]);
         $claves = collect($juegos)
-            ->flatMap(fn ($juego) => [$juego->id.':bs', $juego->id.':usd'])
+            ->flatMap(fn ($juego) => [$juego['id'].':bs', $juego['id'].':usd'])
             ->all();
 
         $limites = array_fill_keys($claves, null);
@@ -1200,9 +1215,24 @@ class JuegoController extends Controller
         $entidades = $this->entidadesVisiblesPorTipo($user, $tipo, $raiz);
         $ids = $entidades->pluck('id');
 
-        $juegos = Juego::where('active', true)->orderBy('id')->get(['id', 'name', 'slug', 'type']);
+        $juegos = Juego::where('active', true)
+            ->with('tipoJuego:id,codigo,nombre,limites_schema')
+            ->orderBy('id')
+            ->get(['id', 'name', 'slug', 'type', 'tipo_id'])
+            ->map(fn (Juego $juego): array => [
+                'id' => $juego->id,
+                'name' => $juego->name,
+                'slug' => $juego->slug,
+                'type' => $juego->type,
+                'tipo_id' => $juego->tipo_id,
+                'tipo' => $juego->tipoJuego !== null ? [
+                    'codigo' => $juego->tipoJuego->codigo,
+                    'nombre' => $juego->tipoJuego->nombre,
+                    'limites_schema' => $juego->tipoJuego->limites_schema,
+                ] : null,
+            ]);
         $clavesJuego = collect($juegos)
-            ->flatMap(fn ($juego) => [$juego->id.':bs', $juego->id.':usd'])
+            ->flatMap(fn ($juego) => [$juego['id'].':bs', $juego['id'].':usd'])
             ->all();
 
         $limites = [];

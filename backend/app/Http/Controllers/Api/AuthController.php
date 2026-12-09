@@ -9,6 +9,12 @@ use App\Audit\AuditRecorder;
 use App\Audit\AuditRedactor;
 use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
+use App\Models\Agencia;
+use App\Models\Banca;
+use App\Models\Grupo;
+use App\Models\Master;
+use App\Models\SuperMaster;
+use App\Models\Taquilla;
 use App\Models\User;
 use App\Services\ActivacionEfectivaService;
 use Illuminate\Http\Request;
@@ -182,7 +188,73 @@ class AuthController extends Controller
 
         return array_merge($user->toArray(), [
             'permissions' => $this->permissionsFor($user),
+            'entidad' => $this->entidadPayload($user),
         ]);
+    }
+
+    /**
+     * Entidad operadora del usuario para el panel “Mi entidad”.
+     *
+     * @return array{tipo: string, id: int, nombre: string|null, codigo: string|null}|null
+     */
+    private function entidadPayload(User $user): ?array
+    {
+        $entidad = $user->operador?->entidad;
+
+        if ($entidad !== null) {
+            return [
+                'tipo' => $this->tipoDeEntidad($entidad),
+                'id' => (int) $entidad->getKey(),
+                'nombre' => $entidad->getAttribute('name'),
+                'codigo' => $entidad->getAttribute('code'),
+            ];
+        }
+
+        $tipo = match (true) {
+            $user->banca_id !== null => 'banca',
+            $user->grupo_id !== null => 'grupo',
+            $user->agencia_id !== null => 'agencia',
+            $user->taquilla_id !== null => 'taquilla',
+            default => null,
+        };
+
+        if ($tipo === null) {
+            return null;
+        }
+
+        $id = match ($tipo) {
+            'banca' => (int) $user->banca_id,
+            'grupo' => (int) $user->grupo_id,
+            'agencia' => (int) $user->agencia_id,
+            'taquilla' => (int) $user->taquilla_id,
+        };
+
+        $modelo = match ($tipo) {
+            'banca' => Banca::find($id),
+            'grupo' => Grupo::find($id),
+            'agencia' => Agencia::find($id),
+            'taquilla' => Taquilla::find($id),
+        };
+
+        return [
+            'tipo' => $tipo,
+            'id' => $id,
+            'nombre' => $modelo?->getAttribute('name'),
+            'codigo' => $modelo?->getAttribute('code'),
+        ];
+    }
+
+    private function tipoDeEntidad(object $entidad): string
+    {
+        return match (true) {
+            $entidad instanceof SuperMaster => 'super_master',
+            $entidad instanceof Master => 'master',
+            $entidad instanceof Banca => 'banca',
+            $entidad instanceof Grupo => 'grupo',
+            $entidad instanceof Agencia => 'agencia',
+            $entidad instanceof Taquilla => 'taquilla',
+            default => 'desconocida',
+        };
     }
 
     /**

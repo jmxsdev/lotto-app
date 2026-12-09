@@ -10,7 +10,7 @@ class Juego extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name', 'slug', 'type', 'config', 'requires_scraper',
+        'name', 'slug', 'type', 'tipo_id', 'config', 'requires_scraper',
         'scraper_url', 'scraper_class', 'active', 'updated_by',
     ];
 
@@ -23,6 +23,11 @@ class Juego extends Model
         'requires_scraper' => 'boolean',
         'active' => 'boolean',
     ];
+
+    public function tipoJuego()
+    {
+        return $this->belongsTo(TipoJuego::class, 'tipo_id');
+    }
 
     public function updatedByUser()
     {

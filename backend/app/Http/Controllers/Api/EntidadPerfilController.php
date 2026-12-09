@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Master;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
@@ -56,6 +58,8 @@ final class EntidadPerfilController extends Controller
     private function entidad(string $tipo, int $id): Model
     {
         return match ($tipo) {
+            'super_master' => SuperMaster::findOrFail($id),
+            'master' => Master::findOrFail($id),
             'banca' => Banca::findOrFail($id),
             'grupo' => Grupo::findOrFail($id),
             'agencia' => Agencia::findOrFail($id),

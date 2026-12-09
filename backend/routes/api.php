@@ -20,11 +20,13 @@ use App\Http\Controllers\Api\JuegoController;
 use App\Http\Controllers\Api\LogController;
 use App\Http\Controllers\Api\MasterController;
 use App\Http\Controllers\Api\PagoController;
+use App\Http\Controllers\Api\ParticipacionController;
 use App\Http\Controllers\Api\ReleaseController;
 use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\ResultadoController;
 use App\Http\Controllers\Api\TaquillaController;
 use App\Http\Controllers\Api\TicketController;
+use App\Http\Controllers\Api\TipoJuegoController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Middleware\CaptureAuditContext;
 use Illuminate\Support\Facades\Route;
@@ -112,6 +114,23 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         // ==================================================
         Route::get('/entidades/{tipo}/{id}/perfil', [EntidadPerfilController::class, 'show']);
         Route::put('/entidades/{tipo}/{id}/perfil', [EntidadPerfilController::class, 'update']);
+
+        // ==================================================
+        // TIPOS DE JUEGO (F3b-05c; catálogo data-driven)
+        // ==================================================
+        Route::get('/tipos-juego', [TipoJuegoController::class, 'index'])
+            ->middleware('permission:view_juegos');
+        Route::post('/tipos-juego', [TipoJuegoController::class, 'store'])
+            ->middleware('permission:manage_juegos');
+        Route::put('/tipos-juego/{tipoJuego}', [TipoJuegoController::class, 'update'])
+            ->middleware('permission:manage_juegos');
+
+        // ==================================================
+        // PARTICIPACIÓN (D-13; lectura y consulta)
+        // ==================================================
+        Route::get('/entidades/{tipo}/{id}/participacion', [ParticipacionController::class, 'estado']);
+        Route::get('/participaciones/consulta', [ParticipacionController::class, 'consulta']);
+        Route::get('/participaciones/{hijo_tipo}/{hijo_id}/historial', [ParticipacionController::class, 'historial']);
 
         // ==================================================
         // GRUPOS (view para lectura; manage para escritura)

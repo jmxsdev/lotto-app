@@ -40,6 +40,7 @@ class DatabaseSeeder extends Seeder
             TripleTachiraSeeder::class,
             TripleFacilSeeder::class,
             TripleZamoranoSeeder::class,
+            TiposJuegoSeeder::class,
         ]);
     }
 }

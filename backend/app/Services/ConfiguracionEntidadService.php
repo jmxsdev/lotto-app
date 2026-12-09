@@ -26,6 +26,13 @@ use Lotto\Kernel\Identidad\Domain\Nivel;
  */
 final class ConfiguracionEntidadService
 {
+    /** Parámetros que viven en la configuración de entidad. */
+    private const PARAMETROS_ENTIDAD = [
+        ParametroConfiguracion::MonedasPermitidas,
+        ParametroConfiguracion::VigenciaPremios,
+        ParametroConfiguracion::TiempoEliminacion,
+    ];
+
     public function __construct(
         private readonly ResolutorConfiguracion $resolutor,
     ) {}
@@ -38,7 +45,7 @@ final class ConfiguracionEntidadService
         $nodos = $this->nodos($tipo, $entidad);
         $efectiva = [];
 
-        foreach (ParametroConfiguracion::cases() as $parametro) {
+        foreach (self::PARAMETROS_ENTIDAD as $parametro) {
             $valor = $this->resolutor->resolver($nodos, $parametro);
             $efectiva[$parametro->value] = [
                 'valor' => $valor->valor,
@@ -68,6 +75,12 @@ final class ConfiguracionEntidadService
 
             if ($parametro === null) {
                 $errores[$clave] = 'Parámetro de configuración desconocido.';
+
+                continue;
+            }
+
+            if (! in_array($parametro, self::PARAMETROS_ENTIDAD, true)) {
+                $errores[$clave] = 'Parámetro de entidad desconocido. Los límites por juego se configuran en la matriz de límites.';
 
                 continue;
             }
@@ -111,6 +124,8 @@ final class ConfiguracionEntidadService
     private function nodos(string $tipo, Model $entidad): array
     {
         $modelos = match (true) {
+            $entidad instanceof SuperMaster => [$entidad],
+            $entidad instanceof Master => [$entidad->superMaster, $entidad],
             $entidad instanceof Banca => [
                 $entidad->master?->superMaster,
                 $entidad->master,
@@ -193,6 +208,10 @@ final class ConfiguracionEntidadService
         return ConfiguracionEntidad::query()
             ->where('entidad_tipo', $tipo)
             ->where('entidad_id', (int) $entidad->getKey())
+            ->whereIn('clave', array_map(
+                static fn (ParametroConfiguracion $parametro): string => $parametro->value,
+                self::PARAMETROS_ENTIDAD,
+            ))
             ->pluck('valor', 'clave')
             ->all();
     }
