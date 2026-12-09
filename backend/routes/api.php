@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ClaveCierreController;
 use App\Http\Controllers\Api\ComisionController;
 use App\Http\Controllers\Api\ConfiguracionController;
 use App\Http\Controllers\Api\DispositivoController;
+use App\Http\Controllers\Api\EntidadConfiguracionController;
 use App\Http\Controllers\Api\EstadisticaController;
 use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\GrupoController;
@@ -98,6 +99,12 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
             ->only(['store', 'update', 'destroy'])->middleware('permission:manage_bancas');
         Route::patch('/bancas/{banca}/toggle', [BancaController::class, 'toggle'])
             ->name('bancas.toggle')->middleware('permission:manage_bancas');
+
+        // ==================================================
+        // CONFIGURACIÓN HEREDADA (D-04; autorización fina en el controller)
+        // ==================================================
+        Route::get('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'show']);
+        Route::put('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'update']);
 
         // ==================================================
         // GRUPOS (view para lectura; manage para escritura)
