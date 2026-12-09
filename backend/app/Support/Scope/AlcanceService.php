@@ -427,9 +427,9 @@ final class AlcanceService
     {
         $ids = $actor->masterBancaIds();
 
-        return $q->where(function (Builder $query) use ($actor, $ids): void {
+        return $q->where(function (Builder $query) use ($ids): void {
             if ($ids->isEmpty()) {
-                $query->where('created_by', $actor->id);
+                $query->whereRaw('1=0');
 
                 return;
             }
@@ -441,14 +441,13 @@ final class AlcanceService
                         'grupo',
                         fn (Builder $g) => $g->whereIn('banca_id', $ids)
                     )
-                )
-                ->orWhere('created_by', $actor->id);
+                );
         });
     }
 
     private function aplicarUsuariosDeBanca(Builder $q, User $actor, int $bancaId): Builder
     {
-        return $q->where(function (Builder $query) use ($actor, $bancaId): void {
+        return $q->where(function (Builder $query) use ($bancaId): void {
             $query->where('banca_id', $bancaId)
                 ->orWhereHas(
                     'taquilla',
@@ -456,25 +455,22 @@ final class AlcanceService
                         'grupo',
                         fn (Builder $g) => $g->where('banca_id', $bancaId)
                     )
-                )
-                ->orWhere('created_by', $actor->id);
+                );
         });
     }
 
     private function aplicarUsuariosDeGrupo(Builder $q, User $actor, int $grupoId): Builder
     {
-        return $q->where(function (Builder $query) use ($actor, $grupoId): void {
+        return $q->where(function (Builder $query) use ($grupoId): void {
             $query->where('grupo_id', $grupoId)
-                ->orWhereHas('taquilla', fn (Builder $t) => $t->where('grupo_id', $grupoId))
-                ->orWhere('created_by', $actor->id);
+                ->orWhereHas('taquilla', fn (Builder $t) => $t->where('grupo_id', $grupoId));
         });
     }
 
     private function aplicarUsuariosDeAgencia(Builder $q, User $actor, int $agenciaId): Builder
     {
-        return $q->where(function (Builder $query) use ($actor, $agenciaId): void {
-            $query->where('agencia_id', $agenciaId)
-                ->orWhere('created_by', $actor->id);
+        return $q->where(function (Builder $query) use ($agenciaId): void {
+            $query->where('agencia_id', $agenciaId);
         });
     }
 
@@ -542,9 +538,9 @@ final class AlcanceService
         if ($rol === 'master') {
             $ids = $actor->masterBancaIds();
 
-            return $q->where(function (Builder $query) use ($actor, $ids) {
+            return $q->where(function (Builder $query) use ($ids) {
                 if ($ids->isEmpty()) {
-                    $query->where('created_by', $actor->id);
+                    $query->whereRaw('1=0');
 
                     return;
                 }
@@ -556,8 +552,7 @@ final class AlcanceService
                             'grupo',
                             fn (Builder $g) => $g->whereIn('banca_id', $ids)
                         )
-                    )
-                    ->orWhere('created_by', $actor->id);
+                    );
             });
         }
 
@@ -574,8 +569,7 @@ final class AlcanceService
                             'grupo',
                             fn (Builder $g) => $g->where('banca_id', $actor->banca_id)
                         )
-                    )
-                    ->orWhere('created_by', $actor->id);
+                    );
             });
         }
 
@@ -589,8 +583,7 @@ final class AlcanceService
                     ->orWhereHas(
                         'taquilla',
                         fn (Builder $t) => $t->where('grupo_id', $actor->grupo_id)
-                    )
-                    ->orWhere('created_by', $actor->id);
+                    );
             });
         }
 
@@ -600,8 +593,7 @@ final class AlcanceService
             }
 
             return $q->where(function (Builder $query) use ($actor) {
-                $query->where('agencia_id', $actor->agencia_id)
-                    ->orWhere('created_by', $actor->id);
+                $query->where('agencia_id', $actor->agencia_id);
             });
         }
 

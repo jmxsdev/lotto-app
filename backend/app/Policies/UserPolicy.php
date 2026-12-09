@@ -15,8 +15,9 @@ use Lotto\Kernel\Identidad\Domain\Rol;
 /**
  * Autorización jerárquica única para el CRUD de usuarios.
  *
- * Matriz (issue #84): un rol solo gestiona su subárbol y los usuarios que
- * creó (`created_by`), siempre de rango estrictamente menor. Pares y
+ * Matriz (issue #84 + D-01): un rol solo gestiona su subárbol actual,
+ * siempre de rango estrictamente menor. `created_by` es auditoría, no un
+ * grant de acceso. Pares y
  * superiores quedan prohibidos. El `super_master` es intocable para el
  * borrado y su rol nunca se reescribe. Desde D-02 el `super_master` también
  * se acota a su árbol: no conserva un bypass global.
@@ -150,11 +151,10 @@ class UserPolicy
         $subarbol = $this->alcance->usuarioEnSubarbol($actor, $target);
 
         if ($subarbol !== null) {
-            return $subarbol || (int) $target->created_by === (int) $actor->id;
+            return $subarbol;
         }
 
-        return $this->isWithinSubtreeLegacy($actor, $target)
-            || (int) $target->created_by === (int) $actor->id;
+        return $this->isWithinSubtreeLegacy($actor, $target);
     }
 
     /**
