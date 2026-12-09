@@ -15,6 +15,8 @@ class AuditoriaUsuariosTest extends TestCase
 {
     use RefreshDatabase;
 
+    private ?User $actorSuper = null;
+
     private static bool $failAudit = false;
 
     protected function setUp(): void
@@ -38,11 +40,18 @@ class AuditoriaUsuariosTest extends TestCase
 
     private function superMaster(): User
     {
-        return User::factory()->withRole('super_master')->create([
+        if ($this->actorSuper !== null) {
+            return $this->actorSuper;
+        }
+
+        $this->actorSuper = User::factory()->withRole('super_master')->create([
             'name' => 'Super Audit',
             'email' => 'super-audit@test.com',
             'password' => bcrypt('password'),
         ]);
+        $this->superEntityFor($this->actorSuper);
+
+        return $this->actorSuper;
     }
 
     private function auditEvent(string $action): AuditEvent
@@ -89,6 +98,7 @@ class AuditoriaUsuariosTest extends TestCase
     public function test_store_rolls_back_user_when_audit_write_fails(): void
     {
         $actor = $this->superMaster();
+        $banca = Banca::factory()->create();
 
         self::$failAudit = true;
 
@@ -96,7 +106,8 @@ class AuditoriaUsuariosTest extends TestCase
             'user_name' => 'Fallido',
             'user_email' => 'fallido-audit@test.com',
             'user_password' => 'password123',
-            'role' => 'master',
+            'role' => 'banca',
+            'banca_id' => $banca->id,
         ]);
 
         $response->assertStatus(500);
@@ -149,6 +160,7 @@ class AuditoriaUsuariosTest extends TestCase
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('master')->create();
+        $this->masterEntityFor($target);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->deleteJson('/api/v1/users/'.$target->id);
@@ -163,6 +175,7 @@ class AuditoriaUsuariosTest extends TestCase
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('master')->create();
+        $this->masterEntityFor($target);
 
         $response = $this->actingAs($actor, 'sanctum')->deleteJson(
             '/api/v1/users/'.$target->id,
@@ -214,7 +227,9 @@ class AuditoriaUsuariosTest extends TestCase
     public function test_update_role_change_records_role_event_and_no_legacy_log(): void
     {
         $actor = $this->superMaster();
-        $target = User::factory()->withRole('taquilla')->create();
+        $target = User::factory()->withRole('taquilla')->create([
+            'banca_id' => Banca::factory()->create()->id,
+        ]);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, [
@@ -240,7 +255,9 @@ class AuditoriaUsuariosTest extends TestCase
     public function test_update_role_change_without_reason_returns_422_and_keeps_role(): void
     {
         $actor = $this->superMaster();
-        $target = User::factory()->withRole('taquilla')->create();
+        $target = User::factory()->withRole('taquilla')->create([
+            'banca_id' => Banca::factory()->create()->id,
+        ]);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, ['role' => 'master']);
@@ -255,6 +272,7 @@ class AuditoriaUsuariosTest extends TestCase
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('master')->create(['active' => true]);
+        $this->masterEntityFor($target);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, [
@@ -280,6 +298,7 @@ class AuditoriaUsuariosTest extends TestCase
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('master')->create(['active' => true]);
+        $this->masterEntityFor($target);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, ['active' => false]);
@@ -294,6 +313,7 @@ class AuditoriaUsuariosTest extends TestCase
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('master')->create(['active' => false]);
+        $this->masterEntityFor($target);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, ['active' => true]);
@@ -315,6 +335,7 @@ class AuditoriaUsuariosTest extends TestCase
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('master')->create();
+        $this->masterEntityFor($target);
         $oldHash = $target->password;
 
         $response = $this->actingAs($actor, 'sanctum')
@@ -344,6 +365,7 @@ class AuditoriaUsuariosTest extends TestCase
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('master')->create();
+        $this->masterEntityFor($target);
         $oldHash = $target->password;
 
         $response = $this->actingAs($actor, 'sanctum')
@@ -359,6 +381,7 @@ class AuditoriaUsuariosTest extends TestCase
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('master')->create(['name' => 'Nombre Estable']);
+        $this->masterEntityFor($target);
 
         self::$failAudit = true;
 

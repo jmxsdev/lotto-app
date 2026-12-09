@@ -80,7 +80,8 @@ class BancaMasterIdTest extends TestCase
     public function test_update_rechaza_master_id_que_no_es_entidad_master()
     {
         $super = $this->superUser();
-        $banca = Banca::factory()->create(['active' => true, 'master_id' => null]);
+        $master = $this->masterEntityFor($this->masterUser());
+        $banca = Banca::factory()->create(['active' => true, 'master_id' => $master->id]);
 
         $response = $this->actingAs($super, 'sanctum')
             ->putJson('/api/v1/bancas/'.$banca->id, ['master_id' => PHP_INT_MAX]);
@@ -88,7 +89,7 @@ class BancaMasterIdTest extends TestCase
         $response->assertStatus(422)
             ->assertJsonValidationErrors('master_id');
 
-        $this->assertNull($banca->fresh()->master_id);
+        $this->assertSame($master->id, $banca->fresh()->master_id);
     }
 
     public function test_update_acepta_master_id_de_entidad_master()

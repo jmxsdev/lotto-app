@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Master;
+use App\Models\SuperMaster;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -12,7 +13,8 @@ class MasterController extends Controller
     /**
      * Lista entidades master con su usuario operador y sus bancas.
      *
-     * El super_master ve todas; un master ve solo su propia entidad. El panel
+     * El super_master ve los masters de su árbol; un master ve solo su propia
+     * entidad. El panel
      * usa este endpoint para el select de master de una banca y para la página
      * de masters. Otros roles con `view_users` no listan masters.
      */
@@ -21,7 +23,11 @@ class MasterController extends Controller
         $user = $request->user();
 
         if ($user->hasRole('super_master')) {
-            $query = Master::query();
+            $super = $user->operador?->entidad;
+
+            $query = $super instanceof SuperMaster
+                ? Master::query()->where('super_master_id', $super->id)
+                : Master::query()->whereRaw('1=0');
         } elseif ($user->hasRole('master') && $user->master_entity_id !== null) {
             $query = Master::query()->whereKey($user->master_entity_id);
         } else {

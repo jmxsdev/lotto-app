@@ -9,6 +9,7 @@ use App\Models\ExchangeRate;
 use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
+use App\Models\Master;
 use App\Models\Resultado;
 use App\Models\Taquilla;
 use App\Models\User;
@@ -26,6 +27,21 @@ class ApuestaTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->seed(JuegoAnimalitosSeeder::class);
+    }
+
+    /**
+     * Taquilla colgada del super sembrado (D-02: el super solo ve su árbol).
+     */
+    private function taquillaDelSuper(): Taquilla
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $superEntity = $super->operador?->entidad;
+
+        $master = Master::factory()->create(['super_master_id' => $superEntity->id]);
+        $banca = Banca::factory()->create(['master_id' => $master->id]);
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
+
+        return Taquilla::factory()->create(['grupo_id' => $grupo->id]);
     }
 
     public function test_taquilla_puede_crear_apuesta()
@@ -397,7 +413,7 @@ class ApuestaTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $taquilla = Taquilla::factory()->create();
+        $taquilla = $this->taquillaDelSuper();
 
         Apuesta::create([
             'taquilla_id' => $taquilla->id,
@@ -797,7 +813,7 @@ class ApuestaTest extends TestCase
         $user = User::where('email', 'super@lotto.com')->first();
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $taquilla = Taquilla::factory()->create();
+        $taquilla = $this->taquillaDelSuper();
         $taquilla->update(['mac_address' => 'AA:BB:CC:DD:EE:FF']);
 
         // Resultado con "Delfin" (sin acento) y apuesta "Delfín" (con acento):

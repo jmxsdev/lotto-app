@@ -25,6 +25,8 @@ class AuditoriaTaquillaTest extends TestCase
 {
     use RefreshDatabase;
 
+    private ?User $actorSuper = null;
+
     private static bool $failAudit = false;
 
     protected function setUp(): void
@@ -48,10 +50,17 @@ class AuditoriaTaquillaTest extends TestCase
 
     private function superMaster(): User
     {
-        return User::factory()->withRole('super_master')->create([
+        if ($this->actorSuper !== null) {
+            return $this->actorSuper;
+        }
+
+        $this->actorSuper = User::factory()->withRole('super_master')->create([
             'name' => 'Super Taquilla',
             'email' => 'super-taquilla@test.com',
         ]);
+        $this->superEntityFor($this->actorSuper);
+
+        return $this->actorSuper;
     }
 
     /**

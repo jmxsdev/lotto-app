@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agencia;
 use App\Models\Apuesta;
 use App\Models\Banca;
 use App\Models\Grupo;
@@ -17,9 +18,10 @@ use Tests\TestCase;
 /**
  * BE-04 WU-3 — autorización de `/tickets` por capability (matriz final).
  *
- * `agencia` no recibe `create_apuesta` (d,v sin create), así que todas las
- * rutas de tickets le responden 403. Esto mantiene cerrada la fuga de filas:
- * `AlcanceService::applyToTickets()` no filtra tickets para `agencia`.
+ * `agencia` recibe `view_apuestas` (lectura) pero no `create_apuesta`, así
+ * que puede listar y ver tickets de su agencia y no puede crearlos ni
+ * anularlos. D-03 cierra la fuga de filas: `applyToTickets()` filtra la
+ * agencia por `taquilla.agencia_id`.
  *
  * Los cuatro roles operativos (master, banca, grupo, taquilla) conservan el
  * acceso efectivo previo; el scoping de filas no cambia.
@@ -130,20 +132,53 @@ class TicketsAuthorizationTest extends TestCase
         ];
     }
 
-    public function test_agencia_no_accede_a_ninguna_ruta_de_tickets(): void
+    public function test_agencia_lee_su_arbol_y_no_crea_ni_anula(): void
     {
-        $agencia = User::factory()->withRole('agencia')->create();
+        $agencia = Agencia::factory()->create();
         $taquilla = Taquilla::factory()->create([
             'grupo_id' => Grupo::factory()->create()->id,
+            'agencia_id' => $agencia->id,
             'active' => true,
         ]);
-        $ticket = $this->ticket($taquilla, 'AGENCIA-FORBIDDEN');
+        $user = User::factory()->withRole('agencia')->create([
+            'banca_id' => $taquilla->grupo->banca_id,
+            'grupo_id' => $taquilla->grupo_id,
+            'agencia_id' => $agencia->id,
+        ]);
 
-        $this->actingAs($agencia, 'sanctum')
-            ->getJson('/api/v1/tickets')
+        $propio = $this->ticket($taquilla, 'AGENCIA-OWN');
+
+        $otraAgencia = Agencia::factory()->create();
+        $taquillaAjena = Taquilla::factory()->create([
+            'grupo_id' => Grupo::factory()->create()->id,
+            'agencia_id' => $otraAgencia->id,
+            'active' => true,
+        ]);
+        $ajeno = $this->ticket($taquillaAjena, 'AGENCIA-FOREIGN');
+
+        $ids = collect(
+            $this->actingAs($user, 'sanctum')
+                ->getJson('/api/v1/tickets?per_page=100')
+                ->assertOk()
+                ->json('data.data'),
+        )->pluck('id')->all();
+
+        $this->assertContains($propio->id, $ids);
+        $this->assertNotContains($ajeno->id, $ids);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/v1/tickets/'.$propio->id)
+            ->assertOk();
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/v1/tickets/'.$ajeno->id)
             ->assertForbidden();
 
-        $this->actingAs($agencia, 'sanctum')
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/v1/tickets/ganadores?fecha='.now()->format('Y-m-d'))
+            ->assertOk();
+
+        $this->actingAs($user, 'sanctum')
             ->postJson('/api/v1/tickets', [
                 'lines' => [
                     [
@@ -156,15 +191,11 @@ class TicketsAuthorizationTest extends TestCase
             ])
             ->assertForbidden();
 
-        $this->actingAs($agencia, 'sanctum')
-            ->getJson('/api/v1/tickets/ganadores?fecha='.now()->format('Y-m-d'))
+        $this->actingAs($user, 'sanctum')
+            ->deleteJson('/api/v1/tickets/'.$propio->id, ['motivo' => 'prueba'])
             ->assertForbidden();
 
-        $this->actingAs($agencia, 'sanctum')
-            ->deleteJson('/api/v1/tickets/'.$ticket->id, ['motivo' => 'prueba'])
-            ->assertForbidden();
-
-        $this->assertNotSoftDeleted('tickets', ['id' => $ticket->id]);
+        $this->assertNotSoftDeleted('tickets', ['id' => $propio->id]);
     }
 
     #[DataProvider('rolesOperativos')]

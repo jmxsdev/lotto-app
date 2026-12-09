@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agencia;
 use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\Grupo;
+use App\Models\Master;
+use App\Models\SuperMaster;
+use App\Models\Taquilla;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -34,7 +38,13 @@ class AuditoriaLecturaTest extends TestCase
 
     private function userWithRole(string $role, array $attributes = []): User
     {
-        return User::factory()->withRole($role)->create($attributes);
+        $user = User::factory()->withRole($role)->create($attributes);
+
+        if ($role === 'super_master') {
+            $this->superEntityFor($user);
+        }
+
+        return $user;
     }
 
     /**
@@ -70,14 +80,22 @@ class AuditoriaLecturaTest extends TestCase
         return collect($response->json('data'))->pluck('id')->all();
     }
 
-    public function test_super_master_ve_todas_las_bancas_y_los_eventos_globales(): void
+    public function test_super_master_ve_su_arbol_y_los_eventos_globales(): void
     {
         $super = $this->userWithRole('super_master');
-        $bancaA = Banca::factory()->create();
-        $bancaB = Banca::factory()->create();
+        $superId = $super->operador->entidad->id;
+        $masterA = Master::factory()->create(['super_master_id' => $superId]);
+        $masterB = Master::factory()->create(['super_master_id' => $superId]);
+        $bancaA = Banca::factory()->create(['master_id' => $masterA->id]);
+        $bancaB = Banca::factory()->create(['master_id' => $masterB->id]);
+
+        $otroSuper = SuperMaster::factory()->create();
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        $bancaAjena = Banca::factory()->create(['master_id' => $masterAjeno->id]);
 
         $eventA = $this->event(['banca_id' => $bancaA->id]);
         $eventB = $this->event(['banca_id' => $bancaB->id]);
+        $eventoAjeno = $this->event(['banca_id' => $bancaAjena->id]);
         $global = $this->event(['action' => 'exchange_rate.updated', 'banca_id' => null]);
 
         $response = $this->actingAs($super, 'sanctum')->getJson('/api/v1/audit-events');
@@ -119,27 +137,143 @@ class AuditoriaLecturaTest extends TestCase
         $this->assertNull($vacio->json('next_cursor'));
     }
 
-    #[DataProvider('rolesSinAcceso')]
-    public function test_roles_sin_permiso_reciben_403(string $role): void
+    public function test_usuario_sin_rol_recibe_403(): void
     {
-        $user = $this->userWithRole($role);
+        $user = User::factory()->create();
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/audit-events')
             ->assertStatus(403);
     }
 
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function rolesSinAcceso(): array
+    public function test_banca_ve_solo_su_banca(): void
     {
-        return [
-            'banca' => ['banca'],
-            'grupo' => ['grupo'],
-            'agencia' => ['agencia'],
-            'taquilla' => ['taquilla'],
-        ];
+        $banca = Banca::factory()->create();
+        $usuario = $this->userWithRole('banca', ['banca_id' => $banca->id]);
+
+        $propio = $this->event(['banca_id' => $banca->id]);
+        $this->event(['banca_id' => Banca::factory()->create()->id]);
+        $this->event(['banca_id' => null]);
+
+        $response = $this->actingAs($usuario, 'sanctum')->getJson('/api/v1/audit-events');
+
+        $response->assertOk();
+        $this->assertSame([$propio->id], collect($response->json('data'))->pluck('id')->all());
+    }
+
+    public function test_grupo_ve_solo_su_grupo(): void
+    {
+        $banca = Banca::factory()->create();
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
+        $usuario = $this->userWithRole('grupo', [
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+        ]);
+
+        $propio = $this->event([
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+        ]);
+        $this->event(['banca_id' => $banca->id]);
+        $this->event([
+            'banca_id' => $banca->id,
+            'grupo_id' => Grupo::factory()->create(['banca_id' => $banca->id])->id,
+        ]);
+
+        $response = $this->actingAs($usuario, 'sanctum')->getJson('/api/v1/audit-events');
+
+        $response->assertOk();
+        $this->assertSame([$propio->id], collect($response->json('data'))->pluck('id')->all());
+    }
+
+    public function test_agencia_ve_solo_su_agencia(): void
+    {
+        $banca = Banca::factory()->create();
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
+        $agencia = Agencia::factory()->create(['grupo_id' => $grupo->id]);
+        $usuario = $this->userWithRole('agencia', [
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
+        ]);
+
+        $propio = $this->event([
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
+        ]);
+        $this->event([
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+        ]);
+        $this->event([
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'agencia_id' => Agencia::factory()->create(['grupo_id' => $grupo->id])->id,
+        ]);
+
+        $response = $this->actingAs($usuario, 'sanctum')->getJson('/api/v1/audit-events');
+
+        $response->assertOk();
+        $this->assertSame([$propio->id], collect($response->json('data'))->pluck('id')->all());
+    }
+
+    public function test_taquilla_ve_solo_su_taquilla(): void
+    {
+        $banca = Banca::factory()->create();
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
+        $agencia = Agencia::factory()->create(['grupo_id' => $grupo->id]);
+        $taquilla = Taquilla::factory()->create([
+            'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
+            'mac_address' => 'AA:BB:CC:DD:EE:FF',
+            'active' => true,
+        ]);
+        $usuario = $this->userWithRole('taquilla', [
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
+            'taquilla_id' => $taquilla->id,
+        ]);
+
+        $propio = $this->event([
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
+            'taquilla_id' => $taquilla->id,
+        ]);
+        $this->event([
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
+        ]);
+        $this->event([
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
+            'taquilla_id' => Taquilla::factory()->create([
+                'grupo_id' => $grupo->id,
+                'agencia_id' => $agencia->id,
+            ])->id,
+        ]);
+
+        $response = $this->withHeaders(['X-Device-MAC' => 'AA:BB:CC:DD:EE:FF'])
+            ->actingAs($usuario, 'sanctum')
+            ->getJson('/api/v1/audit-events');
+
+        $response->assertOk();
+        $this->assertSame([$propio->id], collect($response->json('data'))->pluck('id')->all());
+    }
+
+    public function test_nivel_sin_vinculo_ve_vacio(): void
+    {
+        $usuario = $this->userWithRole('banca');
+        $this->event(['banca_id' => Banca::factory()->create()->id]);
+
+        $response = $this->actingAs($usuario, 'sanctum')->getJson('/api/v1/audit-events');
+
+        $response->assertOk();
+        $this->assertSame([], $response->json('data'));
     }
 
     public function test_cursor_pagina_en_orden_desc_con_desempate_por_id(): void

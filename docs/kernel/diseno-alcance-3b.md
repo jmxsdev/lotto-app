@@ -50,6 +50,8 @@ alcance y `PoliticaAlcance` ya decide por árbol.
 | `app/Support/Scope/AlcanceService.php` | `entidadesVisibles` e `idsPorTipo`: super → ids de su árbol. |
 | `app/Support/Scope/AlcanceService.php` | `bancasParaComisiones`: super → ids de sus bancas (nunca `null` global). |
 | `app/Support/Scope/AlcanceService.php` | `applyToAuditoria`: super → eventos de sus bancas (D-06). |
+| `AgenciaController`, `GrupoController`, `TaquillaController`, `CierreController`, `JuegoController` | Reemplazar los `hasRole('super_master') → return` por `puedeGestionar`/`alcanceDeEntidad`/`puedeOperarTaquilla`; el super deja de saltarse la cadena. |
+| `MasterController@index` | Super → masters de su entidad; sin operador → lista vacía. |
 
 ### Tests
 
@@ -72,6 +74,39 @@ alcance y `PoliticaAlcance` ya decide por árbol.
   fallbacks de usuarios. Es una decisión aparte; F3b-01 no la mezcla.
 - Los tests que usan un super sin operador pasan a fail-closed; se actualizan
   para crear el operador cuando el caso lo necesite.
+
+### Ajustes surgidos al implementar
+
+1. **Controladores fuera de `AlcanceService`.** La revisión encontró bypasses
+   `hasRole('super_master') → return` en `AgenciaController`,
+   `GrupoController`, `TaquillaController`, `CierreController`,
+   `JuegoController` y `MasterController`. D-02 no se cumple si el super puede
+   gestionar una entidad fuera de su árbol aunque el listado esté filtrado, así
+   que el slice los reemplaza por las decisiones del servicio.
+2. **Tickets comparten el contrato antes de F3b-02.** `TICKETS` incorpora
+   `agencia` y `super_master` en F3b-01 para que `ticketVisible` no convierta a
+   la agencia en “sin acceso” durante el slice intermedio. F3b-02 conserva el
+   cambio de gates HTTP y la cobertura de `TicketController`.
+3. **Fixtures de dos árboles.** El helper `TestCase::superEntityFor()` crea
+   `SuperMaster` + `Operador` para los tests que necesitan un super con árbol;
+   `masterEntityFor()` sigue usando el primer `SuperMaster` para que los
+   fixtures existentes cuelguen del super sembrado.
+4. **`Alcance::para` ya era correcto.** No se tocó el kernel: la regla de
+   subárbol ya existía; el trabajo fue alinear la app (policies, servicio,
+   controladores y tests).
+5. **Historial con taquillas soft-deleted.** Los filtros de super para
+   apuestas, tickets y cierres usan `whereHas('taquilla', withTrashed())`;
+   sin eso, la cascada de borrado de un local rompía los reportes históricos
+   (ventas por máquina/local y relación de tickets). Las entidades de
+   catálogo (bancas, grupos, agencias, taquillas) sí excluyen las borradas.
+6. **`POST /users role=master`.** Sin un binding de árbol, D-02 no puede
+   autorizar el alta: el endpoint queda 403 hasta que F4 cree la entidad
+   `masters` y su operador. Coincide con F2-b y se documenta en los tests del
+   panel de masters.
+7. **Fixture por defecto de `MasterFactory`.** Los tests que crean un super
+   con `superEntityFor()` dejan ese super como destino de los masters sin
+   `super_master_id` explícito; el helper se resetea en cada `setUp` y no
+   afecta a producción ni a tests que no crean un super.
 
 ## F3b-02 — D-03: tickets siguen el árbol actual
 

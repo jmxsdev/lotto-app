@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -14,9 +15,10 @@ use Tests\TestCase;
 /**
  * CORRECCIÓN DE AUDITORÍA (P4) — creación/validación de taquillas robusta.
  *
- * El camino de creación y validación de taquillas debe devolver 422 (nunca
- * 404/500 ni TypeError) cuando el contexto padre (grupo/local/banca) está
- * ausente o soft-deleted, preservando el camino de éxito con jerarquía viva.
+ * El camino de creación y validación de taquillas nunca debe devolver 500 ni
+ * TypeError cuando el contexto padre (grupo/local/banca) está ausente o
+ * soft-deleted. Desde D-02 un padre soft-deleted queda fuera del árbol y la
+ * respuesta es 403; con jerarquía viva el camino de éxito no cambia.
  */
 class TaquillaStoreTest extends TestCase
 {
@@ -34,6 +36,29 @@ class TaquillaStoreTest extends TestCase
         $super->assignRole('super_master');
 
         return $super;
+    }
+
+    /**
+     * Jerarquía viva colgada del super sembrado (D-02).
+     *
+     * @return array{0: Banca, 1: Grupo, 2: Agencia, 3: Taquilla}
+     */
+    private function jerarquiaDelSuper(): array
+    {
+        $super = $this->superUser();
+        $master = Master::factory()->create([
+            'super_master_id' => $super->operador->entidad->id,
+        ]);
+        $banca = Banca::factory()->create(['master_id' => $master->id, 'active' => true]);
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
+        $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
+        $taquilla = Taquilla::factory()->create([
+            'grupo_id' => $grupo->id,
+            'agencia_id' => $local->id,
+            'active' => true,
+        ]);
+
+        return [$banca, $grupo, $local, $taquilla];
     }
 
     private function agenciaUser(): User
@@ -205,25 +230,18 @@ class TaquillaStoreTest extends TestCase
     // UPDATE CON GRUPO SOFT-DELETED → 422, sin TypeError/500
     // ==================================================
 
-    public function test_update_con_grupo_soft_deleted_devuelve_422_sin_500()
+    public function test_update_con_grupo_soft_deleted_no_muta_ni_da_500()
     {
-        $banca = Banca::factory()->create(['active' => true]);
-        $grupo = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
-        $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
-        $taquilla = Taquilla::factory()->create([
-            'grupo_id' => $grupo->id,
-            'agencia_id' => $local->id,
-            'active' => true,
-        ]);
+        [, $grupo, , $taquilla] = $this->jerarquiaDelSuper();
 
         $grupo->delete();
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/taquillas/'.$taquilla->id, ['vigencia_premios' => 3]);
 
-        $response->assertStatus(422);
+        // El padre soft-deleted queda fuera del árbol activo (D-02).
+        $response->assertStatus(403);
 
-        // El fallo de validación no debe mutar la taquilla.
         $this->assertNull($taquilla->fresh()->vigencia_premios);
     }
 
@@ -231,14 +249,11 @@ class TaquillaStoreTest extends TestCase
     // GRUPO SIN BANCA VIVA → 422 (nunca 500)
     // ==================================================
 
-    public function test_grupo_vivo_sin_banca_devuelve_422()
+    public function test_grupo_vivo_sin_banca_no_da_500()
     {
         // grupos.banca_id es NOT NULL con FK cascade, por lo que el estado
-        // "sin banca válida" se materializa soft-deleteando la banca: el
-        // grupo sigue vivo pero $grupo->banca resuelve null.
-        $banca = Banca::factory()->create(['active' => true]);
-        $grupo = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
-        $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
+        // "sin banca válida" se materializa soft-deleteando la banca.
+        [$banca, $grupo, $local] = $this->jerarquiaDelSuper();
 
         $banca->delete();
 
@@ -253,8 +268,8 @@ class TaquillaStoreTest extends TestCase
                 'user_password' => 'password123',
             ]);
 
-        $response->assertStatus(422)
-            ->assertJsonPath('message', 'El grupo no tiene una banca válida.');
+        // El padre soft-deleted queda fuera del árbol activo (D-02).
+        $response->assertStatus(403);
 
         $this->assertDatabaseMissing('taquillas', ['code' => 'TSB01']);
     }

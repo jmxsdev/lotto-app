@@ -2,6 +2,12 @@
 
 namespace App\Policies;
 
+use App\Models\Agencia;
+use App\Models\Banca;
+use App\Models\Grupo;
+use App\Models\Master;
+use App\Models\SuperMaster;
+use App\Models\Taquilla;
 use App\Models\User;
 use App\Support\Scope\AlcanceService;
 use Lotto\Kernel\Identidad\Domain\Rol;
@@ -12,7 +18,8 @@ use Lotto\Kernel\Identidad\Domain\Rol;
  * Matriz (issue #84): un rol solo gestiona su subárbol y los usuarios que
  * creó (`created_by`), siempre de rango estrictamente menor. Pares y
  * superiores quedan prohibidos. El `super_master` es intocable para el
- * borrado y su rol nunca se reescribe.
+ * borrado y su rol nunca se reescribe. Desde D-02 el `super_master` también
+ * se acota a su árbol: no conserva un bypass global.
  */
 class UserPolicy
 {
@@ -27,10 +34,6 @@ class UserPolicy
             return true;
         }
 
-        if ($this->isSuperMaster($actor)) {
-            return true;
-        }
-
         return $this->canManageTarget($actor, $target);
     }
 
@@ -40,10 +43,6 @@ class UserPolicy
         // lectura de su propio usuario).
         if ($actor->id === $target->id) {
             return ! $actor->hasRole('taquilla');
-        }
-
-        if ($this->isSuperMaster($actor)) {
-            return true;
         }
 
         return $this->canManageTarget($actor, $target);
@@ -61,10 +60,6 @@ class UserPolicy
             return false;
         }
 
-        if ($this->isSuperMaster($actor)) {
-            return true;
-        }
-
         return $this->canManageTarget($actor, $target);
     }
 
@@ -77,11 +72,6 @@ class UserPolicy
 
         if ($rank === null) {
             return false;
-        }
-
-        // El super_master conserva la creación global (incluido otro super).
-        if ($this->isSuperMaster($actor)) {
-            return true;
         }
 
         $actorRank = $this->roleRank($actor->primaryRole());
@@ -172,6 +162,10 @@ class UserPolicy
      */
     private function isWithinSubtreeLegacy(User $actor, User $target): bool
     {
+        if ($actor->hasRole('super_master')) {
+            return $this->superCanAccessTarget($actor, $target);
+        }
+
         if ($actor->hasRole('master')) {
             $bancaId = $this->bancaIdOf($target);
 
@@ -219,8 +213,8 @@ class UserPolicy
      */
     private function bindingWithinScopeLegacy(User $actor, array $data, ?User $target): bool
     {
-        if ($this->isSuperMaster($actor)) {
-            return true;
+        if ($actor->hasRole('super_master')) {
+            return $this->superCanAccessBindings($actor, $data, $target);
         }
 
         $bancaId = $this->bindingValue($data, 'banca_id', $target, fn (User $u) => $this->bancaIdOf($u));
@@ -257,6 +251,113 @@ class UserPolicy
         }
 
         return $target !== null ? $resolver($target) : null;
+    }
+
+    /**
+     * Id del nodo `SuperMaster` del actor, o null si no es un super con
+     * operador activo. Sin operador no hay árbol y el alcance es vacío.
+     */
+    private function superIdOf(User $actor): ?int
+    {
+        if (! $actor->hasRole('super_master')) {
+            return null;
+        }
+
+        $entidad = $actor->operador?->entidad;
+
+        return $entidad instanceof SuperMaster ? (int) $entidad->id : null;
+    }
+
+    /**
+     * ¿El usuario cuelga del árbol del super?
+     */
+    private function superCanAccessTarget(User $actor, User $target): bool
+    {
+        $superId = $this->superIdOf($actor);
+
+        if ($superId === null) {
+            return false;
+        }
+
+        $entidad = $target->operador?->entidad;
+
+        if ($entidad instanceof Master) {
+            return (int) $entidad->super_master_id === $superId;
+        }
+
+        if ($entidad instanceof SuperMaster) {
+            return (int) $entidad->id === $superId;
+        }
+
+        $bancaId = $this->bancaIdOf($target);
+
+        return $bancaId !== null
+            && Banca::query()
+                ->whereKey($bancaId)
+                ->whereHas('master', fn ($q) => $q->where('super_master_id', $superId))
+                ->exists();
+    }
+
+    /**
+     * ¿Los vínculos del alta/edición caen dentro del árbol del super?
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function superCanAccessBindings(User $actor, array $data, ?User $target): bool
+    {
+        $superId = $this->superIdOf($actor);
+
+        if ($superId === null) {
+            return false;
+        }
+
+        $bancaId = $this->bindingValue($data, 'banca_id', $target, fn (User $u) => $this->bancaIdOf($u));
+
+        if ($bancaId !== null) {
+            return Banca::query()
+                ->whereKey($bancaId)
+                ->whereHas('master', fn ($q) => $q->where('super_master_id', $superId))
+                ->exists();
+        }
+
+        $grupoId = $this->bindingValue($data, 'grupo_id', $target, fn (User $u) => $this->grupoIdOf($u));
+
+        if ($grupoId !== null) {
+            return Grupo::query()
+                ->whereKey($grupoId)
+                ->whereHas('banca.master', fn ($q) => $q->where('super_master_id', $superId))
+                ->exists();
+        }
+
+        $agenciaId = $this->bindingValue($data, 'agencia_id', $target, fn (User $u) => $this->agenciaIdOf($u));
+
+        if ($agenciaId !== null) {
+            return Agencia::query()
+                ->whereKey($agenciaId)
+                ->whereHas('grupo.banca.master', fn ($q) => $q->where('super_master_id', $superId))
+                ->exists();
+        }
+
+        $taquillaId = $this->bindingValue(
+            $data,
+            'taquilla_id',
+            $target,
+            fn (User $u) => $u->taquilla_id !== null ? (int) $u->taquilla_id : null,
+        );
+
+        if ($taquillaId !== null) {
+            return Taquilla::query()
+                ->whereKey($taquillaId)
+                ->whereHas('grupo.banca.master', fn ($q) => $q->where('super_master_id', $superId))
+                ->exists();
+        }
+
+        // Un usuario master no lleva vínculo de entidad: se resuelve por su
+        // operador, si existe.
+        $entidad = $target?->operador?->entidad;
+
+        return $entidad instanceof Master
+            && (int) $entidad->super_master_id === $superId;
     }
 
     private function bancaIdOf(User $user): ?int
@@ -333,10 +434,5 @@ class UserPolicy
         } catch (\ValueError) {
             return null;
         }
-    }
-
-    private function isSuperMaster(User $user): bool
-    {
-        return $user->hasRole('super_master');
     }
 }

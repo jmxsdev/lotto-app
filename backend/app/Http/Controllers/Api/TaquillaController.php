@@ -594,8 +594,12 @@ class TaquillaController extends Controller
             abort(404, 'Grupo no encontrado.');
         }
 
-        // Super Master puede todo
+        // Super Master solo dentro de su árbol (D-02)
         if ($user->hasRole('super_master')) {
+            if (! $this->alcance->puedeGestionar($user, 'grupo', $grupo)) {
+                abort(403, 'No tienes acceso a este grupo.');
+            }
+
             return;
         }
 
@@ -652,8 +656,12 @@ class TaquillaController extends Controller
             abort(404, 'Agencia no encontrada.');
         }
 
-        // Super Master puede todo
+        // Super Master solo dentro de su árbol (D-02)
         if ($user->hasRole('super_master')) {
+            if (! $this->alcance->puedeGestionar($user, 'agencia', $agencia)) {
+                abort(403, 'No tienes acceso a esta agencia.');
+            }
+
             return;
         }
 

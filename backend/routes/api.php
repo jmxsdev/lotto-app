@@ -203,32 +203,34 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         });
 
         // ==================================================
-        // AUDITORÍA — export CSV (export_audit: master vía matriz;
-        // super_master por bypass) con los mismos filtros y scope que la
-        // lectura. La ruta estática va antes del grupo de lectura.
+        // AUDITORÍA — export CSV (export_audit: todos los roles con
+        // vínculo vía matriz; super_master por bypass) con los mismos filtros
+        // y scope que la lectura. La ruta estática va antes del grupo.
         // ==================================================
         Route::get('/audit-events/export', [AuditEventController::class, 'export'])
             ->middleware('permission:export_audit');
 
         // ==================================================
-        // AUDITORÍA — lectura con cursor (view_audit: master vía matriz;
-        // super_master por bypass). El scope de filas lo acota
-        // AlcanceService::applyToAuditoria.
+        // AUDITORÍA — lectura con cursor (view_audit: todos los roles con
+        // vínculo vía matriz; super_master por bypass). El scope de filas lo
+        // acota AlcanceService::applyToAuditoria (D-06).
         // ==================================================
         Route::middleware(['permission:view_audit'])->group(function () {
             Route::get('/audit-events', [AuditEventController::class, 'index']);
         });
 
         // ==================================================
-        // TICKETS — gate de capability `create_apuesta`: agencia queda fuera
-        // (sin ese permiso) para no despertar el scoping de filas, que no la
-        // filtra. master/banca/grupo/taquilla conservan el acceso previo.
+        // TICKETS — lectura: view_apuestas (incluye agencia, D-03);
+        // alta/anulación: create_apuesta (agencia queda fuera).
         // ==================================================
-        Route::middleware(['permission:create_apuesta'])->group(function () {
+        Route::middleware(['permission:view_apuestas'])->group(function () {
             Route::get('/tickets', [TicketController::class, 'index']);
-            Route::post('/tickets', [TicketController::class, 'store']);
             Route::get('/tickets/ganadores', [TicketController::class, 'ganadores']);
             Route::get('/tickets/{ticket}', [TicketController::class, 'show']);
+        });
+
+        Route::middleware(['permission:create_apuesta'])->group(function () {
+            Route::post('/tickets', [TicketController::class, 'store']);
             Route::delete('/tickets/{ticket}', [TicketController::class, 'destroy']);
         });
 

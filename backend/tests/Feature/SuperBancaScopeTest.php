@@ -9,6 +9,7 @@ use App\Models\ExchangeRate;
 use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
+use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -21,7 +22,8 @@ use Tests\TestCase;
  *
  * El rol master deja de ser global: ve SOLO sus bancas (bancas.master_id = user.id)
  * y su descendencia. Un master sin bancas asignadas ve NADA (whereRaw('1=0'),
- * nunca global). super_master sigue viendo todo. Los roles inferiores
+ * nunca global). Desde D-02, super_master también se acota a su árbol: ve
+ * SOLO las bancas que cuelgan de su entidad. Los roles inferiores
  * (banca/grupo/agencia) no cambian (regresión).
  */
 class SuperBancaScopeTest extends TestCase
@@ -380,21 +382,30 @@ class SuperBancaScopeTest extends TestCase
     }
 
     // ==================================================
-    // SUPER MASTER SIGUE GLOBAL
+    // SUPER MASTER ACOTADO A SU ÁRBOL (D-02)
     // ==================================================
 
-    public function test_super_master_sigue_viendo_todo()
+    public function test_super_master_ve_solo_su_arbol()
     {
         $super = $this->superUser();
-        $this->crearJerarquia('Propia', $this->masterEntityFor($this->masterUser())->id);
-        $this->crearJerarquia('Ajena');
+        $propia = $this->crearJerarquia('Propia', $this->masterEntityFor($this->masterUser())->id);
+
+        $otroSuper = $this->superEntityFor(
+            User::factory()->withRole('super_master')->create(),
+        );
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        $ajena = $this->crearJerarquia('Ajena', $masterAjeno->id);
 
         $response = $this->actingAs($super, 'sanctum')
             ->getJson('/api/v1/bancas');
 
         $response->assertStatus(200);
-        // Todas las bancas: las 2 creadas + BT001 del seeder
-        $this->assertGreaterThanOrEqual(3, count($response->json()));
+
+        $ids = collect($response->json())->pluck('id')->all();
+
+        $this->assertContains($propia['banca']->id, $ids);
+        $this->assertContains((int) Banca::where('code', 'BT001')->value('id'), $ids);
+        $this->assertNotContains($ajena['banca']->id, $ids);
     }
 
     // ==================================================

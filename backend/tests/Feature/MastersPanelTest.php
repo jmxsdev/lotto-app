@@ -24,6 +24,9 @@ use Tests\TestCase;
  * - El filtro role con un valor inválido → 422.
  * - El super puede desvincular una banca de un master (PUT /bancas/{id} con
  *   master_id null), flujo usado por la página.
+ *
+ * F2-b/D-02: `POST /users role=master` queda fail-closed (403) hasta que F4
+ * cree la entidad `masters` y su operador con un vínculo de árbol.
  */
 class MastersPanelTest extends TestCase
 {
@@ -55,6 +58,7 @@ class MastersPanelTest extends TestCase
     {
         $master = User::factory()->create(['email' => $email, 'active' => true]);
         $master->assignRole('master');
+        $this->masterEntityFor($master);
 
         return $master;
     }
@@ -94,39 +98,33 @@ class MastersPanelTest extends TestCase
         $this->assertFalse($emails->contains('taquilla@lotto.com'));
     }
 
-    public function test_super_master_crea_un_master_sin_banca()
+    public function test_post_users_master_queda_bloqueado_hasta_f4()
     {
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/users', $this->payloadMaster('master-creado@test.com'));
 
-        $response->assertStatus(201)
-            ->assertJsonPath('role', 'master');
+        $response->assertStatus(403);
 
-        $creado = User::where('email', 'master-creado@test.com')->firstOrFail();
-
-        $this->assertDatabaseHas('users', [
+        $this->assertDatabaseMissing('users', [
             'email' => 'master-creado@test.com',
-            'banca_id' => null,
         ]);
-        $this->assertTrue($creado->hasRole('master'));
     }
 
     /**
      * La creación de la entidad `masters` y su operador todavía no está
-     * implementada: `POST /users` con role master solo crea el usuario. El caso
-     * de uso completo se implementará en la capa de identidad.
+     * implementada (F4): sin vínculo de árbol no se puede autorizar el alta.
      */
-    public function test_post_users_master_no_crea_entidad_ni_operador_en_f2()
+    public function test_post_users_master_no_crea_entidad_ni_operador()
     {
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/users', $this->payloadMaster('master-sin-entidad@test.com'));
 
-        $response->assertStatus(201);
+        $response->assertStatus(403);
 
-        $creado = User::where('email', 'master-sin-entidad@test.com')->firstOrFail();
-
-        $this->assertDatabaseMissing('masters', ['code' => 'M-'.$creado->id]);
-        $this->assertDatabaseMissing('operadores', ['user_id' => $creado->id]);
+        $this->assertDatabaseMissing('users', [
+            'email' => 'master-sin-entidad@test.com',
+        ]);
+        $this->assertDatabaseMissing('masters', ['name' => 'Master Nuevo']);
     }
 
     public function test_master_sin_bancas_expone_bancas_vacias()

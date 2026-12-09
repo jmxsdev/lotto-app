@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Master;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -119,10 +121,18 @@ class AgenciaApiTest extends TestCase
             ->assertJsonValidationErrors('grupo_id');
     }
 
-    public function test_super_master_lista_todas_las_agencias()
+    public function test_super_master_lista_solo_su_arbol()
     {
         $local = $this->localSeeded();
-        $otroLocal = Agencia::factory()->create(['active' => true]);
+
+        $otroSuper = SuperMaster::factory()->create();
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        $bancaAjena = Banca::factory()->create(['master_id' => $masterAjeno->id]);
+        $grupoAjeno = Grupo::factory()->create(['banca_id' => $bancaAjena->id]);
+        $otroLocal = Agencia::factory()->create([
+            'grupo_id' => $grupoAjeno->id,
+            'active' => true,
+        ]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->getJson('/api/v1/agencias');
@@ -131,7 +141,7 @@ class AgenciaApiTest extends TestCase
 
         $ids = collect($response->json())->pluck('id')->all();
         $this->assertContains($local->id, $ids);
-        $this->assertContains($otroLocal->id, $ids);
+        $this->assertNotContains($otroLocal->id, $ids);
     }
 
     public function test_banca_solo_agencias_de_su_banca()

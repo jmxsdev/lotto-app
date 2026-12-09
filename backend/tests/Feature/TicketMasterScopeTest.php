@@ -6,7 +6,9 @@ use App\Models\Apuesta;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Juego;
+use App\Models\Master;
 use App\Models\Resultado;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -40,7 +42,10 @@ class TicketMasterScopeTest extends TestCase
 
     private function superMaster(): User
     {
-        return User::factory()->withRole('super_master')->create();
+        $super = User::factory()->withRole('super_master')->create();
+        $this->superEntityFor($super);
+
+        return $super;
     }
 
     /**
@@ -141,11 +146,17 @@ class TicketMasterScopeTest extends TestCase
             ->assertJsonPath('message', 'No autorizado.');
     }
 
-    public function test_super_master_ve_todos_los_tickets(): void
+    public function test_super_master_ve_solo_los_tickets_de_su_arbol(): void
     {
         $super = $this->superMaster();
-        [, , $taquillaA] = $this->jerarquia();
-        [, , $taquillaB] = $this->jerarquia();
+        $superEntity = $super->operador->entidad;
+
+        $masterPropio = Master::factory()->create(['super_master_id' => $superEntity->id]);
+        [, , $taquillaA] = $this->jerarquia($masterPropio->id);
+
+        $otroSuper = SuperMaster::factory()->create();
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        [, , $taquillaB] = $this->jerarquia($masterAjeno->id);
 
         $ticketA = $this->ticket($taquillaA, 'SUPER-A');
         $ticketB = $this->ticket($taquillaB, 'SUPER-B');
@@ -157,7 +168,7 @@ class TicketMasterScopeTest extends TestCase
 
         $ids = collect($response->json('data.data'))->pluck('id')->all();
         $this->assertContains($ticketA->id, $ids);
-        $this->assertContains($ticketB->id, $ids);
+        $this->assertNotContains($ticketB->id, $ids);
     }
 
     public function test_master_ganadores_solo_sus_bancas(): void

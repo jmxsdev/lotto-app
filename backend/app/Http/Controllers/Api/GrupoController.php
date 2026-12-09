@@ -476,8 +476,14 @@ class GrupoController extends Controller
 
     private function authorizeBancaAccess($user, $bancaId)
     {
-        // Super Master puede cualquier banca
+        // Super Master solo dentro de su árbol (D-02)
         if ($user->hasRole('super_master')) {
+            $banca = Banca::find($bancaId);
+
+            if (! $banca || ! $this->alcance->puedeGestionar($user, 'banca', $banca)) {
+                abort(403, 'No tienes acceso a esta banca.');
+            }
+
             return;
         }
 

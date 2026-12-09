@@ -76,7 +76,8 @@ class AlcanceJuegoTest extends TestCase
 
         $this->service = app(AlcanceService::class);
 
-        $this->super = User::factory()->withRole('super_master')->create();
+        // El super sembrado es dueño del árbol que usan los maestros A/B.
+        $this->super = User::where('email', 'super@lotto.com')->firstOrFail();
         $this->masterA = User::factory()->withRole('master')->create();
         $this->masterB = User::factory()->withRole('master')->create();
         $this->masterSinBancas = User::factory()->withRole('master')->create();
@@ -312,7 +313,12 @@ class AlcanceJuegoTest extends TestCase
             $this->ids($this->service->bancasParaComisiones($this->masterB))
         );
         $this->assertSame([], $this->ids($this->service->bancasParaComisiones($this->masterSinBancas)));
-        $this->assertNull($this->service->bancasParaComisiones($this->super));
+
+        $bancasSuper = $this->ids($this->service->bancasParaComisiones($this->super));
+
+        $this->assertContains((int) Banca::where('code', 'BT001')->value('id'), $bancasSuper);
+        $this->assertContains((int) $this->bancaA->id, $bancasSuper);
+        $this->assertContains((int) $this->bancaB->id, $bancasSuper);
 
         $mensaje = 'No autorizado: rol sin alcance de comisiones.';
         $this->assertDeniega(fn () => $this->service->bancasParaComisiones($this->bancaAUser), $mensaje);

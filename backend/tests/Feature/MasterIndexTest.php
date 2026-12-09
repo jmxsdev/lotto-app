@@ -85,18 +85,18 @@ class MasterIndexTest extends TestCase
             ->assertJsonPath('data.0.bancas.0.code', 'BT001');
     }
 
-    public function test_super_master_ve_entidades_de_dos_arboles(): void
+    public function test_super_master_ve_solo_su_arbol(): void
     {
         $this->crearMasterAjeno();
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->getJson('/api/v1/masters');
 
-        $response->assertOk()->assertJsonCount(2, 'data');
+        $response->assertOk()->assertJsonCount(1, 'data');
 
         $nombres = collect($response->json('data'))->pluck('name');
         $this->assertTrue($nombres->contains('Master Test'));
-        $this->assertTrue($nombres->contains('Master Ajeno'));
+        $this->assertFalse($nombres->contains('Master Ajeno'));
     }
 
     public function test_master_sin_entidad_no_lista_masters(): void

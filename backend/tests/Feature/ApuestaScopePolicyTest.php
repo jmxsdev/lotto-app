@@ -6,7 +6,9 @@ use App\Models\Apuesta;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Juego;
+use App\Models\Master;
 use App\Models\Pago;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Policies\ApuestaPolicy;
@@ -17,7 +19,7 @@ use Tests\TestCase;
 /**
  * Caso 2 (#84) — `ApuestaPolicy::view/delete` acotado para master.
  *
- * super_master conserva alcance global; master solo autoriza apuestas que
+ * super_master se acota a su árbol (D-02); master solo autoriza apuestas que
  * cuelgan de una banca que administra (`bancas.master_id`). Un master sin
  * bancas queda denegado. `GET/DELETE /api/v1/apuestas/{id}` consumen `view`,
  * por lo que el alcance se ejerce también por HTTP.
@@ -45,7 +47,10 @@ class ApuestaScopePolicyTest extends TestCase
 
     private function superMaster(): User
     {
-        return User::factory()->withRole('super_master')->create();
+        $super = User::factory()->withRole('super_master')->create();
+        $this->superEntityFor($super);
+
+        return $super;
     }
 
     /**
@@ -139,19 +144,34 @@ class ApuestaScopePolicyTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_super_master_conserva_alcance_global(): void
+    public function test_super_master_ve_solo_su_arbol(): void
     {
         $super = $this->superMaster();
-        [, , $taquilla] = $this->jerarquia();
-        $apuesta = $this->apuesta($taquilla);
+        $master = Master::factory()->create([
+            'super_master_id' => $super->operador->entidad->id,
+        ]);
+        [, , $taquillaPropia] = $this->jerarquia($master->id);
 
-        $this->assertTrue($this->policy->view($super, $apuesta));
-        $this->assertTrue($this->policy->delete($super, $apuesta));
+        $otroSuper = SuperMaster::factory()->create();
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        [, , $taquillaAjena] = $this->jerarquia($masterAjeno->id);
+
+        $propia = $this->apuesta($taquillaPropia);
+        $ajena = $this->apuesta($taquillaAjena);
+
+        $this->assertTrue($this->policy->view($super, $propia));
+        $this->assertTrue($this->policy->delete($super, $propia));
+        $this->assertFalse($this->policy->view($super, $ajena));
+        $this->assertFalse($this->policy->delete($super, $ajena));
 
         $this->actingAs($super, 'sanctum')
-            ->getJson('/api/v1/apuestas/'.$apuesta->id)
+            ->getJson('/api/v1/apuestas/'.$propia->id)
             ->assertOk()
-            ->assertJsonPath('data.id', $apuesta->id);
+            ->assertJsonPath('data.id', $propia->id);
+
+        $this->actingAs($super, 'sanctum')
+            ->getJson('/api/v1/apuestas/'.$ajena->id)
+            ->assertForbidden();
     }
 
     public function test_apuesta_sin_cadena_de_taquilla_deniega_al_master(): void

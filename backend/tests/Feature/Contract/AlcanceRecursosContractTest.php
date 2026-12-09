@@ -125,9 +125,9 @@ final class AlcanceRecursosContractTest extends TestCase
         }
     }
 
-    public function test_ticket_conserva_la_paridad_de_agencia_y_sin_rol(): void
+    public function test_ticket_sigue_el_arbol_para_agencia_y_super(): void
     {
-        foreach ([$this->master, $this->banca, $this->grupo, $this->taquilla] as $actor) {
+        foreach ([$this->master, $this->banca, $this->grupo, $this->taquilla, $this->agencia, $this->super] as $actor) {
             $this->assertTrue(
                 $this->alcance->alcanceDeEntidad($actor, 'ticket', $this->propio['ticket']),
             );
@@ -136,15 +136,13 @@ final class AlcanceRecursosContractTest extends TestCase
             );
         }
 
-        // Contrato TICKETS: agencia y super_master no restringen filas.
-        foreach ([$this->agencia, $this->super, $this->sinRol] as $actor) {
-            $this->assertTrue(
-                $this->alcance->alcanceDeEntidad($actor, 'ticket', $this->propio['ticket']),
-            );
-            $this->assertTrue(
-                $this->alcance->alcanceDeEntidad($actor, 'ticket', $this->ajeno['ticket']),
-            );
-        }
+        // Sin rol no hay árbol: fail-closed (D-03).
+        $this->assertFalse(
+            $this->alcance->alcanceDeEntidad($this->sinRol, 'ticket', $this->propio['ticket']),
+        );
+        $this->assertFalse(
+            $this->alcance->alcanceDeEntidad($this->sinRol, 'ticket', $this->ajeno['ticket']),
+        );
     }
 
     public function test_operar_taquilla_propia_y_ajena(): void
@@ -189,13 +187,18 @@ final class AlcanceRecursosContractTest extends TestCase
         }
     }
 
-    public function test_comisiones_master_usa_su_raiz_y_super_no_filtra(): void
+    public function test_comisiones_master_y_super_usan_su_arbol(): void
     {
         $bancas = $this->alcance->bancasParaComisiones($this->master);
 
         $this->assertContains((int) $this->propio['taquilla']->grupo->banca_id, $bancas);
         $this->assertNotContains((int) $this->ajeno['banca']->id, $bancas);
-        $this->assertNull($this->alcance->bancasParaComisiones($this->super));
+
+        $bancasSuper = $this->alcance->bancasParaComisiones($this->super);
+
+        $this->assertNotNull($bancasSuper);
+        $this->assertContains((int) $this->propio['taquilla']->grupo->banca_id, $bancasSuper);
+        $this->assertNotContains((int) $this->ajeno['banca']->id, $bancasSuper);
 
         $foreignMaster = $this->ajeno['master'];
         $foreignUser = User::factory()->withRole('master')->create();

@@ -10,6 +10,7 @@ use App\Models\Banca;
 use App\Models\DetalleApuesta;
 use App\Models\Grupo;
 use App\Models\Juego;
+use App\Models\Master;
 use App\Models\Pago;
 use App\Models\Resultado;
 use App\Models\Taquilla;
@@ -69,7 +70,11 @@ class AuditoriaPagosTest extends TestCase
      */
     private function jerarquia(): array
     {
-        $banca = Banca::factory()->create();
+        $super = $this->superUser();
+        $master = Master::factory()->create([
+            'super_master_id' => $super->operador->entidad->id,
+        ]);
+        $banca = Banca::factory()->create(['master_id' => $master->id]);
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
         $taquilla = Taquilla::factory()->create(['grupo_id' => $grupo->id]);
 
