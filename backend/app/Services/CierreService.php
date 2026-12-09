@@ -20,6 +20,8 @@ use App\Support\ReversalPairQuery;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 class CierreService
 {
@@ -56,6 +58,7 @@ class CierreService
         private ComisionService $comisionService,
         private AuditRecorder $recorder,
         private AuditScopeResolver $scopeResolver,
+        private ClaveOperativaService $clavesOperativas,
     ) {}
 
     /**
@@ -121,7 +124,7 @@ class CierreService
                     throw new \RuntimeException('La clave de cierre es obligatoria para re-cerrar el día.');
                 }
 
-                $this->validarClaveCierre($taquillaId, $clave);
+                $this->validarClaveCierre($taquillaId, $clave, User::find($userId));
 
                 $totales = $this->calcularTotales($taquillaId, $cierreHoy->fecha_inicio, $fechaFin);
                 $before = $this->auditSnapshot($cierreHoy);
@@ -268,12 +271,25 @@ class CierreService
      * @throws \RuntimeException si la taquilla no existe, ningún candidato
      *                           tiene clave configurada o ninguna coincide
      */
-    public function validarClaveCierre(int $taquillaId, string $clave): void
+    public function validarClaveCierre(int $taquillaId, string $clave, ?User $actor = null): void
     {
         $taquilla = Taquilla::find($taquillaId);
 
         if (! $taquilla) {
             throw new \RuntimeException('Taquilla no encontrada.');
+        }
+
+        // Modelo nuevo: clave propia de la taquilla (no heredable). Si existe,
+        // se valida contra ella y no se cae al modelo legacy por usuario.
+        if ($actor !== null) {
+            $entidad = new EntidadRef('taquilla', (int) $taquilla->id);
+            $propia = $this->clavesOperativas->efectiva($entidad, TipoClave::CierreCaja);
+
+            if ($propia !== null) {
+                $this->clavesOperativas->validar($entidad, TipoClave::CierreCaja, $clave, $actor);
+
+                return;
+            }
         }
 
         $bancaId = $taquilla->grupo?->banca_id;
