@@ -259,10 +259,8 @@ const name = user?.name || '';
 // Límites — configuración y auditoría: super_master, master, banca y grupo
 // (el grupo configura su propia matriz desde 2026-10-01)
 
+    if (['super_master', 'master', 'banca', 'grupo', 'agencia'].includes(role)) sidebarNav.appendChild(addLink('Mi entidad', '/mi-entidad', 'user'));
     if (['super_master', 'master', 'banca', 'grupo'].includes(role)) sidebarNav.appendChild(addLink('Límites', '/limites', 'target'));
-
-    // Comisiones — consulta read-only de comisiones, super_master|master
-    if (['super_master','master'].includes(role)) sidebarNav.appendChild(addLink('Comisiones', '/comisiones', 'banknote'));
 
     // Reportes dropdown — todos los roles
     const reportes = [

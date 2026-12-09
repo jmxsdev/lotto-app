@@ -1,0 +1,303 @@
+---
+import AdminLayout from '../layouts/AdminLayout.astro';
+---
+
+<AdminLayout>
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">Mi entidad</h2>
+        <p class="page-sub" id="identidad">Cargando...</p>
+      </div>
+    </div>
+
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-tab="ficha">Ficha</button>
+      <button class="tab" data-tab="configuracion">Configuración</button>
+      <button class="tab" data-tab="limites">Límites por juego</button>
+      <button class="tab" data-tab="participacion">Participación</button>
+    </div>
+
+    <div id="content"><div class="loading">Cargando...</div></div>
+  </div>
+
+  <style is:global>
+    .page { max-width: 980px; }
+    .page-header { margin-bottom: 18px; }
+    .page-title { font-size: 24px; font-weight: 700; color: #1e293b; }
+    .page-sub { font-size: 13px; color: #64748b; margin-top: 4px; }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid #e2e8f0; margin-bottom: 20px; flex-wrap: wrap; }
+    .tab { border: none; background: transparent; padding: 10px 14px; font-size: 14px; font-weight: 600; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; }
+    .tab.active { color: #1e293b; border-bottom-color: #3b82f6; }
+    .loading { text-align: center; padding: 40px; color: #666; }
+    .card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.06); margin-bottom: 14px; }
+    .card h3 { font-size: 15px; font-weight: 700; color: #1e293b; margin-bottom: 4px; }
+    .muted { font-size: 12px; color: #64748b; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+    .field input { width: 100%; padding: 9px; border: 2px solid #e2e8f0; border-radius: 6px; font-size: 14px; }
+    .field input:focus { border-color: #3b82f6; outline: none; }
+    .btn { padding: 8px 14px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: #3b82f6; color: #fff; }
+    .btn-secondary { background: #e2e8f0; color: #0f172a; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: #e2e8f0; color: #475569; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; font-size: 11px; text-transform: uppercase; color: #64748b; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+    td { padding: 8px; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+    .error { color: #b91c1c; font-size: 12px; margin-top: 6px; }
+    .success { color: #15803d; font-size: 12px; margin-top: 6px; }
+    .actions { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  </style>
+
+  <script>
+    import { apiFetch, mergeReason } from '../utils/api.ts';
+    import { openReasonModal } from '../utils/reason-modal.ts';
+    import { showModal } from '../utils/modal.ts';
+
+    const content = document.getElementById('content');
+    const tabs = document.getElementById('tabs');
+    const identidad = document.getElementById('identidad');
+    let entidad = null;
+
+    const FICHA_CAMPOS = {
+      contacto: ['email', 'telefono', 'direccion', 'estado', 'municipio'],
+      fiscal: ['rif', 'razon_social', 'direccion_fiscal', 'pais', 'regimen_fiscal'],
+    };
+
+    async function init() {
+      try {
+        const me = await apiFetch('GET', '/user');
+        entidad = me?.entidad;
+
+        if (!entidad) {
+          identidad.textContent = 'Sin entidad asociada.';
+          content.innerHTML = '<div class="loading">Tu usuario no tiene una entidad operadora.</div>';
+          return;
+        }
+
+        identidad.textContent = `${entidad.nombre || entidad.tipo} · ${entidad.codigo || ''}`;
+        render('ficha');
+      } catch (err) {
+        content.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
+      }
+    }
+
+    tabs.addEventListener('click', (event) => {
+      const button = event.target.closest('.tab');
+      if (!button) return;
+      document.querySelectorAll('.tab').forEach((tab) => tab.classList.remove('active'));
+      button.classList.add('active');
+      render(button.dataset.tab);
+    });
+
+    function render(tab) {
+      if (!entidad) return;
+      if (tab === 'ficha') return renderFicha();
+      if (tab === 'configuracion') return renderConfig();
+      if (tab === 'limites') return renderLimites();
+      if (tab === 'participacion') return renderParticipacion();
+    }
+
+    async function renderFicha() {
+      content.innerHTML = '<div class="loading">Cargando ficha...</div>';
+
+      try {
+        const data = await apiFetch('GET', `/entidades/${entidad.tipo}/${entidad.id}/perfil`);
+        const perfil = data.perfil || {};
+        const contacto = perfil.contacto || {};
+        const fiscal = perfil.fiscal || {};
+
+        content.innerHTML = `
+          <div class="card">
+            <h3>Identidad</h3>
+            <p class="muted">${perfil.nombre || ''} · ${perfil.codigo || ''} · solo lectura</p>
+          </div>
+          <div class="card">
+            <h3>Contacto</h3>
+            <div class="grid">${FICHA_CAMPOS.contacto.map((key) => field(key, contacto[key])).join('')}</div>
+          </div>
+          <div class="card">
+            <h3>Fiscal</h3>
+            <div class="grid">${FICHA_CAMPOS.fiscal.map((key) => field(key, fiscal[key])).join('')}</div>
+            <div class="actions"><button class="btn btn-primary" id="btn-ficha">Guardar ficha</button><span id="ficha-msg"></span></div>
+          </div>`;
+
+        document.getElementById('btn-ficha').addEventListener('click', guardarFicha);
+      } catch (err) {
+        content.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
+      }
+    }
+
+    function field(name, value) {
+      return `<div class="field"><label>${name.replaceAll('_', ' ')}</label><input data-field="${name}" value="${value ?? ''}"></div>`;
+    }
+
+    async function guardarFicha() {
+      const body = { contacto: {}, fiscal: {} };
+
+      document.querySelectorAll('[data-field]').forEach((input) => {
+        const key = input.dataset.field;
+        (FICHA_CAMPOS.contacto.includes(key) ? body.contacto : body.fiscal)[key] = input.value || null;
+      });
+
+      const reason = await openReasonModal({
+        title: 'Actualizar ficha de entidad',
+        action: 'entity.profile_updated',
+        required: false,
+      });
+      if (reason === null) return;
+
+      try {
+        await apiFetch('PUT', `/entidades/${entidad.tipo}/${entidad.id}/perfil`, mergeReason(body, reason));
+        document.getElementById('ficha-msg').className = 'success';
+        document.getElementById('ficha-msg').textContent = 'Guardado.';
+      } catch (err) {
+        await showModal({ message: err.message, type: 'error' });
+      }
+    }
+
+    async function renderConfig() {
+      content.innerHTML = '<div class="loading">Cargando configuración...</div>';
+
+      try {
+        const data = await apiFetch('GET', `/entidades/${entidad.tipo}/${entidad.id}/configuracion`);
+        const efectiva = data.efectiva || {};
+
+        content.innerHTML = `
+          <div class="card">
+            <h3>Configuración de entidad</h3>
+            <p class="muted">Los límites por juego se configuran en la pestaña “Límites por juego”.</p>
+            <div class="grid">
+              ${configCard('monedas_permitidas', efectiva.monedas_permitidas)}
+              ${configCard('vigencia_premios', efectiva.vigencia_premios)}
+              ${configCard('tiempo_eliminacion', efectiva.tiempo_eliminacion)}
+            </div>
+            <div class="actions"><button class="btn btn-primary" id="btn-config">Guardar configuración</button><span id="config-msg"></span></div>
+          </div>`;
+
+        document.getElementById('btn-config').addEventListener('click', guardarConfig);
+      } catch (err) {
+        content.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
+      }
+    }
+
+    function configCard(key, item) {
+      const valor = item?.valor;
+      const origen = item?.origen || '—';
+      const limite = item?.limite_padre;
+      const input = key === 'monedas_permitidas'
+        ? `<label><input type="checkbox" data-config-key="${key}" data-config-part="bs" ${valor?.bs ? 'checked' : ''}> BS</label>
+           <label><input type="checkbox" data-config-key="${key}" data-config-part="usd" ${valor?.usd ? 'checked' : ''}> USD</label>`
+        : `<input type="number" data-config-key="${key}" value="${valor ?? ''}">`;
+
+      return `<div class="card">
+        <h3>${key.replaceAll('_', ' ')} <span class="badge">${origen}</span></h3>
+        <p class="muted">Techo del padre: ${limite ?? '—'}</p>
+        <div class="field">${input}</div>
+      </div>`;
+    }
+
+    async function guardarConfig() {
+      const valores = {};
+
+      document.querySelectorAll('[data-config-key]').forEach((input) => {
+        const key = input.dataset.configKey;
+
+        if (key === 'monedas_permitidas') {
+          valores[key] ??= { bs: false, usd: false };
+          valores[key][input.dataset.configPart] = input.checked;
+        } else {
+          valores[key] = Number(input.value);
+        }
+      });
+
+      const reason = await openReasonModal({
+        title: 'Actualizar configuración de entidad',
+        action: 'entity.config_updated',
+        required: true,
+      });
+      if (!reason) return;
+
+      try {
+        await apiFetch('PUT', `/entidades/${entidad.tipo}/${entidad.id}/configuracion`, mergeReason({ valores }, reason));
+        document.getElementById('config-msg').className = 'success';
+        document.getElementById('config-msg').textContent = 'Guardado.';
+      } catch (err) {
+        await showModal({ message: err.message, type: 'error' });
+      }
+    }
+
+    function renderLimites() {
+      content.innerHTML = `
+        <div class="card">
+          <h3>Límites por juego</h3>
+          <p class="muted">La matriz de mínimos, máximos y tiempo por juego se administra en la página de límites. Allí también se aplica el mismo valor a todos los juegos sin guardar un global de entidad.</p>
+          <div class="actions"><a class="btn btn-primary" href="/limites">Ir a Límites</a></div>
+        </div>`;
+    }
+
+    async function renderParticipacion() {
+      content.innerHTML = '<div class="loading">Cargando participación...</div>';
+
+      try {
+        const data = await apiFetch('GET', `/entidades/${entidad.tipo}/${entidad.id}/participacion`);
+        const hijos = data.hijos || [];
+
+        content.innerHTML = `
+          <div class="grid">
+            <div class="card"><h3>Asignado</h3><p>${data.asignado}</p></div>
+            <div class="card"><h3>Retenido</h3><p>${data.retenido}</p></div>
+            <div class="card"><h3>Disponible</h3><p>${data.disponible}</p></div>
+          </div>
+          <div class="card">
+            <h3>Hijos directos</h3>
+            ${hijos.length === 0 ? '<p class="muted">Sin hijos directos.</p>' : `
+              <table><thead><tr><th>Entidad</th><th>Tipo</th><th>%</th><th>Estado</th><th></th></tr></thead><tbody>
+                ${hijos.map((hijo) => `<tr>
+                  <td>${hijo.nombre || ''} <span class="muted">${hijo.codigo || ''}</span></td>
+                  <td>${hijo.entidad.tipo}</td>
+                  <td>${hijo.porcentaje}</td>
+                  <td>${hijo.activa ? 'Activa' : 'Inactiva'}</td>
+                  <td><button class="btn btn-secondary" data-hijo='${JSON.stringify(hijo.entidad)}' data-nombre="${hijo.nombre || ''}">Editar</button></td>
+                </tr>`).join('')}
+              </tbody></table>`}
+          </div>`;
+
+        content.querySelectorAll('[data-hijo]').forEach((button) => {
+          button.addEventListener('click', () => editarHijo(JSON.parse(button.dataset.hijo), button.dataset.nombre));
+        });
+      } catch (err) {
+        content.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
+      }
+    }
+
+    async function editarHijo(hijo, nombre) {
+      const valor = window.prompt(`Porcentaje para ${nombre || hijo.tipo} (0–100):`, '0');
+      if (valor === null) return;
+
+      const porcentaje = Number(valor);
+      if (!Number.isFinite(porcentaje) || porcentaje < 0 || porcentaje > 100) {
+        await showModal({ message: 'El porcentaje debe estar entre 0 y 100.', type: 'error' });
+        return;
+      }
+
+      const reason = await openReasonModal({
+        title: 'Asignar participación',
+        action: 'participacion.updated',
+        required: true,
+      });
+      if (!reason) return;
+
+      try {
+        await apiFetch('PUT', `/participaciones/${hijo.tipo}/${hijo.id}`, mergeReason({ porcentaje }, reason));
+        await renderParticipacion();
+      } catch (err) {
+        await showModal({ message: err.message, type: 'error' });
+      }
+    }
+
+    init();
+  </script>
+</AdminLayout>

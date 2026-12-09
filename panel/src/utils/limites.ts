@@ -39,17 +39,6 @@ export interface OpcionesTablaLimites {
   }) => Promise<any>;
 }
 
-/** Tope de porcentaje de pago por tipo de juego (el servidor es la fuente de verdad). */
-export const TOPES: Record<string, number> = {
-  animalitos: 16,
-  tripletas: 25,
-};
-
-/** Tope aplicable a un tipo; cualquier otro/desconocido = 100. */
-export function topeDe(type: string): number {
-  return TOPES[type] ?? 100;
-}
-
 interface Linea {
   juegoId: number;
   juegoName: string;
@@ -61,11 +50,11 @@ interface Linea {
   mixto: boolean;
 }
 
+// La participación ya no es una columna de límites: vive en el módulo de
+// participaciones y se edita en “Mi entidad > Participación”.
 const CAMPOS: { campo: string; etiqueta: string }[] = [
   { campo: 'limite_minimo', etiqueta: 'Mínimo' },
   { campo: 'limite_maximo', etiqueta: 'Máximo' },
-  { campo: 'porcentaje_pago', etiqueta: '% Pago' },
-  { campo: 'participacion', etiqueta: 'Particip.' },
 ];
 
 export function crearTablaLimites(opts: OpcionesTablaLimites) {
@@ -163,9 +152,7 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
         const mixto = linea.mixto && !(linea.clave in tocadas);
         const ph = mixto ? 'placeholder="mixto"' : '';
         const disabled = !puedeEditar ? 'disabled' : '';
-        // Tope dinámico por tipo: solo aplica a porcentaje_pago.
-        const maxTope = c.campo === 'porcentaje_pago' ? `max="${topeDe(linea.juegoType)}"` : '';
-        html += `<td><input type="number" step="0.01" min="0" ${maxTope} data-clave="${linea.clave}" data-campo="${c.campo}" value="${inicial}" ${ph} ${disabled}></td>`;
+        html += `<td><input type="number" step="0.01" min="0" data-clave="${linea.clave}" data-campo="${c.campo}" value="${inicial}" ${ph} ${disabled}></td>`;
       }
 
       if (opts.mostrarOrigen) {
@@ -291,30 +278,11 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
     return construirItems();
   }
 
-  /** Bloqueo cliente: ningún porcentaje_pago tocado puede superar el tope de su tipo. */
-  function validarTopes(limites: Record<string, any>[]): void {
-    const tipos = new Map<number, string>(datos.juegos.map((j) => [j.id, j.type ?? '']));
-
-    for (const item of limites) {
-      const valor = item.porcentaje_pago;
-      if (valor === undefined || valor === null) continue;
-
-      const type = tipos.get(item.juego_id) ?? '';
-      const tope = topeDe(type);
-
-      if (Number(valor) > tope) {
-        const nombre = datos.juegos.find((j) => j.id === item.juego_id)?.name ?? `#${item.juego_id}`;
-        throw new Error(`El % de pago para ${nombre} (${type || 'desconocido'}) no puede superar ${tope}%.`);
-      }
-    }
-  }
-
   async function guardar(): Promise<any> {
     const limites = construirItems();
     if (limites.length === 0) {
       throw new Error('No hay cambios para guardar.');
     }
-    validarTopes(limites);
     const payload: any = { limites };
     if (opts.modo === 'scope' && opts.alcance) {
       payload.scope = opts.alcance;
