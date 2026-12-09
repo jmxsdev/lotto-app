@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BancaController;
 use App\Http\Controllers\Api\CierreController;
 use App\Http\Controllers\Api\ClaveCierreController;
+use App\Http\Controllers\Api\ClaveOperativaController;
 use App\Http\Controllers\Api\ComisionController;
 use App\Http\Controllers\Api\ConfiguracionController;
 use App\Http\Controllers\Api\DispositivoController;
@@ -131,6 +132,15 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         Route::get('/entidades/{tipo}/{id}/participacion', [ParticipacionController::class, 'estado']);
         Route::get('/participaciones/consulta', [ParticipacionController::class, 'consulta']);
         Route::put('/participaciones/{hijo_tipo}/{hijo_id}', [ParticipacionController::class, 'update']);
+
+        // ==================================================
+        // CLAVE OPERATIVA (D-12; autorización fina en el controller)
+        // ==================================================
+        Route::get('/entidades/{tipo}/{id}/clave-operativa', [ClaveOperativaController::class, 'show']);
+        Route::put('/entidades/{tipo}/{id}/clave-operativa', [ClaveOperativaController::class, 'update']);
+        Route::post('/entidades/{tipo}/{id}/clave-operativa/validar', [ClaveOperativaController::class, 'validar']);
+        Route::post('/entidades/{tipo}/{id}/clave-operativa/reset', [ClaveOperativaController::class, 'reset']);
+        Route::patch('/entidades/{tipo}/{id}/clave-operativa/desactivar', [ClaveOperativaController::class, 'desactivar']);
         Route::get('/participaciones/{hijo_tipo}/{hijo_id}/historial', [ParticipacionController::class, 'historial']);
 
         // ==================================================

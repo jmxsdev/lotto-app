@@ -307,3 +307,51 @@ POST   /api/v1/entidades/{tipo}/{id}/clave-operativa/reset
    **Recomendado:** sí.
 5. ¿Formato PIN 4–8 por defecto? **Recomendado:** sí, configurable por tipo.
 6. ¿La clave se exige solo en operaciones declaradas? **Recomendado:** sí.
+
+---
+
+# Corrección 2026-12-09 — la clave no es heredable
+
+La clave operativa **no se hereda** de la agencia/grupo/banca. El modelo
+correcto es:
+
+- La clave pertenece a la **taquilla** (o a la entidad concreta que la usa).
+- La define una **entidad superior** para su taquilla asociada; la taquilla no
+  crea su propia clave.
+- La taquilla valida contra **su propia clave**. Si no tiene fila activa, no
+  hay clave y la operación que la requiera falla; no sube a buscar la del
+  padre.
+- Un padre/ancestro puede **borrar** la clave de su hijo (`reset`) o
+  **desactivarla** (`activa = false`).
+- No hay `ClaveEfectiva` por cadena ni herencia padre → hijo.
+
+Ejemplo:
+
+```text
+Agencia A1 define la clave de la taquilla T1.
+T1 valida con la clave de T1.
+Si T1 no tiene clave, no usa la de A1: no hay clave.
+A1 (o un ancestro con permiso) puede borrar o desactivar la clave de T1.
+```
+
+La tabla `claves_operativas` sigue siendo por `entidad_tipo`/`entidad_id`; la
+fila de la taquilla es la que se usa. `created_by` registra qué entidad superior
+la definió.
+
+### Impacto en el código ya implementado
+
+- `ClaveOperativaService::efectiva()` solo consulta la clave propia; no recorre
+  la cadena.
+- `ClaveOperativaService` ya no depende de `ParticipacionService` para la
+  herencia.
+- Se agregó `PATCH /entidades/{tipo}/{id}/clave-operativa/desactivar`.
+- `PUT`/`reset`/`desactivar` requieren que el actor pueda gestionar la entidad
+  (el padre o un ancestro); la taquilla no edita su propia clave.
+- La integración con `CierreService` debe usar la clave de la taquilla, no la
+  de un usuario ni la de un ancestro.
+
+### Migración de `users.clave_cierre`
+
+La clave vieja era por usuario. La nueva es por taquilla. La migración debe
+copiar la clave del usuario de taquilla a su taquilla; las claves de
+banca/master/super no se usan para la taquilla y quedan como legacy hasta F4.

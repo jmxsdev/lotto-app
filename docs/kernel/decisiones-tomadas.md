@@ -349,24 +349,23 @@ decisión propia” (marca o campo de origen) y auditar ambos casos.
 
 ---
 
-## D-12 — Clave operativa heredada
+## D-12 — Clave operativa por entidad (no heredable)
 
-**Estado:** Tomada en principio (2026-12-08); diseño de detalle pendiente.
-**Decisión:** abstraer la clave de cierre como una **clave operativa
-configurable por entidad y heredada por el ancestro más cercano**:
+**Estado:** Tomada (2026-12-08); corregida 2026-12-09.
+**Decisión:** la clave operativa pertenece a la entidad que la usa (taquilla) y
+**no se hereda**:
 
-- un hijo sin clave propia usa la clave del padre/madre más cercano;
-- un hijo puede definir su propia clave;
-- un ancestro puede resetearla con auditoría;
-- la clave se guarda hasheada, con intentos fallidos/lockout y auditoría;
-- sirve para cierre de caja y para futuras claves operativas (por ejemplo, un
-  PIN por grupo administrado por la banca).
+- la define una entidad superior para su taquilla asociada;
+- la taquilla valida contra su propia clave; si no existe, no hay clave;
+- un ancestro puede borrarla o desactivarla (`activa = false`);
+- se guarda hasheada, con intentos fallidos/lockout y auditoría;
+- sirve para cierre de caja y futuras operaciones sensibles.
 
-**Herencia:** padre → hijo. El hijo usa la clave del ancestro más cercano;
-puede definir la suya; el ancestro puede resetearla. No hay herencia hijo →
-padre.
-**Abierto:** alcance por nivel, intentos/lockout y si se exige siempre o solo en
-ciertos cierres.
+**Herencia:** ninguna. No se busca la clave de la agencia/grupo/banca.
+**Intentos:** 5 fallos / 15 min por usuario + entidad + tipo.
+**Formato:** PIN 4–8; hash bcrypt/Argon2.
+**Migración:** `users.clave_cierre` de usuarios de taquilla → clave de su
+taquilla; las claves de otros roles quedan legacy hasta F4.
 
 **Diseño:** [`diseno-clave-operativa.md`](diseno-clave-operativa.md).
 **Implementación:** F3b-09 (aprobado 2026-12-09).
