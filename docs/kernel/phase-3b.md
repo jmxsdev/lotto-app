@@ -78,7 +78,7 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 | **F3b-05d** | Config de entidad limitada a monedas/vigencia/tiempo; `% Pago` retirado del panel de límites | Retirar `ComisionService`/`ComisionDefault`/`/comisiones` (legacy interno) |
 | **F3b-08a** | Auditoría fail-closed de perfil/config + cascada B de configuración de entidad | Cascada B de límites por juego |
 | **F3b-08b** | Página “Mi entidad” (ficha/configuración/límites/participación) | Pulido de UI y permisos finos |
-| **F3b-09** | Kernel, tablas y API de clave operativa (no heredable) | Migración de `users.clave_cierre` e integración con `CierreService` |
+| **F3b-09** | Kernel, tablas y API de clave operativa (no heredable); `CierreService` usa la clave de la taquilla si existe | Migración de `users.clave_cierre` y retiro del fallback legacy |
 | **F3b-10a/10b** | Kernel, consulta, distribución y asignación de participación | — |
 | **F3b-10c** | — | Retiro completo de comisiones y reportes/cierre |
 | **F3b-11** | Pestaña de participación con árbol, asignación y consulta | Simulación/consulta avanzada |
