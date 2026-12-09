@@ -24,6 +24,10 @@ use Illuminate\Support\Collection;
 
 class ApuestaService
 {
+    public function __construct(
+        private readonly ?ContadorVentasService $contadores = null,
+    ) {}
+
     /**
      * Calcular total_bs_equivalent usando tasa activa del momento
      */
@@ -153,6 +157,66 @@ class ApuestaService
      * Cascada: taquilla → grupo → banca → null.
      * Single query usando COALESCE en orden de precedencia.
      */
+    /**
+     * Opción A de contadores: incrementa el acumulado de la entidad y de los
+     * ancestros que tengan un límite propio para el juego/moneda. Una venta
+     * se rechaza si supera cualquiera de los límites efectivos.
+     */
+    private function validarYRegistrarContadores(
+        int $taquillaId,
+        int $juegoId,
+        float $amountBs,
+        float $amountUsd,
+    ): void {
+        if ($this->contadores === null) {
+            return;
+        }
+
+        $taquilla = Taquilla::with('grupo.banca')->find($taquillaId);
+
+        if ($taquilla === null || $taquilla->grupo === null || $taquilla->grupo->banca === null) {
+            return;
+        }
+
+        $banca = $taquilla->grupo->banca;
+        $grupo = $taquilla->grupo;
+
+        $objetivos = [
+            ['banca', (int) $banca->id, JuegoLimite::where('juego_id', $juegoId)->where('banca_id', $banca->id)->whereNull('grupo_id')->whereNull('taquilla_id')],
+            ['grupo', (int) $grupo->id, JuegoLimite::where('juego_id', $juegoId)->where('grupo_id', $grupo->id)->whereNull('taquilla_id')],
+            ['taquilla', (int) $taquilla->id, JuegoLimite::where('juego_id', $juegoId)->where('taquilla_id', $taquilla->id)],
+        ];
+
+        foreach (['bs' => $amountBs, 'usd' => $amountUsd] as $moneda => $monto) {
+            if ($monto <= 0) {
+                continue;
+            }
+
+            $montoCentavos = (int) round($monto * 100);
+
+            foreach ($objetivos as [$tipo, $id, $query]) {
+                $limite = (clone $query)->where('moneda', $moneda)->first();
+
+                if ($limite === null || $limite->limite_maximo === null) {
+                    continue;
+                }
+
+                $resultado = $this->contadores->evaluarYRegistrar(
+                    $tipo,
+                    $id,
+                    $juegoId,
+                    $moneda,
+                    $montoCentavos,
+                    (int) round((float) $limite->limite_maximo * 100),
+                );
+
+                if (! $resultado->esPermitido()) {
+                    throw new \RuntimeException($resultado->motivo);
+                }
+            }
+        }
+    }
+
     public function getEffectiveLimit(int $taquillaId, int $juegoId, string $moneda): ?JuegoLimite
     {
         $taquilla = Taquilla::find($taquillaId);
@@ -384,6 +448,13 @@ class ApuestaService
         if (! $validacion['valid']) {
             throw new \RuntimeException($validacion['message'].' (Monto actual: '.round($totalBsEquivalent, 2).' Bs)');
         }
+
+        $this->validarYRegistrarContadores(
+            $taquillaId,
+            (int) $data['juego_id'],
+            $amountBs,
+            $amountUsd,
+        );
 
         $combinacion = $data['combinacion'] ?? [];
         if (is_string($combinacion)) {
