@@ -77,7 +77,7 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 | **F3b-05c** | Catálogo `tipos_juego` + `limites_schema` + seeder/API | Panel dinámico |
 | **F3b-05d** | Config de entidad limitada a monedas/vigencia/tiempo | Retirar `ComisionService`/`% Pago` del panel y API (F3b-10c) |
 | **F3b-10a** | Kernel de participación global/por juego | — |
-| **F3b-10b** | Consulta ventas − premios pagados + distribución (lectura) | Asignación de porcentajes por API y panel |
+| **F3b-10b** | Consulta ventas − premios pagados + distribución + asignación de porcentajes por API | Panel de participación y escritura desde UI |
 | **F3b-08a/b** | — | Auditoría fail-closed, cascada B y panel “Mi entidad” |
 | **F3b-09** | — | Clave operativa (diseño propuesto) |
 | **F3b-11** | — | Panel de participación |
