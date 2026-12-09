@@ -24,6 +24,8 @@ class AuditoriaAgenciaTest extends TestCase
 {
     use RefreshDatabase;
 
+    private ?User $actorSuper = null;
+
     private static bool $failAudit = false;
 
     protected function setUp(): void
@@ -47,10 +49,17 @@ class AuditoriaAgenciaTest extends TestCase
 
     private function superMaster(): User
     {
-        return User::factory()->withRole('super_master')->create([
+        if ($this->actorSuper !== null) {
+            return $this->actorSuper;
+        }
+
+        $this->actorSuper = User::factory()->withRole('super_master')->create([
             'name' => 'Super Agencia',
             'email' => 'super-agencia@test.com',
         ]);
+        $this->superEntityFor($this->actorSuper);
+
+        return $this->actorSuper;
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Models\AuditEvent;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Juego;
+use App\Models\Master;
 use App\Models\Pago;
 use App\Models\Taquilla;
 use App\Models\Ticket;
@@ -72,7 +73,11 @@ class AuditoriaAnulacionesTest extends TestCase
      */
     private function jerarquia(): array
     {
-        $banca = Banca::factory()->create(['active' => true]);
+        $super = $this->superUser();
+        $master = Master::factory()->create([
+            'super_master_id' => $super->operador->entidad->id,
+        ]);
+        $banca = Banca::factory()->create(['master_id' => $master->id, 'active' => true]);
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 

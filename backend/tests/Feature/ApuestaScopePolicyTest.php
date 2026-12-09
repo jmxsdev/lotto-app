@@ -8,6 +8,7 @@ use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\Master;
 use App\Models\Pago;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Policies\ApuestaPolicy;
@@ -150,7 +151,10 @@ class ApuestaScopePolicyTest extends TestCase
             'super_master_id' => $super->operador->entidad->id,
         ]);
         [, , $taquillaPropia] = $this->jerarquia($master->id);
-        [, , $taquillaAjena] = $this->jerarquia();
+
+        $otroSuper = SuperMaster::factory()->create();
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        [, , $taquillaAjena] = $this->jerarquia($masterAjeno->id);
 
         $propia = $this->apuesta($taquillaPropia);
         $ajena = $this->apuesta($taquillaAjena);

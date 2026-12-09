@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\Master;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +20,8 @@ use Tests\TestCase;
 class AuditoriaBancaTest extends TestCase
 {
     use RefreshDatabase;
+
+    private ?User $actorSuper = null;
 
     private static bool $failAudit = false;
 
@@ -43,10 +46,17 @@ class AuditoriaBancaTest extends TestCase
 
     private function superMaster(): User
     {
-        return User::factory()->withRole('super_master')->create([
+        if ($this->actorSuper !== null) {
+            return $this->actorSuper;
+        }
+
+        $this->actorSuper = User::factory()->withRole('super_master')->create([
             'name' => 'Super Banca',
             'email' => 'super-banca@test.com',
         ]);
+        $this->superEntityFor($this->actorSuper);
+
+        return $this->actorSuper;
     }
 
     /**
@@ -56,6 +66,9 @@ class AuditoriaBancaTest extends TestCase
     {
         return array_merge([
             'name' => 'Banca Auditada',
+            'master_id' => Master::factory()->create([
+                'super_master_id' => $this->superEntityFor($this->superMaster())->id,
+            ])->id,
             'code' => 'BAU01',
             'user_name' => 'Operador Banca',
             'user_email' => 'operador-banca@test.com',

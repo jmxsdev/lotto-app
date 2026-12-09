@@ -145,14 +145,20 @@ final class AlcanceService
     /**
      * Lectura de auditoría (`GET /audit-events`).
      *
-     * `super_master` ve el histórico global; `master` solo los eventos con
-     * `banca_id` dentro de sus bancas. Cualquier otro rol se deniega.
+     * D-06: cada nivel ve los eventos de su subárbol. `super_master` ve las
+     * bancas de su árbol más los eventos globales; `master` las bancas que
+     * administra; banca/grupo/agencia/taquilla su propia columna
+     * denormalizada. Sin rol se deniega.
      *
      * @var array<int, string>
      */
     public const AUDITORIA = [
         Rol::SuperMaster->value,
         Rol::Master->value,
+        Rol::Banca->value,
+        Rol::Grupo->value,
+        Rol::Agencia->value,
+        Rol::Taquilla->value,
     ];
 
     /** Falta el vínculo con la banca del actor. */
@@ -262,6 +268,32 @@ final class AlcanceService
                             ->whereHas('master', fn (Builder $m) => $m->where('super_master_id', $superId)),
                     );
             });
+        }
+
+        // D-06: cada nivel filtra por su columna denormalizada. El evento de
+        // un nivel superior no pertenece al subárbol del nivel inferior.
+        if ($rol === 'banca') {
+            return $actor->banca_id
+                ? $q->where('banca_id', (int) $actor->banca_id)
+                : $q->whereRaw('1=0');
+        }
+
+        if ($rol === 'grupo') {
+            return $actor->grupo_id
+                ? $q->where('grupo_id', (int) $actor->grupo_id)
+                : $q->whereRaw('1=0');
+        }
+
+        if ($rol === 'agencia') {
+            return $actor->agencia_id
+                ? $q->where('agencia_id', (int) $actor->agencia_id)
+                : $q->whereRaw('1=0');
+        }
+
+        if ($rol === 'taquilla') {
+            return $actor->taquilla_id
+                ? $q->where('taquilla_id', (int) $actor->taquilla_id)
+                : $q->whereRaw('1=0');
         }
 
         $actorModel = $this->actorPuro($actor);

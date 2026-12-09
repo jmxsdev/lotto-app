@@ -8,6 +8,7 @@ use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\Master;
 use App\Models\Resultado;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -152,7 +153,10 @@ class TicketMasterScopeTest extends TestCase
 
         $masterPropio = Master::factory()->create(['super_master_id' => $superEntity->id]);
         [, , $taquillaA] = $this->jerarquia($masterPropio->id);
-        [, , $taquillaB] = $this->jerarquia();
+
+        $otroSuper = SuperMaster::factory()->create();
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        [, , $taquillaB] = $this->jerarquia($masterAjeno->id);
 
         $ticketA = $this->ticket($taquillaA, 'SUPER-A');
         $ticketB = $this->ticket($taquillaB, 'SUPER-B');

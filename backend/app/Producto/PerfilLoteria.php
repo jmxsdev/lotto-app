@@ -73,6 +73,7 @@ final class PerfilLoteria
             'view_cierre', 'create_cierre',
             'view_limites', 'manage_limites',
             'view_reports',
+            'view_audit', 'export_audit',
             'download_release',
             'manage_clave_cierre',
         ],
@@ -87,6 +88,7 @@ final class PerfilLoteria
             'view_cierre', 'create_cierre',
             'view_limites', 'manage_limites',
             'view_reports',
+            'view_audit', 'export_audit',
             'download_release',
         ],
         'agencia' => [
@@ -99,6 +101,7 @@ final class PerfilLoteria
             'view_cierre', 'create_cierre',
             'view_limites',
             'view_reports',
+            'view_audit', 'export_audit',
             'download_release',
         ],
         'taquilla' => [
@@ -109,6 +112,7 @@ final class PerfilLoteria
             'view_pagos', 'create_pago',
             'view_cierre', 'create_cierre',
             'view_reports',
+            'view_audit', 'export_audit',
             'download_release',
         ],
     ];
