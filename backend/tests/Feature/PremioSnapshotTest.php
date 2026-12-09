@@ -91,7 +91,7 @@ class PremioSnapshotTest extends TestCase
     {
         $this->tasaActiva();
 
-        return (new ApuestaService)->createApuesta([
+        return app(ApuestaService::class)->createApuesta([
             'juego_id' => $juego->id,
             'combinacion' => $combinacion,
             'amount_bs' => $bs,
@@ -182,7 +182,7 @@ class PremioSnapshotTest extends TestCase
         $this->assertSame(60, $juego->fresh()->config['premios']['base']);
 
         $resultado = $this->resultadoDe($juego, ['numero' => 42, 'nombre_animal' => 'Tucán']);
-        $ganadoras = (new ApuestaService)->verificarGanadores($resultado);
+        $ganadoras = (app(ApuestaService::class))->verificarGanadores($resultado);
         $this->assertSame(1, $ganadoras);
 
         $detalle = $apuesta->detalles()->first();
@@ -207,7 +207,7 @@ class PremioSnapshotTest extends TestCase
             ->assertStatus(200);
 
         $resultado = $this->resultadoDe($juego, ['numero' => 42, 'nombre_animal' => 'Tucán']);
-        (new ApuestaService)->verificarGanadores($resultado);
+        (app(ApuestaService::class))->verificarGanadores($resultado);
         $this->assertSame('ganadora', $apuesta->fresh()->estado);
 
         // Monto del config NUEVO (60× = 600) → 422: el snapshot manda (50× = 500).
@@ -258,7 +258,7 @@ class PremioSnapshotTest extends TestCase
             ->assertStatus(200);
 
         $resultado = $this->resultadoDe($juego, ['numero' => 42, 'nombre_animal' => 'Tucán']);
-        $ganadoras = (new ApuestaService)->verificarGanadores($resultado);
+        $ganadoras = (app(ApuestaService::class))->verificarGanadores($resultado);
         $this->assertSame(1, $ganadoras);
         $this->assertSame(
             '600.00',
@@ -295,7 +295,7 @@ class PremioSnapshotTest extends TestCase
         ]);
 
         $resultado = $this->resultadoDe($juego, ['numero' => 42, 'nombre_animal' => 'Tucán']);
-        $ganadoras = (new ApuestaService)->verificarGanadores($resultado);
+        $ganadoras = (app(ApuestaService::class))->verificarGanadores($resultado);
 
         $this->assertSame(1, $ganadoras, 'La apuesta gana aunque no tenga detalle persistido.');
         $this->assertSame('ganadora', $apuesta->fresh()->estado);
@@ -333,7 +333,7 @@ class PremioSnapshotTest extends TestCase
 
         // Resultado con la señal del comodín palabra (patronus=true).
         $resultado = $this->resultadoDe($juego, ['numero' => 42, 'nombre_animal' => 'Tucán', 'patronus' => true]);
-        (new ApuestaService)->verificarGanadores($resultado);
+        (app(ApuestaService::class))->verificarGanadores($resultado);
 
         $detalle = $apuesta->detalles()->first();
         $this->assertSame(

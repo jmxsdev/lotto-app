@@ -7,6 +7,7 @@ use App\Models\Apuesta;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Juego;
+use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -32,6 +33,18 @@ class EliminacionApuestasTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->seed(JuegoAnimalitosSeeder::class);
+
+        // D-01: el super solo ve su subárbol; las entidades manuales de estos
+        // tests deben colgar de un master de ese super.
+        $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
+    }
+
+    private function masterIdParaSuper(): int
+    {
+        $super = $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
+
+        return (int) (Master::query()->where('super_master_id', $super->id)->value('id')
+            ?? Master::factory()->create(['super_master_id' => $super->id])->id);
     }
 
     private function superUser(): User
@@ -48,7 +61,7 @@ class EliminacionApuestasTest extends TestCase
      */
     private function crearTicketConApuesta(?int $tiempoEliminacion, int $antiguedadMinutos): Ticket
     {
-        $banca = Banca::create(['name' => 'Banca Elim', 'code' => 'BELIM', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Elim', 'code' => 'BELIM', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Elim', 'code' => 'GELIM', 'banca_id' => $banca->id, 'active' => true]);
 
         $taquillaData = [
@@ -118,27 +131,27 @@ class EliminacionApuestasTest extends TestCase
 
     public function test_tiempo_hereda_de_grupo_cuando_taquilla_no_configurada()
     {
-        $banca = Banca::create(['name' => 'Banca T', 'code' => 'BCT', 'active' => true, 'tiempo_eliminacion' => 15]);
+        $banca = Banca::create(['name' => 'Banca T', 'code' => 'BCT', 'active' => true, 'tiempo_eliminacion' => 15, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo T', 'code' => 'GCT', 'banca_id' => $banca->id, 'active' => true, 'tiempo_eliminacion' => 10]);
         $taquilla = Taquilla::create(['name' => 'Agencia T', 'code' => 'TCT', 'grupo_id' => $grupo->id, 'active' => true]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $this->assertEquals(10, $service->getEffectiveTiempoEliminacion($taquilla->id));
     }
 
     public function test_tiempo_hereda_de_banca_cuando_grupo_y_taquilla_no_configurados()
     {
-        $banca = Banca::create(['name' => 'Banca B', 'code' => 'BCB', 'active' => true, 'tiempo_eliminacion' => 15]);
+        $banca = Banca::create(['name' => 'Banca B', 'code' => 'BCB', 'active' => true, 'tiempo_eliminacion' => 15, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo B', 'code' => 'GCB', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'Agencia B', 'code' => 'TCB', 'grupo_id' => $grupo->id, 'active' => true]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $this->assertEquals(15, $service->getEffectiveTiempoEliminacion($taquilla->id));
     }
 
     public function test_grupo_no_puede_exceder_tiempo_de_la_banca()
     {
-        $banca = Banca::create(['name' => 'Banca R', 'code' => 'BCR', 'active' => true, 'tiempo_eliminacion' => 10]);
+        $banca = Banca::create(['name' => 'Banca R', 'code' => 'BCR', 'active' => true, 'tiempo_eliminacion' => 10, 'master_id' => $this->masterIdParaSuper()]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/grupos', [
@@ -157,7 +170,7 @@ class EliminacionApuestasTest extends TestCase
 
     public function test_taquilla_no_puede_exceder_tiempo_del_grupo()
     {
-        $banca = Banca::create(['name' => 'Banca Q', 'code' => 'BCQ', 'active' => true, 'tiempo_eliminacion' => 20]);
+        $banca = Banca::create(['name' => 'Banca Q', 'code' => 'BCQ', 'active' => true, 'tiempo_eliminacion' => 20, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Q', 'code' => 'GCQ', 'banca_id' => $banca->id, 'active' => true, 'tiempo_eliminacion' => 10]);
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 

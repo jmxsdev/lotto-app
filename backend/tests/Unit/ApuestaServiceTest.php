@@ -39,7 +39,7 @@ class ApuestaServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $total = $service->calcularTotal(1800, 50);
 
         $this->assertEquals(3625.00, $total);
@@ -57,7 +57,7 @@ class ApuestaServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $total = $service->calcularTotal(3600, 0);
 
         $this->assertEquals(3600.00, $total);
@@ -75,7 +75,7 @@ class ApuestaServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $total = $service->calcularTotal(0, 100);
 
         $this->assertEquals(3650.00, $total);
@@ -90,7 +90,7 @@ class ApuestaServiceTest extends TestCase
         }
 
         $taquilla = $this->crearTaquillaConLimite($juego, 3600);
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
 
         // Debe pasar (3625 >= 3600, límite del seeder)
         $resultado = $service->validarCostoMinimo(3625, $juego->id, $taquilla->id);
@@ -107,7 +107,7 @@ class ApuestaServiceTest extends TestCase
         }
 
         $taquilla = $this->crearTaquillaConLimite($juego, 3600);
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
 
         // Debe fallar (3500 < 3600, límite del seeder)
         $resultado = $service->validarCostoMinimo(3500, $juego->id, $taquilla->id);
@@ -144,7 +144,7 @@ class ApuestaServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $usd = $service->bsToUsd(3650);
 
         $this->assertEquals(100.00, round($usd, 2));
@@ -162,7 +162,7 @@ class ApuestaServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $bs = $service->usdToBs(100);
 
         $this->assertEquals(3650.00, $bs);
@@ -172,7 +172,7 @@ class ApuestaServiceTest extends TestCase
     {
         ExchangeRate::query()->delete();
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('No hay tasa activa configurada');
@@ -184,7 +184,7 @@ class ApuestaServiceTest extends TestCase
     {
         ExchangeRate::query()->delete();
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $tasa = $service->getTasaActiva();
 
         $this->assertNull($tasa);
@@ -232,7 +232,7 @@ class ApuestaServiceTest extends TestCase
         ]);
 
         $query = Apuesta::where('taquilla_id', $taquilla->id);
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $resumen = $service->obtenerResumen($query);
 
         $this->assertEquals(1800, $resumen['total_bs']);
@@ -250,7 +250,7 @@ class ApuestaServiceTest extends TestCase
     {
         $taquilla = Taquilla::factory()->create();
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $monedas = $service->getEffectiveMonedas($taquilla->id);
 
         $this->assertTrue($monedas['bs']);
@@ -280,7 +280,7 @@ class ApuestaServiceTest extends TestCase
             'active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $monedas = $service->getEffectiveMonedas($taquilla->id);
 
         $this->assertTrue($monedas['bs']);
@@ -311,7 +311,7 @@ class ApuestaServiceTest extends TestCase
             'active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $monedas = $service->getEffectiveMonedas($taquilla->id);
 
         $this->assertTrue($monedas['bs']);
@@ -373,7 +373,7 @@ class ApuestaServiceTest extends TestCase
             'limite_maximo' => 50,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $limite = $service->getEffectiveLimit($taquilla->id, $juego->id, 'bs');
 
         $this->assertNotNull($limite);
@@ -414,7 +414,7 @@ class ApuestaServiceTest extends TestCase
             'limite_maximo' => 5000,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $limite = $service->getEffectiveLimit($taquilla->id, $juego->id, 'bs');
 
         $this->assertNotNull($limite);
@@ -446,7 +446,7 @@ class ApuestaServiceTest extends TestCase
             'active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $vigencia = $service->getEffectiveVigencia($taquilla->id);
 
         $this->assertEquals(15, $vigencia);
@@ -475,7 +475,7 @@ class ApuestaServiceTest extends TestCase
             'active' => true,
         ]);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $vigencia = $service->getEffectiveVigencia($taquilla->id);
 
         $this->assertEquals(60, $vigencia);
@@ -504,7 +504,7 @@ class ApuestaServiceTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $result = $service->validarMonedaYLimites($taquilla->id, $juego->id, 100, 50);
 
         $this->assertFalse($result['valid']);
@@ -533,7 +533,7 @@ class ApuestaServiceTest extends TestCase
         $this->assertFalse($juego->active, 'la-ricachona debe estar inactiva (REQ7).');
 
         $taquilla = Taquilla::factory()->create();
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessageMatches('/inactivo|disponible/i');

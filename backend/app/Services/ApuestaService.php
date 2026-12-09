@@ -21,11 +21,12 @@ use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class ApuestaService
 {
     public function __construct(
-        private readonly ?ContadorVentasService $contadores = null,
+        private readonly ContadorVentasService $contadores,
     ) {}
 
     /**
@@ -168,10 +169,6 @@ class ApuestaService
         float $amountBs,
         float $amountUsd,
     ): void {
-        if ($this->contadores === null) {
-            return;
-        }
-
         $taquilla = Taquilla::with('grupo.banca')->find($taquillaId);
 
         if ($taquilla === null || $taquilla->grupo === null || $taquilla->grupo->banca === null) {
@@ -449,13 +446,6 @@ class ApuestaService
             throw new \RuntimeException($validacion['message'].' (Monto actual: '.round($totalBsEquivalent, 2).' Bs)');
         }
 
-        $this->validarYRegistrarContadores(
-            $taquillaId,
-            (int) $data['juego_id'],
-            $amountBs,
-            $amountUsd,
-        );
-
         $combinacion = $data['combinacion'] ?? [];
         if (is_string($combinacion)) {
             $combinacion = json_decode($combinacion, true) ?? [];
@@ -527,54 +517,77 @@ class ApuestaService
             $sorteoHora = Carbon::parse($this->getNextDrawTime($data['juego_id']));
         }
 
-        $apuestaData = [
-            'taquilla_id' => $taquillaId,
-            'juego_id' => $data['juego_id'],
-            'combinacion' => $combinacion,
-            'amount_bs' => $amountBs,
-            'amount_usd' => $amountUsd,
-            'exchange_rate_applied' => $tasaActiva->rate,
-            'total_bs_equivalent' => $totalBsEquivalent,
-            'estado' => 'pendiente',
-            'fecha_hora' => now(),
-            'sorteo_hora' => $sorteoHora->format('Y-m-d H:i:s'),
-        ];
+        // El contador y la venta comparten transacción: si la apuesta no se
+        // persiste, el acumulado tampoco se incrementa.
+        return DB::transaction(function () use (
+            $taquillaId,
+            $data,
+            $amountBs,
+            $amountUsd,
+            $totalBsEquivalent,
+            $tasaActiva,
+            $userId,
+            $ticketId,
+            $combinacion,
+            $juego,
+            $sorteoHora,
+        ): Apuesta {
+            $this->validarYRegistrarContadores(
+                $taquillaId,
+                (int) $data['juego_id'],
+                $amountBs,
+                $amountUsd,
+            );
 
-        if ($ticketId) {
-            $apuestaData['ticket_id'] = $ticketId;
-        }
+            $apuestaData = [
+                'taquilla_id' => $taquillaId,
+                'juego_id' => $data['juego_id'],
+                'combinacion' => $combinacion,
+                'amount_bs' => $amountBs,
+                'amount_usd' => $amountUsd,
+                'exchange_rate_applied' => $tasaActiva->rate,
+                'total_bs_equivalent' => $totalBsEquivalent,
+                'estado' => 'pendiente',
+                'fecha_hora' => now(),
+                'sorteo_hora' => $sorteoHora->format('Y-m-d H:i:s'),
+            ];
 
-        $apuesta = Apuesta::create($apuestaData);
+            if ($ticketId) {
+                $apuestaData['ticket_id'] = $ticketId;
+            }
 
-        // S2/D4: snapshot de premios por apuesta (sin retroactividad). Se
-        // persiste `config.premios` VIGENTE al vender; una edición posterior
-        // no altera esta apuesta. null = legacy → fallback config actual.
-        DetalleApuesta::create([
-            'apuesta_id' => $apuesta->id,
-            'combinacion' => $combinacion,
-            'monto' => $totalBsEquivalent,
-            'premio_ganado' => null,
-            'premio_ganado_usd' => null,
-            'premios_snapshot' => $juego->config['premios'] ?? null,
-        ]);
+            $apuesta = Apuesta::create($apuestaData);
 
-        // Crear pago
-        $moneda = $amountBs > 0 && $amountUsd > 0 ? 'mixto' : ($amountUsd > 0 ? 'usd' : 'bs');
+            // S2/D4: snapshot de premios por apuesta (sin retroactividad). Se
+            // persiste `config.premios` VIGENTE al vender; una edición posterior
+            // no altera esta apuesta. null = legacy → fallback config actual.
+            DetalleApuesta::create([
+                'apuesta_id' => $apuesta->id,
+                'combinacion' => $combinacion,
+                'monto' => $totalBsEquivalent,
+                'premio_ganado' => null,
+                'premio_ganado_usd' => null,
+                'premios_snapshot' => $juego->config['premios'] ?? null,
+            ]);
 
-        Pago::create([
-            'taquilla_id' => $taquillaId,
-            'apuesta_id' => $apuesta->id,
-            'amount_bs' => $amountBs,
-            'amount_usd' => $amountUsd,
-            'exchange_rate_applied' => $tasaActiva->rate,
-            'tipo' => 'ingreso',
-            'moneda' => $moneda,
-            'metodo_pago' => Pago::resolverMetodoPago($data['metodo_pago'] ?? null, $moneda, $amountUsd),
-            'concepto' => 'Compra de ticket',
-            'created_by' => $userId,
-        ]);
+            // Crear pago
+            $moneda = $amountBs > 0 && $amountUsd > 0 ? 'mixto' : ($amountUsd > 0 ? 'usd' : 'bs');
 
-        return $apuesta;
+            Pago::create([
+                'taquilla_id' => $taquillaId,
+                'apuesta_id' => $apuesta->id,
+                'amount_bs' => $amountBs,
+                'amount_usd' => $amountUsd,
+                'exchange_rate_applied' => $tasaActiva->rate,
+                'tipo' => 'ingreso',
+                'moneda' => $moneda,
+                'metodo_pago' => Pago::resolverMetodoPago($data['metodo_pago'] ?? null, $moneda, $amountUsd),
+                'concepto' => 'Compra de ticket',
+                'created_by' => $userId,
+            ]);
+
+            return $apuesta;
+        });
     }
 
     /**
@@ -747,12 +760,7 @@ class ApuestaService
 
         $totalVenta = $filas->sum('Venta');
 
-        // Comisión por entidad del período (S5, D9): settleable propio para
-        // banca/grupo/taquilla; rollup Σgrupo + Σtaquilla para agencia.
-        $entidadIds = $filas->pluck('EntidadId')->map(fn ($id) => (int) $id)->all();
-        $comisiones = $this->comisionesPorEntidad($nivel, $entidadIds, $filters);
-
-        return $filas->map(function ($fila) use ($totalVenta, $comisiones) {
+        return $filas->map(function ($fila) use ($totalVenta) {
             $venta = (float) $fila->Venta;
             $premio = (float) $fila->Premio;
             $porcentaje = $venta > 0 ? round(($premio / $venta) * 100, 2) : 0;
@@ -767,7 +775,6 @@ class ApuestaService
                 'Utilidad' => $utilidad,
                 'Participación' => $participacion,
                 'Total' => (int) $fila->Total,
-                'Comision' => round((float) ($comisiones[(int) $fila->EntidadId] ?? 0.0), 2),
             ];
         })->values()->toArray();
     }
@@ -925,11 +932,6 @@ class ApuestaService
             ->get()
             ->keyBy('Entidad');
 
-        // Comisión por entidad del período (S5, D9): settleable propio para
-        // banca/grupo/taquilla; rollup Σgrupo + Σtaquilla para agencia.
-        $entidadIds = $filas->pluck('EntidadId')->map(fn ($id) => (int) $id)->all();
-        $comisiones = $this->comisionesPorEntidad($nivel, $entidadIds, $filters);
-
         // 2. Pagados (egreso) y Devoluciones: queries separados sobre pagos,
         // acotados por las taquillas del alcance jerárquico
         $taquillaIds = (clone $query)->distinct()->pluck('apuestas.taquilla_id');
@@ -955,10 +957,6 @@ class ApuestaService
             $pagados = (float) ($egresos[$entidad] ?? 0);
             $devolucionesTotal = (float) ($devoluciones[$entidad] ?? 0);
 
-            // Entidades con pagos pero sin ventas no tienen EntidadId
-            // (no aparecen en la agrupación de ventas): comisión 0.
-            $entidadId = isset($filas[$entidad]) ? (int) $filas[$entidad]->EntidadId : null;
-
             $rows[$entidad] = [
                 'Entidad' => $entidad,
                 'Venta' => $venta,
@@ -966,9 +964,6 @@ class ApuestaService
                 'Devoluciones' => $devolucionesTotal,
                 'Vencidos' => $vencidos,
                 'Efectivo' => $venta - $pagados - $devolucionesTotal - $vencidos,
-                'Comision' => $entidadId !== null
-                    ? round((float) ($comisiones[$entidadId] ?? 0.0), 2)
-                    : 0.0,
             ];
         }
 
@@ -990,7 +985,6 @@ class ApuestaService
             'Efectivo' => round(array_sum(array_column($rows, 'Efectivo')), 2),
             'PesoVenta' => round(array_sum(array_column($rows, 'PesoVenta')), 2),
             'Participacion' => round(array_sum(array_column($rows, 'Participacion')), 2),
-            'Comision' => round(array_sum(array_column($rows, 'Comision')), 2),
         ];
 
         return [
@@ -1041,132 +1035,6 @@ class ApuestaService
             ->groupBy(...$groupCols)
             ->selectRaw("{$labelCol} as Entidad, {$sumExpr} as Total")
             ->pluck('Total', 'Entidad');
-    }
-
-    // ============================================
-    // S5 — Comisión por entidad en reportes (D9)
-    // ============================================
-
-    /**
-     * Rango del reporte para el cálculo de comisión: usa los filtros de
-     * fecha (inclusivos por día, misma semántica que comisionesReporte);
-     * sin filtros abarca todo el histórico (misma ventana que el reporte
-     * sin filtrar).
-     *
-     * @return array{0: \Illuminate\Support\Carbon, 1: \Illuminate\Support\Carbon}
-     */
-    private function rangoComision(array $filters): array
-    {
-        $desde = ! empty($filters['fecha_desde'])
-            ? \Illuminate\Support\Carbon::parse($filters['fecha_desde'])
-            : \Illuminate\Support\Carbon::create(1970, 1, 1);
-        $hasta = ! empty($filters['fecha_hasta'])
-            ? \Illuminate\Support\Carbon::parse($filters['fecha_hasta'])
-            : \Illuminate\Support\Carbon::create(2099, 12, 31);
-
-        return [$desde, $hasta];
-    }
-
-    /**
-     * Juego del filtro tipo_juego (slug) para acotar la comisión; null sin filtro.
-     */
-    private function comisionJuegoId(array $filters): ?int
-    {
-        if (empty($filters['tipo_juego'])) {
-            return null;
-        }
-
-        return Juego::where('slug', $filters['tipo_juego'])->value('id');
-    }
-
-    /**
-     * Comisión settleable por entidad (bulk) para niveles que cobran su
-     * propia comisión (banca/grupo/taquilla), respetando los filtros del
-     * reporte.
-     *
-     * `moneda = 'mixto'` no es expresable en comisionesReporte (buckets
-     * bs/usd independientes, D6): se evalúa igual que sin filtro (bs + usd).
-     *
-     * @return array<int, float> keyed por entidad_id
-     */
-    private function comisionesParaNivel(string $nivel, array $entidadIds, array $filters): array
-    {
-        if ($entidadIds === []) {
-            return [];
-        }
-
-        [$desde, $hasta] = $this->rangoComision($filters);
-        $juegoId = $this->comisionJuegoId($filters);
-        $moneda = $filters['moneda'] ?? null;
-
-        if ($moneda === 'mixto') {
-            $moneda = null;
-        }
-
-        return app(ComisionService::class)
-            ->comisionesReporte($nivel, $entidadIds, $desde, $hasta, $juegoId, $moneda);
-    }
-
-    /**
-     * Comisión por entidad del reporte (D9):
-     * - banca/grupo/taquilla: monto settleable propio (tasa liquidable).
-     *   La banca no tiene ancestros con tasa ⇒ su monto es su propia tasa.
-     * - agencia: rollup informativo Σgrupo + Σtaquilla del subárbol (el
-     *   local no cobra comisión propia; es passthrough).
-     *
-     * @return array<int, float> keyed por entidad_id
-     */
-    private function comisionesPorEntidad(string $nivel, array $entidadIds, array $filters): array
-    {
-        if ($entidadIds === []) {
-            return [];
-        }
-
-        if (in_array($nivel, ['taquilla', 'grupo', 'banca'], true)) {
-            return $this->comisionesParaNivel($nivel, $entidadIds, $filters);
-        }
-
-        return $this->comisionesRollup($nivel, $entidadIds, $filters);
-    }
-
-    /**
-     * Rollup informativo para agencia (local): Σ settleable de los grupos y
-     * taquillas de su subárbol.
-     *
-     * - agencia (local): taquillas del local + grupos de esas taquillas.
-     *   CAVEAT: si un grupo tiene taquillas en varios locales, su monto
-     *   settleable se contabiliza en el rollup de cada local (informativo).
-     *
-     * @return array<int, float> keyed por entidad_id
-     */
-    private function comisionesRollup(string $nivel, array $entidadIds, array $filters): array
-    {
-        // agencia: taquillas del local + grupos de esas taquillas
-        $taquillas = Taquilla::whereIn('agencia_id', $entidadIds)->get(['id', 'grupo_id', 'agencia_id']);
-        $grupoIds = $taquillas->pluck('grupo_id')->unique()->values()->all();
-
-        $montosGrupos = $this->comisionesParaNivel('grupo', $grupoIds, $filters);
-        $montosTaquillas = $this->comisionesParaNivel('taquilla', $taquillas->pluck('id')->all(), $filters);
-
-        $gruposDeLocal = [];
-        foreach ($taquillas as $taquilla) {
-            $gruposDeLocal[(int) $taquilla->agencia_id][(int) $taquilla->grupo_id] = true;
-        }
-
-        $rollup = [];
-        foreach ($gruposDeLocal as $agenciaId => $gruposIds) {
-            $rollup[$agenciaId] = 0.0;
-            foreach (array_keys($gruposIds) as $grupoId) {
-                $rollup[$agenciaId] += (float) ($montosGrupos[$grupoId] ?? 0.0);
-            }
-        }
-
-        foreach ($taquillas as $taquilla) {
-            $rollup[(int) $taquilla->agencia_id] = ($rollup[(int) $taquilla->agencia_id] ?? 0.0)
-                + (float) ($montosTaquillas[$taquilla->id] ?? 0.0);
-        }
-
-        return $rollup;
     }
 
     // ============================================

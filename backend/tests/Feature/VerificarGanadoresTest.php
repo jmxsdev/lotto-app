@@ -86,7 +86,7 @@ class VerificarGanadoresTest extends TestCase
         $resultado = $this->resultadoDe($juego, $fecha, '13:00');
         $apuesta = $this->apuestaPara($juego, $taquilla, $fecha, '13:00');
 
-        $ganadoras = (new ApuestaService)->verificarGanadores($resultado);
+        $ganadoras = (app(ApuestaService::class))->verificarGanadores($resultado);
 
         $this->assertSame(1, $ganadoras);
         $apuesta->refresh();
@@ -112,7 +112,7 @@ class VerificarGanadoresTest extends TestCase
         ]);
         $apuesta = $this->apuestaPara($juego, $taquilla, $fecha, '13:00');
 
-        $ganadoras = (new ApuestaService)->verificarGanadores($resultado);
+        $ganadoras = (app(ApuestaService::class))->verificarGanadores($resultado);
 
         $this->assertSame(0, $ganadoras);
         $apuesta->refresh();
@@ -143,7 +143,7 @@ class VerificarGanadoresTest extends TestCase
         // Legacy: ganadora pendiente con resultado_id ya asignado.
         $apuesta = $this->apuestaPara($juego, $taquilla, $fecha, '13:00', null, $otroResultado->id, 'pendiente');
 
-        (new ApuestaService)->verificarGanadores($resultado);
+        (app(ApuestaService::class))->verificarGanadores($resultado);
 
         $apuesta->refresh();
         $this->assertSame('pendiente', $apuesta->estado, 'No se reliquida: el estado legacy se conserva.');
@@ -171,7 +171,7 @@ class VerificarGanadoresTest extends TestCase
         $this->apuestaPara($juego, $taquilla, $fecha, '13:00', $ticket->id);
         $this->apuestaPara($juego, $taquilla, $fecha, '13:00', $ticket->id);
 
-        (new ApuestaService)->verificarGanadores($resultado);
+        (app(ApuestaService::class))->verificarGanadores($resultado);
 
         $ticket->refresh();
         $this->assertSame('ganador', $ticket->estado);
@@ -197,7 +197,7 @@ class VerificarGanadoresTest extends TestCase
         $resultado13 = $this->resultadoDe($juego, $fecha, '13:00');
         $this->apuestaPara($juego, $taquilla, $fecha, '13:00', $ticket->id);
 
-        (new ApuestaService)->verificarGanadores($resultado13);
+        (app(ApuestaService::class))->verificarGanadores($resultado13);
         $ticket->refresh();
         $this->assertSame('300.00', $ticket->premio_total_bs, 'Primer sorteo: 300.');
 
@@ -209,7 +209,7 @@ class VerificarGanadoresTest extends TestCase
         ]);
         $this->apuestaPara($juego, $taquilla, $fecha, '16:30', $ticket->id);
 
-        (new ApuestaService)->verificarGanadores($resultado1630);
+        (app(ApuestaService::class))->verificarGanadores($resultado1630);
 
         $ticket->refresh();
         $this->assertSame('600.00', $ticket->premio_total_bs,

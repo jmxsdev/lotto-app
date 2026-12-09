@@ -31,6 +31,10 @@ class TripletaMultiSorteoTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+
+        // D-01: las entidades creadas por factories deben colgar del super
+        // sembrado para que el super_master conserve su alcance global.
+        $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
     }
 
     private function juego(string $slug = 'cazaloton'): Juego
@@ -117,7 +121,7 @@ class TripletaMultiSorteoTest extends TestCase
 
         $apuesta = $this->tripletaPara($juego, $taquilla, $ticket, $fecha, '08:00', ['Perro', 'Gato', 'León']);
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
 
         $r1 = $this->resultado($juego, $fecha, '09:00', 'Perro', 27);
         $this->assertSame(0, $service->verificarGanadores($r1));
@@ -170,7 +174,7 @@ class TripletaMultiSorteoTest extends TestCase
         $detalle = DetalleApuesta::where('apuesta_id', $apuesta->id)->first();
         $this->assertSame(300, $detalle->premios_snapshot['modalidades']['tripleta'], 'El snapshot conserva tripleta 300.');
 
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
         $service->verificarGanadores($this->resultado($juego, $fecha, '09:00', 'Perro', 27));
         $service->verificarGanadores($this->resultado($juego, $fecha, '10:00', 'Gato', 11));
         $service->verificarGanadores($this->resultado($juego, $fecha, '11:00', 'León', 5));
@@ -190,7 +194,7 @@ class TripletaMultiSorteoTest extends TestCase
         $fecha = '2026-09-21';
 
         $apuesta = $this->tripletaPara($juego, $taquilla, $ticket, $fecha, '08:00', ['Perro', 'Gato', 'León']);
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
 
         $this->resultado($juego, $fecha, '09:00', 'Perro', 27);
         $this->resultado($juego, $fecha, '10:00', 'Gato', 11);
@@ -215,7 +219,7 @@ class TripletaMultiSorteoTest extends TestCase
         $apuesta = $this->tripletaPara($juego, $taquilla, $ticket, $fecha, '08:00', ['Perro', 'Perro', 'Gato']);
 
         $r = $this->resultado($juego, $fecha, '09:00', 'Perro', 27);
-        (new ApuestaService)->verificarGanadores($r);
+        (app(ApuestaService::class))->verificarGanadores($r);
 
         $apuesta->refresh();
         $this->assertSame('pendiente', $apuesta->estado);
@@ -236,7 +240,7 @@ class TripletaMultiSorteoTest extends TestCase
         $this->resultado($chaima, $fecha, '10:00', 'Gato', 11);
         $this->resultado($chaima, $fecha, '11:00', 'León', 5);
 
-        (new ApuestaService)->verificarGanadores(Resultado::where('juego_id', $chaima->id)->first());
+        (app(ApuestaService::class))->verificarGanadores(Resultado::where('juego_id', $chaima->id)->first());
 
         $apuesta->refresh();
         $this->assertSame('pendiente', $apuesta->estado, 'La tripleta de Cazalotón no usa resultados de Chaima.');
@@ -259,7 +263,7 @@ class TripletaMultiSorteoTest extends TestCase
         ]);
 
         $apuesta = $this->tripletaPara($juego, $taquilla, $ticket, $fecha, '08:00', ['Perro', 'Gato', 'León']);
-        $service = new ApuestaService;
+        $service = app(ApuestaService::class);
 
         $service->verificarGanadores($this->resultado($juego, $fecha, '09:00', 'Perro', 27));
         $service->verificarGanadores($this->resultado($juego, $fecha, '10:00', 'Gato', 11));
@@ -326,7 +330,7 @@ class TripletaMultiSorteoTest extends TestCase
             $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessageMatches('/3 sorteos futuros/');
 
-            (new ApuestaService)->createApuesta([
+            (app(ApuestaService::class))->createApuesta([
                 'juego_id' => $juego->id,
                 'combinacion' => [
                     'modalidad' => 'tripleta',

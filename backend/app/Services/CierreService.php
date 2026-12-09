@@ -17,7 +17,6 @@ use App\Models\Pago;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Support\ReversalPairQuery;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
@@ -55,7 +54,6 @@ class CierreService
     ];
 
     public function __construct(
-        private ComisionService $comisionService,
         private AuditRecorder $recorder,
         private AuditScopeResolver $scopeResolver,
         private ClaveOperativaService $clavesOperativas,
@@ -79,7 +77,8 @@ class CierreService
      *
      * Un cierre por día calendario (AD-2/AD-3): si ya existe el cierre de hoy
      * (fecha_fin ∈ [startOfDay, +1d) en America/Caracas), el llamado es un
-     * RE-CIERRE: exige clave_cierre validada contra la cadena de la taquilla
+     * RE-CIERRE: exige la clave propia de la taquilla (no heredable); el
+     * fallback legacy por usuario se conserva solo mientras se migra
      * y actualiza la misma fila (extiende fecha_fin a now(), recalcula desde
      * el fecha_inicio ORIGINAL, refresca arqueo/desglose y registra
      * reclosed_by/reclosed_at; fecha_inicio y created_by quedan intactos).
@@ -94,7 +93,7 @@ class CierreService
      *                                                   re-cierre (true) o la creación del día (false)
      *
      * @throws \RuntimeException si no existe tasa, falta la clave en un
-     *                           re-cierre o la clave no valida la cadena
+     *                           re-cierre o la clave no valida
      * @throws AuditValidationException si el re-cierre no trae motivo válido
      * @throws AuditWriteException si falla la escritura P0 de auditoría
      */
@@ -415,17 +414,10 @@ class CierreService
 
         $desglose = $this->armarDesglose($ventasDesglose, $egresosDesglose);
 
-        // Comisión del período (D10 + enmienda 2026-10-01): total de la
-        // cadena que cobra sobre las ventas de la taquilla — banca + grupo +
-        // taquilla — cada nivel a su tasa liquidable (D11). El rango se
-        // normaliza a días (startOfDay/endOfDay en comisionesReporte); los
-        // totales previos no cambian.
-        $comision = $this->comisionCadena(
-            $taquillaId,
-            Carbon::parse($fechaInicio),
-            Carbon::parse($fechaFin)
-        );
-
+        // El modelo de comisiones fue retirado (F3b-10c). La columna
+        // `comision_bs_equivalent` se conserva por compatibilidad histórica
+        // y queda en 0; la distribución de ganancias se consulta en el
+        // módulo de participaciones, no se persiste en el cierre.
         return [
             'total_ventas_bs' => round($totalVentasBs, 2),
             'total_ventas_usd' => round($totalVentasUsd, 2),
@@ -435,30 +427,8 @@ class CierreService
             'total_efectivo_bs' => round($totalVentasBs - $totalEgresosBs, 2),
             'total_efectivo_usd' => round($totalVentasUsd - $totalEgresosUsd, 2),
             'desglose_metodos' => $desglose,
-            'comision_bs_equivalent' => round($comision, 2),
+            'comision_bs_equivalent' => 0.0,
         ];
-    }
-
-    /**
-     * Total de comisión de la cadena que cobra sobre las ventas de una
-     * taquilla: banca + grupo + taquilla, cada nivel a su tasa liquidable
-     * (D11). Sin grupo/banca asociados solo computa la taquilla.
-     */
-    private function comisionCadena(int $taquillaId, Carbon $desde, Carbon $hasta): float
-    {
-        $taquilla = Taquilla::with('grupo')->find($taquillaId);
-
-        $total = $this->comisionService->comisionEntidad('taquilla', $taquillaId, $desde, $hasta);
-
-        if ($taquilla?->grupo_id) {
-            $total += $this->comisionService->comisionEntidad('grupo', $taquilla->grupo_id, $desde, $hasta);
-        }
-
-        if ($taquilla?->grupo?->banca_id) {
-            $total += $this->comisionService->comisionEntidad('banca', $taquilla->grupo->banca_id, $desde, $hasta);
-        }
-
-        return round($total, 2);
     }
 
     /**
