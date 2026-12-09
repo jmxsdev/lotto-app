@@ -1,0 +1,142 @@
+<?php
+
+namespace Lotto\Kernel\Participaciones\Domain;
+
+/**
+ * Reparte una ganancia por el árbol de participación.
+ *
+ * El resultado es el monto RETENIDO por cada entidad: lo que le queda después
+ * de repartir a sus hijos activos. Un hijo inactivo no recibe; su porcentaje
+ * queda en el padre (escrow), tal como define el diseño.
+ */
+final class DistribuidorGanancias
+{
+    public function __construct(
+        private readonly PoliticaParticipacion $politica = new PoliticaParticipacion,
+    ) {}
+
+    public function distribuir(Monto $ganancia, NodoParticipacion $raiz): Distribucion
+    {
+        $decision = $this->politica->validarNodo($raiz);
+
+        if ($decision->esDenegado()) {
+            throw new \InvalidArgumentException($decision->motivo() ?? 'Árbol de participación inválido.');
+        }
+
+        $asignaciones = [];
+        $this->repartirNodo($ganancia, $raiz, $asignaciones);
+
+        return new Distribucion($ganancia, $asignaciones);
+    }
+
+    /**
+     * @param  AsignacionMonto[]  $asignaciones
+     */
+    private function repartirNodo(Monto $montoNodo, NodoParticipacion $nodo, array &$asignaciones): void
+    {
+        if ($montoNodo->centavos === 0 || $nodo->asignado->bps === 0) {
+            $asignaciones[] = new AsignacionMonto(
+                $nodo->entidad,
+                new Monto(0, $montoNodo->moneda),
+                $nodo->asignado,
+                $nodo->activa,
+            );
+
+            return;
+        }
+
+        $hijosActivos = array_values(array_filter(
+            $nodo->hijos,
+            static fn (NodoParticipacion $hijo): bool => $hijo->activa,
+        ));
+
+        $buckets = [];
+
+        foreach ($hijosActivos as $hijo) {
+            $buckets[] = [
+                'key' => $hijo->entidad->clave(),
+                'bps' => $hijo->asignado->bps,
+                'hijo' => $hijo,
+            ];
+        }
+
+        $sumaHijos = 0;
+
+        foreach ($nodo->hijos as $hijo) {
+            $sumaHijos += $hijo->asignado->bps;
+        }
+
+        $retenidoBps = $nodo->asignado->bps - $sumaHijos;
+
+        if ($retenidoBps > 0) {
+            $buckets[] = [
+                'key' => '__retenido__:'.$nodo->entidad->clave(),
+                'bps' => $retenidoBps,
+                'hijo' => null,
+            ];
+        }
+
+        $reparto = $this->repartirCentavos($montoNodo->centavos, $nodo->asignado->bps, $buckets);
+
+        $retenidoNodo = 0;
+
+        foreach ($buckets as $bucket) {
+            $montoBucket = $reparto[$bucket['key']] ?? 0;
+
+            if ($bucket['hijo'] === null) {
+                $retenidoNodo += $montoBucket;
+
+                continue;
+            }
+
+            $this->repartirNodo(
+                new Monto($montoBucket, $montoNodo->moneda),
+                $bucket['hijo'],
+                $asignaciones,
+            );
+        }
+
+        $asignaciones[] = new AsignacionMonto(
+            $nodo->entidad,
+            new Monto($retenidoNodo, $montoNodo->moneda),
+            $nodo->asignado,
+            $nodo->activa,
+        );
+    }
+
+    /**
+     * Largest remainder: reparte `montoCentavos` entre buckets con bps sobre
+     * `totalBps`. El residuo va a los mayores restos; empate por clave.
+     *
+     * @param  array<int, array{key: string, bps: int}>  $buckets
+     * @return array<string, int>
+     */
+    private function repartirCentavos(int $montoCentavos, int $totalBps, array $buckets): array
+    {
+        $resultado = [];
+        $restos = [];
+        $asignado = 0;
+
+        foreach ($buckets as $bucket) {
+            $numerador = $montoCentavos * $bucket['bps'];
+            $base = intdiv($numerador, $totalBps);
+            $resto = $numerador % $totalBps;
+
+            $resultado[$bucket['key']] = $base;
+            $restos[] = ['key' => $bucket['key'], 'resto' => $resto];
+            $asignado += $base;
+        }
+
+        $faltante = $montoCentavos - $asignado;
+
+        usort($restos, static function (array $a, array $b): int {
+            return $b['resto'] <=> $a['resto'] ?: strcmp($a['key'], $b['key']);
+        });
+
+        for ($i = 0; $i < $faltante; $i++) {
+            $resultado[$restos[$i]['key']]++;
+        }
+
+        return $resultado;
+    }
+}
