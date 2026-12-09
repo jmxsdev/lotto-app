@@ -48,12 +48,25 @@ presupuesto, se corta por recurso, no se mezcla con otro módulo.
 | **F3b-03** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): filtros por nivel, permisos e índices |
 | **F3b-09** | **Propuesta completa** | [Diseño](diseno-clave-operativa.md): alcance, herencia, intentos/lockout, reset, migración y API. Pendiente de aprobación |
 | **F3b-10** | **Propuesta completa** | [Diseño](diseno-participaciones.md): historial, desactivación, movimiento, redondeo y API. Pendiente de aprobación |
-| **F3b-08** | **Propuesta completa** | [Diseño](diseno-panel-mi-entidad.md): pestañas, API, auditoría, cascada B y fases. Pendiente de aprobación |
+| **F3b-08** | **Propuesta completa** | [Diseño](diseno-panel-mi-entidad.md): ficha, config de entidad, reutilización del panel de límites por juego, tipos de juego data-driven, fail-closed y cascada B. Pendiente de aprobación |
 | **F3b-11** | **Propuesta completa** | [Diseño](diseno-panel-participacion.md): UI, validaciones y fases. Pendiente de aprobación |
 
 **Resumen:** los 11 slices tienen diseño. F3b-01/02/03/04/05/06/07 están
-implementados o en PR; F3b-08/09/10/11 tienen propuesta completa pendiente de
-aprobación antes de implementar.
+implementados o en PR; F3b-08/09/10/11 tienen propuesta completa. F3b-09 y
+F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
+
+## Slices adicionales detectados (2026-12-09)
+
+| Slice | Contenido | Depende de |
+|---|---|---|
+| **F3b-05c** | Catálogo `tipos_juego` data-driven (`limites_schema`, columnas dinámicas, `% Participación` con `source: participaciones`); retira el hardcode de animalitos/tripletas | F3b-05b |
+| **F3b-05d** | Alinea entidad vs juego y retira el modelo de tasas/comisiones: quita `max_ventas_totales`, `porcentaje_pago` y `participacion` legacy; `JuegoLimite` queda para mín/máx/tiempo; `% Participación` pasa al módulo de participaciones | F3b-05c |
+| **F3b-06c** | Integra el contador de ventas con el flujo de venta, usando `JuegoLimite.limite_maximo` por juego/moneda | F3b-06b |
+| **F3b-01b** | Implementa D-01: quita los grants de `created_by` en `UserPolicy` y `AlcanceService` | F3b-01 |
+| **F3b-08c** | Página “Mi entidad” en la app taquilla | **Opcional/diferida**; taquilla se gestiona desde el panel por su padre |
+| **F3b-10a** | Kernel de participación global + por juego (sin comisiones) | F3b-04/05 |
+| **F3b-10b** | Consulta de ganancia (ventas − premios pagados) por juego/total + distribución; sin persistir asientos | F3b-10a |
+| **F3b-10c** | Retira `ComisionService`/`ComisionDefault`/`/comisiones` y los reemplaza por participación | F3b-10b |
 
 ## Estado de implementación
 
@@ -83,12 +96,14 @@ aprobación antes de implementar.
 1. **Ajustes de alcance:** F3b-01, F3b-02, F3b-03.
 2. **Fundaciones:** F3b-04 (ficha), F3b-05 (configuración), F3b-06 (contador).
 3. **Permisos:** F3b-07.
-4. **Panel base:** F3b-08 (ficha + configuración).
-5. **Clave y participación:** F3b-09, F3b-10.
-6. **Panel participación:** F3b-11.
+4. **Correcciones de configuración:** F3b-05c (tipos de juego) y F3b-05d (entidad vs juego).
+5. **Panel base:** F3b-08a (auditoría + cascada B) y F3b-08b (panel).
+6. **Clave y participación:** F3b-09 y F3b-10a/10b/10c dentro de F3b.
+7. **Panel participación:** F3b-11.
+8. **Cierre:** F3b-01b/F3b-06c si se incluyen + suite completa.
 
 D-05 puede empezar por la ficha y la configuración; la pestaña de participación
-espera a F3b-10.
+espera a F3b-10b. El modelo de tasas/comisiones se retira en F3b-05d/F3b-10c.
 
 ## Cierre de F3b
 

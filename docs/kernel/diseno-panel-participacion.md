@@ -125,12 +125,32 @@ Columnas:
 - Un ancestro puede ver el historial de su subárbol; el hijo no ve el del
   padre.
 
-### 5.5 Simulación (opcional, recomendada)
+### 5.5 Consulta de ganancias
 
-- Botón “Simular reparto” en modo lectura: pide un monto y un período y llama
-  a `POST /api/v1/participaciones/simular`.
-- Muestra montos por entidad y retenidos; no persiste nada.
-- No es obligatorio para F3b-11; se puede diferir.
+- Sub-pestaña “Consulta” dentro de Participación.
+- Selector de período y de alcance: **un juego** o **total del sistema**.
+- Llama a `GET /api/v1/participaciones/consulta?periodo=...&juego_id=...`.
+- Muestra:
+
+```text
+Ventas           1,000,000
+Premios pagados    600,000
+Ganancia           400,000
+
+Entidad        %        Monto
+Banca        10.00%     40,000
+Grupo         4.00%     16,000
+Agencia       2.00%      8,000
+Taquilla      1.00%      4,000
+Retenido      ...        ...
+```
+
+- No persiste nada: si se pagan nuevos premios del período, al volver a
+  consultar se actualiza la ganancia y el reparto.
+- Los porcentajes se toman con la vigencia del período consultado, no con el
+  árbol actual (recomendado).
+- No es una simulación aparte: la consulta es la vista principal; no hay
+  asientos de distribución.
 
 ## 6. Reglas de negocio visibles
 
@@ -197,7 +217,7 @@ Columnas:
 |---|---|---|
 | **F3b-11a** | Pestaña + tabla + modal de asignación | F3b-10 API |
 | **F3b-11b** | Historial + modo lectura | F3b-11a |
-| **F3b-11c** | Simulación de reparto (opcional) | F3b-11b |
+| **F3b-11c** | Consulta de ganancias (juego/total) | F3b-11b |
 
 ## 12. Decisiones para aprobar
 
@@ -208,5 +228,5 @@ Columnas:
 3. ¿Motivo obligatorio en cada cambio? **Recomendado:** sí.
 4. ¿Se rechaza bajar un porcentaje si deja inválidos a los nietos, en vez de
    cascada automática? **Recomendado:** sí.
-5. ¿La simulación de reparto entra en F3b-11 o se difiere?
-   **Recomendado:** diferir a F3b-11c.
+5. ¿La consulta de ganancias entra en F3b-11? **Recomendado:** sí, en
+   F3b-11c. No hay simulación ni asiento: es una consulta que se recalcula.

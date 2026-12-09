@@ -1,6 +1,11 @@
 # Diseño — Participación de ganancias
 
 **Estado:** en diseño (D-13). No implementado.
+
+> **Actualización 2026-12-09:** el modelo vigente es la sección
+> “Modelo 2026-12-09 — participación por juego; retiro de tasas/comisiones” al
+> final. Las secciones 1–8 quedan como histórico; el modelo de tasas/comisiones
+> se retira.
 **Objetivo:** módulo de kernel para asignar y distribuir la participación de
 ganancias en el árbol, sin depender de cómo cada sistema calcula las ganancias.
 
@@ -372,3 +377,183 @@ POST /api/v1/participaciones/simular
 5. ¿Hijo con 0% no puede asignar? **Recomendado:** sí.
 6. ¿Cambios en cualquier momento con historial? **Recomendado:** sí.
 7. ¿`juego_limites.participacion` queda legacy deprecado? **Recomendado:** sí.
+
+---
+
+# Modelo 2026-12-09 — participación por juego; retiro de tasas/comisiones
+
+**Estado:** dirección de producto aprobada; detalle pendiente de cerrar.
+**Reemplaza:** el modelo de `porcentaje_pago`/tasas de comisión por nivel.
+
+## A. Qué se elimina
+
+- `juego_limites.porcentaje_pago` como tasa de comisión.
+- `ComisionDefault` (comisión global por moneda).
+- `ComisionService::tasaPropia/tasaEfectiva/tasaLiquidable/topePorTipo`.
+- `ComisionController` (`/comisiones/defaults`, `/comisiones/consulta`).
+- La página `/comisiones` del panel y sus reportes/cierres asociados.
+- El conocimiento hardcodeado `animalitos=16`, `tripletas=25`, `TOPES`.
+
+La participación pasa a ser **el único mecanismo de reparto**. No hay una
+“tasa” paralela.
+
+## B. Qué queda en límites por juego
+
+`juego_limites` conserva solo límites operativos:
+
+```text
+juego_id, banca_id, grupo_id, taquilla_id, moneda,
+limite_minimo, limite_maximo, limite_tiempo (si aplica)
+```
+
+Y el `% Participación` deja de ser una columna de límite: es una vista del
+módulo de participaciones.
+
+## C. Modelo de participación
+
+```text
+participaciones
+  id
+  padre_tipo / padre_id        (padre en el momento de la asignación)
+  hijo_tipo / hijo_id
+  juego_id                     (NULL = global; fila = por juego)
+  porcentaje_bps               (0..10000)
+  vigente_desde / vigente_hasta
+  created_by / updated_by
+  timestamps
+```
+
+- **Global:** `juego_id = NULL`; aplica al total del sistema.
+- **Por juego:** `juego_id = X`; aplica a la ganancia de ese juego.
+- **Precedencia propuesta:** si existe fila por juego, manda; si no, se hereda
+  la global. El árbol se resuelve por la cadena actual de la entidad.
+- El root (`super_master`) tiene 100% global y 100% por juego.
+- Un padre asigna a sus hijos directos; la suma de hijos ≤ su asignado; el
+  resto es retenido.
+- No hay `porcentaje_pago` ni tope por tipo: el único techo es el asignado del
+  padre.
+
+## D. Monto a repartir
+
+El módulo **no calcula ganancias**. Recibe un monto ya calculado:
+
+```text
+ganancia_juego = ventas_del_juego - premios_pagados_del_juego
+ganancia_total = ventas_totales - premios_pagados_totales
+```
+
+- **Gasto = premios pagados** (decisión 2026-12-09 para loterías y, hasta
+  ahora, apuestas deportivas). No se restan costos operativos ni impuestos en
+  esta versión.
+- `CalculadoraGanancias` es una interfaz del sistema; si mañana se agregan
+  otros gastos, se implementan ahí sin cambiar el distribuidor.
+- `DistribuidorGanancias::distribuir(monto, juego_id|null, periodo)` usa el
+  árbol global o el del juego y devuelve montos por entidad + retenidos.
+- Se puede distribuir la ganancia de un juego o la del sistema completo.
+- Si se distribuye el total, se usa el árbol global; si se distribuye por
+  juego, se usa el árbol del juego (con fallback global).
+
+## E. Panel de límites
+
+La tabla pasa de:
+
+```text
+Juego | Moneda | Mínimo | Máximo | % Pago
+```
+
+a:
+
+```text
+Juego | Moneda | Mínimo | Máximo | % Participación
+```
+
+- `% Participación` se lee/escribe en el módulo de participaciones, no en
+  `juego_limites`.
+- En modo entidad, muestra la participación **de esa entidad** en cada juego
+  (asignada por su padre). Es solo lectura para el hijo.
+- En modo scope (padre viendo a sus descendientes), el padre puede editar la
+  participación de cada hijo por juego.
+- La pestaña “Participación” (F3b-11) muestra el árbol completo y el retenido.
+- El schema del tipo de juego declara la columna con
+  `source: participaciones`.
+
+## F. Kernel
+
+### `Lotto\Kernel\Participaciones`
+
+- `Porcentaje` (bps), `Periodo`, `Participacion` (con `juegoId` nullable).
+- `ArbolParticipacion` (global + por juego, con precedencia).
+- `PoliticaParticipacion` (suma cero, disponible, retenido, movimiento).
+- `DistribuidorGanancias` + `ReglaRedondeo`.
+- Tests puros: global, por juego, fallback, suma cero, inactivos, redondeo.
+
+### `Lotto\Kernel\Limites` / `Juegos`
+
+- `TipoJuego` + `CampoLimite` + `limites_schema`.
+- Columnas de límites operativos; `% Participación` delega en
+  `Participaciones`.
+
+## G. Impacto en lo existente
+
+| Pieza | Acción |
+|---|---|
+| `juego_limites.porcentaje_pago` | Eliminar/migrar; no se usa más |
+| `ComisionDefault` / `ComisionController` | Retirar |
+| `ComisionService` | Retirar; reemplazar usos por participación |
+| `ApuestaService` / `CierreService` | Reemplazar cálculo de comisión por distribución de participación |
+| `ComisionReporte` / `ComisionCierre` | Reemplazar por reportes de participación |
+| Panel `/comisiones` | Retirar o renombrar a `/participaciones` |
+| Tests de comisiones | Reescribir como tests de participación |
+| `TOPES` / `topePorTipo` | Retirar; el techo es el padre |
+
+## H. Slices propuestos
+
+| Slice | Contenido | Depende de |
+|---|---|---|
+| **F3b-05c** | Catálogo `tipos_juego` + schema dinámico | F3b-05b |
+| **F3b-05d** | Retirar tasa/comisión de límites y `% Pago`; dejar `% Participación` como vista | F3b-05c |
+| **F3b-10a** | Kernel de participación global + por juego (sin comisiones) | F3b-04/05 |
+| **F3b-10b** | Monto a repartir + distribución por juego/total + reporte | F3b-10a |
+| **F3b-10c** | Retirar `ComisionService`/reportes/panel y reemplazar por participación | F3b-10b |
+| **F3b-11** | Panel de participación (árbol, % por juego, retenido, historial) | F3b-10b, F3b-08b |
+
+## I. Decisiones que faltan
+
+1. **Atribución de premios**: ¿un premio pagado en febrero por un sorteo de
+   enero actualiza la ganancia de enero (período del sorteo) o la de febrero
+   (fecha de pago)? **Recomendado:** período del sorteo/apuesta, para que el
+   cierre del período refleje sus premios aunque se paguen después.
+2. **Precedencia global vs por juego**: ¿la fila por juego reemplaza la global
+   o se suma? **Recomendado:** reemplaza; si no hay fila por juego, hereda la
+   global.
+3. **Alcance del retiro**: ¿se eliminan también los reportes/cierre de
+   comisiones, o solo la tasa por nivel? **Recomendado:** reemplazarlos por
+   reportes de participación.
+4. **Reparto total vs suma de juegos**: si se distribuye la ganancia total, ¿se
+   usa el árbol global o se suman las distribuciones por juego? **Recomendado:**
+   árbol global para el total; por juego para cada juego.
+
+## J. Consulta de ganancias (sin distribución persistida)
+
+La distribución es una **consulta**, no un asiento contable:
+
+- No se crea una tabla `distribuciones` ni se congela un resultado.
+- Cada consulta recalcula:
+
+```text
+ventas(período, juego) − premios_pagados(período, juego) = ganancia
+```
+
+- Si se pagan nuevos premios de un período, la próxima consulta muestra la
+  ganancia actualizada de ese período. No hay que “reabrir” ni “re recalcular”
+  un asiento; simplemente se vuelve a consultar.
+- La consulta puede ser por juego o por total del sistema.
+- **Porcentajes:** se usa el árbol vigente al cierre del período consultado
+  (recomendado), no el árbol actual. Así un cambio posterior de participación
+  no reescribe la historia; solo cambian los montos si aparecen nuevos premios.
+  Si el producto prefiere el árbol actual, es un cambio de una línea en el
+  resolvedor.
+- La consulta devuelve: ventas, premios pagados, ganancia, distribución por
+  entidad y retenidos. No persiste nada.
+- El cierre de caja puede mostrar la consulta del período; no genera una
+  comisión ni un asiento de participación.

@@ -356,3 +356,47 @@ límite; al subir el padre se mantienen los overrides de los hijos.
 5. Recién después, UI/panel.
 
 Sin tocar código todavía: este documento es la base para decidir D-04.
+
+---
+
+## 13. Corrección 2026-12-09 — no hay “máximo global de entidad”
+
+La lectura correcta de D-04 es:
+
+- **No existe un valor global de entidad** para `max_ventas_totales` ni para
+  los límites por juego.
+- El máximo es siempre por **juego y moneda**, en `juego_limites`:
+  `limite_minimo`, `limite_maximo`, `porcentaje_pago`, `limite_tiempo`.
+- Lo que el producto llama “global” es una **acción masiva de UI**: el usuario
+  escribe un valor y el panel lo aplica a todos los juegos, escribiendo una
+  fila por juego. La base nunca guarda un “máximo de la entidad”.
+- El techo de un hijo es el `limite_maximo` del padre **para ese mismo juego**;
+  no hay un techo global que se sume o promedie.
+- `configuraciones_entidad` queda solo para parámetros de entidad:
+  `monedas_permitidas`, `vigencia_premios`, `tiempo_eliminacion`.
+- `max_ventas_totales` y `limite_*` salen del catálogo de configuración de
+  entidad. La primera ola de F3b-05/05b los incluyó; se corrigen en F3b-05d.
+- `JuegoLimite` sigue siendo la tabla especializada de límites por juego; no se
+  migra a `configuraciones_entidad`.
+- El contador de ventas (F3b-06) valida contra `JuegoLimite.limite_maximo` del
+  juego y moneda, no contra un máximo de entidad.
+
+### Ejemplo
+
+```text
+Banca B1:
+  Lotto Activo: limite_maximo = 500
+  Triple Zulia: limite_maximo = 800
+
+“Aplicar 800 a todos los juegos”:
+  escribe 800 en la fila de cada juego; la base queda con N filas.
+  Luego se puede volver a poner Lotto Activo en 500 sin tocar las demás.
+```
+
+### Impacto en slices
+
+- **F3b-05d (nuevo):** quitar `max_ventas_totales`/`limite_*` de la configuración
+  de entidad, ajustar la API y el panel, y dejar `JuegoLimite` como fuente.
+- **F3b-08:** la pestaña “Configuración” muestra solo los tres parámetros de
+  entidad y reutiliza el panel de límites por juego para el resto.
+- **F3b-06c:** la integración del contador usa el límite por juego.

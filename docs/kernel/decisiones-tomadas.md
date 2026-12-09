@@ -223,7 +223,11 @@ Reglas cerradas:
   padre; el hijo no edita al padre.
 - **Contacto/fiscal:** es independiente de la configuración heredada; ver D-11.
 
-**Implementación:** pendiente.
+**Implementación:** parcial en F3b-05/06 (#129/#130).
+**Corrección 2026-12-09:** no existe un máximo global de entidad; los límites
+son por juego y moneda. La acción “aplicar a todos los juegos” es una escritura
+masiva fila por fila, no un valor global. `juego_limites` es la fuente; ver
+[`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md) §13.
 **Detalle:** [`diseno-configuracion-heredada.md`](diseno-configuracion-heredada.md).
 
 ---
@@ -365,7 +369,7 @@ padre.
 ciertos cierres.
 
 **Diseño:** [`diseno-clave-operativa.md`](diseno-clave-operativa.md).
-**Implementación:** F4/F5.
+**Implementación:** F3b-09 (aprobado 2026-12-09).
 
 ---
 

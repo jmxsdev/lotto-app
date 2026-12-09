@@ -29,7 +29,7 @@ bloqueantes de cierre y deben implementarse antes de la suite final.
 | D-07 | Implementado en F3b-07 (#128). |
 | D-11 | Implementado en F3b-04/04b (#127/#131); panel en F3b-08. |
 | F2-01 | Migración a `bancas.master_id NOT NULL`, backfill/reseed y eliminación del flujo “sin master” |
-| D-12 | Diseño de detalle de la clave operativa heredada (ver abajo) |
+| D-12 | Implementación F3b-09 (aprobado 2026-12-09); diseño de detalle en `diseno-clave-operativa.md`. |
 
 ## En diseño
 
@@ -40,14 +40,23 @@ Módulo de kernel para asignar porcentajes de ganancias en el árbol:
 - super_master = 100%;
 - cada padre asigna a sus hijos directos, suma cero;
 - lo no asignado queda retenido;
-- el cálculo de ganancias queda fuera: cada sistema pasa un monto o usa el
-  porcentaje efectivo.
+- el cálculo de ganancias queda fuera: cada sistema pasa un monto.
+
+**Modelo 2026-12-09:** la participación es el único mecanismo de reparto. Se
+retira el modelo de tasas/comisiones (`porcentaje_pago`, `ComisionService`,
+`ComisionDefault`, `/comisiones`). La participación puede ser global
+(`juego_id = null`) o por juego; el monto es la ganancia del juego o del total
+del sistema, calculada fuera del módulo.
+**Gasto:** premios pagados (loterías y, hasta ahora, apuestas deportivas).
+**Consulta:** la distribución es una consulta que se recalcula; no se persiste
+un asiento. Si se pagan nuevos premios de un período, la próxima consulta
+refleja la ganancia actualizada.
 
 Diseño: [`diseno-participaciones.md`](diseno-participaciones.md).
 
-Preguntas abiertas: historial por período, qué pasa con la participación de una
-entidad desactivada, movimiento a otro padre, redondeo del residuo y si el
-campo legacy `juego_limites.participacion` se retira.
+Preguntas abiertas: atribución de premios al período del sorteo vs fecha de
+pago, precedencia global vs por juego y reemplazo de los reportes/cierre de
+comisiones.
 
 ## Diferido a F4
 
