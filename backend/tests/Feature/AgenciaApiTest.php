@@ -119,7 +119,7 @@ class AgenciaApiTest extends TestCase
             ->assertJsonValidationErrors('grupo_id');
     }
 
-    public function test_super_master_lista_todas_las_agencias()
+    public function test_super_master_lista_solo_su_arbol()
     {
         $local = $this->localSeeded();
         $otroLocal = Agencia::factory()->create(['active' => true]);
@@ -131,7 +131,7 @@ class AgenciaApiTest extends TestCase
 
         $ids = collect($response->json())->pluck('id')->all();
         $this->assertContains($local->id, $ids);
-        $this->assertContains($otroLocal->id, $ids);
+        $this->assertNotContains($otroLocal->id, $ids);
     }
 
     public function test_banca_solo_agencias_de_su_banca()

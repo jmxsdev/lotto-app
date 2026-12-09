@@ -3,6 +3,8 @@
 namespace Tests\Feature\Contract;
 
 use App\Models\Banca;
+use App\Models\Master;
+use App\Models\SuperMaster;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -85,15 +87,23 @@ final class HierarchyScopeContractTest extends TestCase
         $this->assertFalse($ids->contains($bancaB->id));
     }
 
-    public function test_super_master_ve_todas_las_bancas(): void
+    public function test_super_master_ve_solo_su_arbol(): void
     {
-        $masterA = $this->master();
-        $bancaA = $this->bancaFor($masterA, 'BCA001');
-
-        $masterB = $this->master();
-        $bancaB = $this->bancaFor($masterB, 'BCB001');
-
         $super = User::factory()->withRole('super_master')->create();
+        $superEntity = $this->superEntityFor($super);
+
+        $masterA = Master::factory()->create(['super_master_id' => $superEntity->id]);
+        $bancaA = Banca::factory()->create([
+            'master_id' => $masterA->id,
+            'code' => 'BCA001',
+        ]);
+
+        $otroSuper = SuperMaster::factory()->create();
+        $masterB = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        $bancaB = Banca::factory()->create([
+            'master_id' => $masterB->id,
+            'code' => 'BCB001',
+        ]);
 
         $response = $this->actingAs($super, 'sanctum')->getJson('/api/v1/bancas');
 
@@ -102,6 +112,6 @@ final class HierarchyScopeContractTest extends TestCase
         $ids = collect($response->json())->pluck('id');
 
         $this->assertTrue($ids->contains($bancaA->id));
-        $this->assertTrue($ids->contains($bancaB->id));
+        $this->assertFalse($ids->contains($bancaB->id));
     }
 }

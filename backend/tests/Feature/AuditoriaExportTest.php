@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\Master;
+use App\Models\SuperMaster;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -66,7 +68,13 @@ class AuditoriaExportTest extends TestCase
 
     private function userWithRole(string $role, array $attributes = []): User
     {
-        return User::factory()->withRole($role)->create($attributes);
+        $user = User::factory()->withRole($role)->create($attributes);
+
+        if ($role === 'super_master') {
+            $this->superEntityFor($user);
+        }
+
+        return $user;
     }
 
     /**
@@ -139,11 +147,16 @@ class AuditoriaExportTest extends TestCase
         $this->assertSame('user.deleted', $rows[1][3]);
     }
 
-    public function test_master_solo_exporta_sus_bancas_y_super_master_todo(): void
+    public function test_master_exporta_su_arbol_y_super_su_arbol_mas_globales(): void
     {
+        $super = $this->userWithRole('super_master');
+
         $master = $this->userWithRole('master');
         $propia = Banca::factory()->create(['master_id' => $this->masterEntityFor($master)->id]);
-        $ajena = Banca::factory()->create();
+
+        $otroSuper = SuperMaster::factory()->create();
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        $ajena = Banca::factory()->create(['master_id' => $masterAjeno->id]);
 
         $eventPropio = $this->event(['banca_id' => $propia->id]);
         $eventAjeno = $this->event(['banca_id' => $ajena->id]);
@@ -155,11 +168,10 @@ class AuditoriaExportTest extends TestCase
         $this->assertStringNotContainsString($eventAjeno->event_uuid, $masterCsv);
         $this->assertStringNotContainsString($eventGlobal->event_uuid, $masterCsv);
 
-        $super = $this->userWithRole('super_master');
         $superCsv = $this->exportContent($super);
 
         $this->assertStringContainsString($eventPropio->event_uuid, $superCsv);
-        $this->assertStringContainsString($eventAjeno->event_uuid, $superCsv);
+        $this->assertStringNotContainsString($eventAjeno->event_uuid, $superCsv);
         $this->assertStringContainsString($eventGlobal->event_uuid, $superCsv);
     }
 
