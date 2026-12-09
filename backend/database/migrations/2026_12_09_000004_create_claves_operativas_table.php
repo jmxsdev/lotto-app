@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * D-12 — clave operativa por entidad, heredada por la cadena actual.
+ * D-12 — clave operativa por entidad, no heredable. El padre define la
+ * clave de su hijo; la validación usa solo la fila propia.
  */
 return new class extends Migration
 {

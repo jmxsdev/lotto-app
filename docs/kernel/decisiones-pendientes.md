@@ -29,7 +29,7 @@ bloqueantes de cierre y deben implementarse antes de la suite final.
 | D-07 | Implementado en F3b-07 (#128). |
 | D-11 | Implementado en F3b-04/04b (#127/#131); panel en F3b-08. |
 | F2-01 | Migración a `bancas.master_id NOT NULL`, backfill/reseed y eliminación del flujo “sin master” |
-| D-12 | Implementado kernel/API en F3b-09; pendiente migración de `users.clave_cierre` e integración con `CierreService`. |
+| D-12 | Implementado en F3b-09: clave no heredable, API, migración de `users.clave_cierre` e integración con `CierreService`. |
 
 ## En diseño
 
@@ -114,10 +114,10 @@ F3b.
 2. **F2-a:** definir la marca de “desactivado por ancestro” vs “desactivado por
    decisión propia” para que la reactivación no reviva hijos que ya estaban
    inactivos.
-3. **D-12:** alcance por nivel, intentos/lockout y exigencia; la herencia ya está
-   decidida padre → hijo.
-4. **D-13:** historial por período, participación de una entidad desactivada,
-   movimiento a otro padre, redondeo del residuo y retiro del campo legacy
-   `juego_limites.participacion`.
-5. **D-04:** el contador A está confirmado. Queda definir si el campo legacy
-   `juego_limites.participacion` se retira o queda como dato histórico.
+3. **D-12:** resuelto: la clave no se hereda; pertenece a la entidad que la usa,
+   la define un superior y la validación solo consulta su fila.
+4. **D-13:** historial por período, participación de una entidad desactivada y
+   movimiento a otro padre quedan como evolución. El campo legacy
+   `juego_limites.participacion` ya fue retirado.
+5. **D-04:** el contador A está implementado y el campo legacy
+   `juego_limites.participacion` fue retirado.

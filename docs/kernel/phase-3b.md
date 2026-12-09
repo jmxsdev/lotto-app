@@ -72,22 +72,22 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 
 ## Implementación 2026-12-09 (rama `feat/f3b-remaining`)
 
-| Slice | Estado | Pendiente |
-|---|---|---|
-| **F3b-05c** | Catálogo `tipos_juego` + `limites_schema` + seeder/API | Columnas dinámicas en el panel |
-| **F3b-05d** | Config de entidad limitada a monedas/vigencia/tiempo; `% Pago` retirado del panel de límites | Retirar `ComisionService`/`ComisionDefault`/`/comisiones` (legacy interno) |
-| **F3b-08a** | Auditoría fail-closed de perfil/config + cascada B de configuración de entidad | Cascada B de límites por juego |
-| **F3b-08b** | Página “Mi entidad” (ficha/configuración/límites/participación) | Pulido de UI y permisos finos |
-| **F3b-09** | Kernel, tablas y API de clave operativa (no heredable); `CierreService` usa la clave de la taquilla si existe | Migración de `users.clave_cierre` y retiro del fallback legacy |
-| **F3b-10a/10b** | Kernel, consulta, distribución y asignación de participación | — |
-| **F3b-10c** | — | Retiro completo de comisiones y reportes/cierre |
-| **F3b-11** | Pestaña de participación con árbol, asignación y consulta | Simulación/consulta avanzada |
-| **F3b-01b** | D-01: sin grants por `created_by` | Actualizar tests de creador |
-| **F3b-06c** | — | Integrar el contador con el flujo de venta |
+| Slice | Estado |
+|---|---|
+| **F3b-05c** | Catálogo `tipos_juego`, `limites_schema`, seeder/API y columnas dinámicas en el panel |
+| **F3b-05d** | Config de entidad limitada a monedas/vigencia/tiempo; `% Pago` retirado de límites y panel |
+| **F3b-08a** | Auditoría fail-closed de perfil/config + cascada B de configuración y de límites por juego |
+| **F3b-08b** | Página “Mi entidad” (ficha/configuración/límites/participación) |
+| **F3b-09** | Clave operativa no heredable (kernel, tablas, API, migración de `users.clave_cierre`, integración con `CierreService`) |
+| **F3b-10a/10b** | Kernel, consulta, distribución y asignación de participación |
+| **F3b-10c** | `ComisionService`, `ComisionDefault`, `/comisiones`, `porcentaje_pago` y reportes/cierre de comisión retirados |
+| **F3b-11** | Pestaña de participación con árbol, asignación por juego, consulta de ganancias y auditoría con motivo |
+| **F3b-01b** | D-01: sin grants por `created_by`; tests de creador actualizados |
+| **F3b-06c** | Contador A integrado al flujo de venta dentro de la misma transacción |
 
-> Los tests nuevos no se ejecutaron en esta sesión (instrucción del usuario).
-> El retiro interno de `ComisionService` y la integración de la clave con el
-> re-cierre quedan pendientes para no romper reportes/cierre sin suite.
+> Estado: implementación completa. La suite de F3b (Paratest + kernel) queda
+> pendiente de ejecución por el usuario; en esta sesión solo se correrá la
+> suite del kernel al cierre.
 
 ## Orden recomendado
 

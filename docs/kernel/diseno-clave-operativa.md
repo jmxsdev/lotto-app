@@ -1,9 +1,9 @@
 # Diseño — Clave operativa heredada (clave de cierre)
 
-**Estado:** D-12 tomada en principio (2026-12-08); diseño de detalle pendiente.
+**Estado:** implementado en F3b-09 (2026-12-09), con la corrección de no herencia.
 **Objetivo:** abstraer la clave de cierre para que cualquier entidad padre/hijo
-pueda tener una clave operativa, con herencia desde el ancestro más cercano.
-**No implementado.**
+pueda tener una clave operativa propia. La corrección 2026-12-09 retira la
+herencia: la clave pertenece a la entidad que la usa y la define un superior.
 
 ## 1. Problema
 

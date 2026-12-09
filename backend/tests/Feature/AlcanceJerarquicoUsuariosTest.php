@@ -404,15 +404,26 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
         $this->assertNotSame((int) $otro->id, (int) $creado->created_by);
     }
 
-    public function test_index_incluye_usuarios_creados_y_excluye_ajenos()
+    public function test_index_incluye_subarbol_y_excluye_creados_fuera()
     {
         $banca = $this->bancaUser();
+        $taquilla = Taquilla::where('code', 'DEMO01')->firstOrFail();
 
-        $creado = User::factory()->withRole('taquilla')->create([
+        // D-01: la visibilidad la da el subárbol actual, no `created_by`.
+        $enSubarbol = User::factory()->withRole('taquilla')->create([
             'created_by' => $banca->id,
+            'banca_id' => $taquilla->grupo->banca_id,
+            'grupo_id' => $taquilla->grupo_id,
+            'taquilla_id' => $taquilla->id,
         ]);
 
+        // Creado por la banca pero fuera de su subárbol: NO debe verse.
         $otraBanca = Banca::factory()->create(['active' => true]);
+        $creadoFuera = User::factory()->withRole('taquilla')->create([
+            'created_by' => $banca->id,
+            'banca_id' => $otraBanca->id,
+        ]);
+
         $ajeno = User::factory()->withRole('taquilla')->create([
             'banca_id' => $otraBanca->id,
         ]);
@@ -424,7 +435,8 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
 
         $emails = collect($response->json())->pluck('email');
 
-        $this->assertContains($creado->email, $emails);
+        $this->assertContains($enSubarbol->email, $emails);
+        $this->assertNotContains($creadoFuera->email, $emails);
         $this->assertNotContains($ajeno->email, $emails);
         $this->assertNotContains('super@lotto.com', $emails);
     }

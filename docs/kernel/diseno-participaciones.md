@@ -1,6 +1,6 @@
 # Diseño — Participación de ganancias
 
-**Estado:** en diseño (D-13). No implementado.
+**Estado:** implementado en F3b-10a/10b/10c y F3b-11 (2026-12-09).
 
 > **Actualización 2026-12-09:** el modelo vigente es la sección
 > “Modelo 2026-12-09 — participación por juego; retiro de tasas/comisiones” al
@@ -382,7 +382,7 @@ POST /api/v1/participaciones/simular
 
 # Modelo 2026-12-09 — participación por juego; retiro de tasas/comisiones
 
-**Estado:** dirección de producto aprobada; detalle pendiente de cerrar.
+**Estado:** implementado en F3b-10a/10b/10c y F3b-11 (2026-12-09).
 **Reemplaza:** el modelo de `porcentaje_pago`/tasas de comisión por nivel.
 
 ## A. Qué se elimina

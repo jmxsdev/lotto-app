@@ -17,10 +17,12 @@ use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use RuntimeException;
 
 /**
- * Clave operativa por entidad con herencia por la cadena actual.
+ * Clave operativa por entidad, no heredable.
  *
- * La clave efectiva se busca desde la entidad hacia la raíz; la primera clave
- * activa gana. No se guarda ni se devuelve el hash.
+ * La clave pertenece a la entidad que la usa (p. ej. la taquilla) y la define
+ * una entidad superior. `efectiva()` solo consulta la fila propia: si no hay
+ * clave activa, la operación falla; no se sube a buscar la del padre. No se
+ * guarda ni se devuelve el hash.
  */
 final class ClaveOperativaService
 {

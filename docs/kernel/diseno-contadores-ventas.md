@@ -1,9 +1,8 @@
 # Diseño — Contadores y límites de venta
 
-**Estado:** opción A elegida (2026-12-08); implementación pendiente.
+**Estado:** opción A implementada en F3b-06c (2026-12-09).
 **Objetivo:** definir si el máximo acumulado de ventas se controla por entidad,
 por taquilla o por ambos, y si conviene un módulo de kernel para contadores.
-**No implementado.**
 
 ## 1. Problema
 
