@@ -48,10 +48,10 @@ class PermissionCatalogTest extends TestCase
     private const CONTEOS = [
         'super_master' => 0,
         'master' => 35,
-        'banca' => 26,
-        'grupo' => 21,
-        'agencia' => 17,
-        'taquilla' => 12,
+        'banca' => 28,
+        'grupo' => 23,
+        'agencia' => 19,
+        'taquilla' => 14,
     ];
 
     protected function setUp(): void
@@ -97,10 +97,10 @@ class PermissionCatalogTest extends TestCase
         $this->assertSame(36, $event->context['permissions']);
         $this->assertEquals([
             'master' => 35,
-            'banca' => 26,
-            'grupo' => 21,
-            'agencia' => 17,
-            'taquilla' => 12,
+            'banca' => 28,
+            'grupo' => 23,
+            'agencia' => 19,
+            'taquilla' => 14,
             'super_master' => 0,
         ], $event->context['roles']);
         $this->assertSame('unspecified', $event->reason_code);
@@ -142,34 +142,36 @@ class PermissionCatalogTest extends TestCase
                 'manage_exchange_rates', 'view_reports', 'view_logs', 'view_audit',
                 'export_audit', 'download_release', 'manage_clave_cierre', 'manage_config',
             ]],
-            'banca' => ['banca', 26, [
+            'banca' => ['banca', 28, [
                 'view_users', 'create_users', 'edit_users', 'delete_users',
                 'view_bancas', 'manage_bancas',
                 'view_grupos', 'manage_grupos', 'view_agencias', 'manage_agencias',
                 'view_taquillas', 'manage_taquillas', 'view_juegos', 'view_resultados',
                 'view_apuestas', 'create_apuesta', 'delete_apuesta', 'view_pagos',
                 'create_pago', 'view_cierre', 'create_cierre', 'view_limites',
-                'manage_limites', 'view_reports', 'download_release', 'manage_clave_cierre',
+                'manage_limites', 'view_reports', 'view_audit', 'export_audit',
+                'download_release', 'manage_clave_cierre',
             ]],
-            'grupo' => ['grupo', 21, [
+            'grupo' => ['grupo', 23, [
                 'view_users', 'create_users', 'edit_users', 'delete_users',
                 'view_agencias', 'manage_agencias', 'view_taquillas', 'manage_taquillas',
                 'view_juegos', 'view_resultados', 'view_apuestas', 'create_apuesta',
                 'delete_apuesta', 'view_pagos', 'create_pago', 'view_cierre',
                 'create_cierre', 'view_limites', 'manage_limites', 'view_reports',
-                'download_release',
+                'view_audit', 'export_audit', 'download_release',
             ]],
-            'agencia' => ['agencia', 17, [
+            'agencia' => ['agencia', 19, [
                 'view_users', 'create_users', 'edit_users', 'delete_users',
                 'view_agencias', 'manage_agencias', 'view_taquillas', 'manage_taquillas',
                 'view_juegos', 'view_resultados', 'view_apuestas', 'delete_apuesta',
                 'view_cierre', 'create_cierre', 'view_limites', 'view_reports',
-                'download_release',
+                'view_audit', 'export_audit', 'download_release',
             ]],
-            'taquilla' => ['taquilla', 12, [
+            'taquilla' => ['taquilla', 14, [
                 'view_users', 'view_juegos', 'view_resultados', 'view_apuestas',
                 'create_apuesta', 'delete_apuesta', 'view_pagos', 'create_pago',
-                'view_cierre', 'create_cierre', 'view_reports', 'download_release',
+                'view_cierre', 'create_cierre', 'view_reports', 'view_audit',
+                'export_audit', 'download_release',
             ]],
         ];
     }

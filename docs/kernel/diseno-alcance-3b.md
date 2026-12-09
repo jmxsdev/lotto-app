@@ -103,6 +103,10 @@ alcance y `PoliticaAlcance` ya decide por árbol.
    autorizar el alta: el endpoint queda 403 hasta que F4 cree la entidad
    `masters` y su operador. Coincide con F2-b y se documenta en los tests del
    panel de masters.
+7. **Fixture por defecto de `MasterFactory`.** Los tests que crean un super
+   con `superEntityFor()` dejan ese super como destino de los masters sin
+   `super_master_id` explícito; el helper se resetea en cada `setUp` y no
+   afecta a producción ni a tests que no crean un super.
 
 ## F3b-02 — D-03: tickets siguen el árbol actual
 

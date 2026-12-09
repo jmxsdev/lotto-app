@@ -6,10 +6,18 @@ use App\Models\Master;
 use App\Models\Operador;
 use App\Models\SuperMaster;
 use App\Models\User;
+use Database\Factories\MasterFactory;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        MasterFactory::$defaultSuperMasterId = null;
+    }
+
     /**
      * Devuelve la entidad master del usuario, creando el vínculo si falta.
      *
@@ -26,12 +34,16 @@ abstract class TestCase extends BaseTestCase
         $operador = $user->operador;
 
         if ($operador?->entidad instanceof SuperMaster) {
+            MasterFactory::$defaultSuperMasterId = $operador->entidad->id;
+
             return $operador->entidad;
         }
 
         $super = SuperMaster::factory()->create([
             'name' => $user->name,
         ]);
+
+        MasterFactory::$defaultSuperMasterId = $super->id;
 
         Operador::query()->updateOrCreate(
             ['user_id' => $user->id],
