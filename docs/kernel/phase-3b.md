@@ -74,40 +74,20 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 
 | Slice | Estado | Pendiente |
 |---|---|---|
-| **F3b-05c** | Catálogo `tipos_juego` + `limites_schema` + seeder/API | Panel dinámico |
-| **F3b-05d** | Config de entidad limitada a monedas/vigencia/tiempo | Retirar `ComisionService`/`% Pago` del panel y API (F3b-10c) |
-| **F3b-10a** | Kernel de participación global/por juego | — |
-| **F3b-10b** | Consulta ventas − premios pagados + distribución + asignación de porcentajes por API | Panel de participación y escritura desde UI |
-| **F3b-08a/b** | — | Auditoría fail-closed, cascada B y panel “Mi entidad” |
-| **F3b-09** | — | Clave operativa (diseño propuesto) |
-| **F3b-11** | — | Panel de participación |
-| **F3b-01b / F3b-06c** | — | D-01 y contador en ventas |
+| **F3b-05c** | Catálogo `tipos_juego` + `limites_schema` + seeder/API | Columnas dinámicas en el panel |
+| **F3b-05d** | Config de entidad limitada a monedas/vigencia/tiempo; `% Pago` retirado del panel de límites | Retirar `ComisionService`/`ComisionDefault`/`/comisiones` (legacy interno) |
+| **F3b-08a** | Auditoría fail-closed de perfil/config + cascada B de configuración de entidad | Cascada B de límites por juego |
+| **F3b-08b** | Página “Mi entidad” (ficha/configuración/límites/participación) | Pulido de UI y permisos finos |
+| **F3b-09** | Kernel, tablas y API de clave operativa (no heredable) | Migración de `users.clave_cierre` e integración con `CierreService` |
+| **F3b-10a/10b** | Kernel, consulta, distribución y asignación de participación | — |
+| **F3b-10c** | — | Retiro completo de comisiones y reportes/cierre |
+| **F3b-11** | Pestaña de participación con árbol, asignación y consulta | Simulación/consulta avanzada |
+| **F3b-01b** | D-01: sin grants por `created_by` | Actualizar tests de creador |
+| **F3b-06c** | — | Integrar el contador con el flujo de venta |
 
 > Los tests nuevos no se ejecutaron en esta sesión (instrucción del usuario).
-> El retiro del modelo de tasas/comisiones todavía no se aplicó; la nueva
-> participación y el catálogo de tipos ya están en el código.
-
-
-| Slice | Implementado | PR | Pendiente |
-|---|---|---|---|
-| F3b-01 | Super_master acotado a su árbol + controladores | #132 | — |
-| F3b-02 | Tickets por árbol + gates de lectura | #133 | — |
-| F3b-03 | Auditoría por nivel + permisos + índices | #134 | — |
-| F3b-04 | Kernel de ficha (value objects + validador) | #127 | — |
-| F3b-04b | Tabla `perfiles_entidad` + adaptador + API de perfil | #131 | Panel F3b-08 |
-| F3b-05 | Kernel de configuración heredada | #129 | — |
-| F3b-05b | Tabla `configuraciones_entidad` + adaptador + API | #129 | Panel F3b-08 |
-| F3b-06 | Kernel de contador A | #130 | — |
-| F3b-06b | Tabla `contadores_ventas` + adaptador atómico | #130 | Integración con ventas |
-| F3b-07 | Comando `permissions:sync` | #128 | — |
-
-- Kernel: **104/104, 242 assertions**.
-- APIs/adaptadores: **14/14** (perfil 5, configuración 5, contador 4).
-- Permisos: **2/2**.
-- Alcance: F3b-01/02/03 con tests puntuales verdes (super, tickets y auditoría por nivel).
-- Ajustes de diseño registrados: super sin operador fail-closed; historial con taquillas soft-deleted; `POST /users role=master` 403 hasta F4; auditoría por nivel con permisos en la matriz.
-- No se encontraron bloqueos de decisión de negocio.
-- La suite completa se corre al cierre de F3b.
+> El retiro interno de `ComisionService` y la integración de la clave con el
+> re-cierre quedan pendientes para no romper reportes/cierre sin suite.
 
 ## Orden recomendado
 

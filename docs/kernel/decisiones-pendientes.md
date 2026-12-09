@@ -29,7 +29,7 @@ bloqueantes de cierre y deben implementarse antes de la suite final.
 | D-07 | Implementado en F3b-07 (#128). |
 | D-11 | Implementado en F3b-04/04b (#127/#131); panel en F3b-08. |
 | F2-01 | Migración a `bancas.master_id NOT NULL`, backfill/reseed y eliminación del flujo “sin master” |
-| D-12 | Implementación F3b-09 (aprobado 2026-12-09); diseño de detalle en `diseno-clave-operativa.md`. |
+| D-12 | Implementado kernel/API en F3b-09; pendiente migración de `users.clave_cierre` e integración con `CierreService`. |
 
 ## En diseño
 
