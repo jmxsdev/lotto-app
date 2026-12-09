@@ -71,6 +71,10 @@ enum AuditAction: string
     case GameLimitsBatchUpdated = 'game.limits_batch_updated';
     case GameLimitDeleted = 'game.limit_deleted';
     case ConfigBetExpirationWindowUpdated = 'config.bet_expiration_window_updated';
+    case EntityProfileUpdated = 'entity.profile_updated';
+    case EntityConfigUpdated = 'entity.config_updated';
+    case ParticipacionUpdated = 'participacion.updated';
+    case ClaveOperativaUpdated = 'clave_operativa.updated';
 
     // Draws, releases and audit itself
     case DrawScrapeRequested = 'draw.scrape_requested';
@@ -153,9 +157,13 @@ enum AuditAction: string
             self::TaquillaUpdated,
             self::CierreCreated,
             self::GameUpdated,
+            self::EntityProfileUpdated,
+            self::ClaveOperativaUpdated,
             self::GameLimitsBatchUpdated,
             self::GameLimitDeleted,
             self::ConfigBetExpirationWindowUpdated,
+            self::EntityConfigUpdated,
+            self::ParticipacionUpdated,
             self::DrawScrapeRequested,
             self::DrawScrapeAllRequested,
             self::ReleasePublished,

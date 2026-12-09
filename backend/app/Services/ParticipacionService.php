@@ -317,6 +317,27 @@ final class ParticipacionService
         return $this->politica;
     }
 
+    /**
+     * @return EntidadRef[]
+     */
+    public function descendientes(EntidadRef $raiz): array
+    {
+        $modelo = $this->entidad($raiz);
+
+        if ($modelo === null) {
+            return [];
+        }
+
+        $descendientes = [];
+
+        foreach ($this->hijosDe($raiz, $modelo) as [$hijoRef]) {
+            $descendientes[] = $hijoRef;
+            $descendientes = array_merge($descendientes, $this->descendientes($hijoRef));
+        }
+
+        return $descendientes;
+    }
+
     public function tipoDe(Model $modelo): ?string
     {
         return match (true) {

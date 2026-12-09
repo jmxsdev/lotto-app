@@ -40,6 +40,8 @@ enum ReasonPolicy: string
             AuditAction::BetVoided,
             AuditAction::GamePrizesUpdated,
             AuditAction::GameLimitDeleted,
+            AuditAction::EntityConfigUpdated,
+            AuditAction::ParticipacionUpdated,
             AuditAction::DrawResultCorrected,
             AuditAction::ReleasePublished => self::Required,
 

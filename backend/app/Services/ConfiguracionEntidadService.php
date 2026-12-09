@@ -13,10 +13,12 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Lotto\Kernel\Configuracion\Domain\CascadaConfiguracion;
 use Lotto\Kernel\Configuracion\Domain\ConfiguracionNodo;
 use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
 use Lotto\Kernel\Configuracion\Domain\ResolutorConfiguracion;
 use Lotto\Kernel\Identidad\Domain\Nivel;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 /**
  * Adaptador Eloquent de la configuración heredada.
@@ -35,6 +37,8 @@ final class ConfiguracionEntidadService
 
     public function __construct(
         private readonly ResolutorConfiguracion $resolutor,
+        private readonly CascadaConfiguracion $cascada,
+        private readonly ParticipacionService $participaciones,
     ) {}
 
     /**
@@ -113,6 +117,14 @@ final class ConfiguracionEntidadService
             }
 
             $this->sincronizarLegacy($tipo, $entidad, $valores);
+
+            foreach ($valores as $clave => $valor) {
+                $parametro = ParametroConfiguracion::tryFrom($clave);
+
+                if ($parametro !== null) {
+                    $this->aplicarCascada($tipo, $entidad, $parametro, $valor);
+                }
+            }
         });
 
         return $this->obtener($tipo, $entidad);
@@ -203,6 +215,38 @@ final class ConfiguracionEntidadService
     /**
      * @return array<string, mixed>
      */
+    private function aplicarCascada(
+        string $tipo,
+        Model $entidad,
+        ParametroConfiguracion $parametro,
+        mixed $nuevoPadre,
+    ): void {
+        $descendientes = $this->participaciones->descendientes(
+            new EntidadRef($tipo, (int) $entidad->getKey()),
+        );
+
+        if ($descendientes === []) {
+            return;
+        }
+
+        $query = ConfiguracionEntidad::query()->where('clave', $parametro->value);
+        $query->where(function ($query) use ($descendientes): void {
+            foreach ($descendientes as $ref) {
+                $query->orWhere(function ($sub) use ($ref): void {
+                    $sub->where('entidad_tipo', $ref->tipo)->where('entidad_id', $ref->id);
+                });
+            }
+        });
+
+        foreach ($query->get() as $fila) {
+            $ajuste = $this->cascada->ajustar($parametro, $nuevoPadre, [$fila->valor])[0];
+
+            if ($ajuste->ajustado) {
+                $fila->update(['valor' => $ajuste->valor]);
+            }
+        }
+    }
+
     private function propios(string $tipo, Model $entidad): array
     {
         return ConfiguracionEntidad::query()

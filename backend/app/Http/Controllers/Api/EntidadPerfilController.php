@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Audit\AuditAction;
+use App\Audit\AuditEventData;
+use App\Audit\AuditReason;
+use App\Audit\AuditRecorder;
+use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agencia;
 use App\Models\Banca;
@@ -13,12 +18,16 @@ use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 final class EntidadPerfilController extends Controller
 {
     public function __construct(
         private readonly PerfilEntidadService $perfil,
         private readonly AlcanceService $alcance,
+        private readonly AuditRecorder $recorder,
+        private readonly AuditScopeResolver $scopeResolver,
     ) {}
 
     public function show(Request $request, string $tipo, int $id)
@@ -43,16 +52,39 @@ final class EntidadPerfilController extends Controller
         $validated = $request->validate([
             'contacto' => 'nullable|array',
             'fiscal' => 'nullable|array',
+            'reason_code' => ['nullable', Rule::enum(AuditReason::class)],
+            'reason_text' => 'nullable|string|max:500',
         ]);
 
-        $this->perfil->guardar(
-            $tipo,
-            $entidad,
-            $validated,
-            $request->user(),
-        );
+        $antes = $this->perfil->obtener($tipo, $entidad);
 
-        return response()->json($this->perfil->obtener($tipo, $entidad));
+        $despues = DB::transaction(function () use ($tipo, $entidad, $validated, $request, $antes): array {
+            $despues = $this->perfil->guardar(
+                $tipo,
+                $entidad,
+                $validated,
+                $request->user(),
+            );
+
+            $reason = isset($validated['reason_code'])
+                ? AuditReason::from($validated['reason_code'])
+                : null;
+
+            $event = (new AuditEventData(
+                action: AuditAction::EntityProfileUpdated,
+                entityType: $tipo,
+                entityId: (int) $entidad->getKey(),
+                scope: $this->scopeResolver->forModel($entidad),
+                before: $antes['perfil'],
+                after: $despues['perfil'],
+            ))->withReason($reason, $validated['reason_text'] ?? null);
+
+            $this->recorder->critical(AuditAction::EntityProfileUpdated, $event);
+
+            return $despues;
+        });
+
+        return response()->json($despues);
     }
 
     private function entidad(string $tipo, int $id): Model

@@ -51,6 +51,7 @@ final class EntidadConfiguracionApiTest extends TestCase
                     'tiempo_eliminacion' => 5,
                     'monedas_permitidas' => ['bs' => true, 'usd' => false],
                 ],
+                'reason_code' => 'business_decision',
             ]);
 
         $response->assertOk()
@@ -84,6 +85,7 @@ final class EntidadConfiguracionApiTest extends TestCase
                 'valores' => [
                     'monedas_permitidas' => ['bs' => true, 'usd' => true],
                 ],
+                'reason_code' => 'business_decision',
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('monedas_permitidas');
