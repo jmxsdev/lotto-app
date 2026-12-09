@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\ComisionController;
 use App\Http\Controllers\Api\ConfiguracionController;
 use App\Http\Controllers\Api\DispositivoController;
 use App\Http\Controllers\Api\EntidadConfiguracionController;
+use App\Http\Controllers\Api\EntidadPerfilController;
 use App\Http\Controllers\Api\EstadisticaController;
 use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\GrupoController;
@@ -105,6 +106,12 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         // ==================================================
         Route::get('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'show']);
         Route::put('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'update']);
+
+        // ==================================================
+        // PERFIL DE ENTIDAD (D-11; autorización fina en el controller)
+        // ==================================================
+        Route::get('/entidades/{tipo}/{id}/perfil', [EntidadPerfilController::class, 'show']);
+        Route::put('/entidades/{tipo}/{id}/perfil', [EntidadPerfilController::class, 'update']);
 
         // ==================================================
         // GRUPOS (view para lectura; manage para escritura)
