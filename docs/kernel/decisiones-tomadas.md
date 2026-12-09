@@ -160,8 +160,8 @@ visibilidad de usuarios, bancas y auditoría se limitan a su árbol. Se elimina
 el `isSuperMaster()` temprano de `UserPolicy` y los listados globales.
 **Consecuencias:** con un solo super no cambia lo visible; con varios, H10
 queda completo. `SuperBancaScopeTest` y los fixtures de dos árboles se
-actualizan.
-**Implementación:** pendiente.
+actualizan. Un super sin operador activo ve y gestiona nada (fail-closed).
+**Implementación:** F3b-01, PR #132.
 
 ---
 
@@ -173,7 +173,7 @@ agencia y super_master; `sinRol` se deniega. `TicketController::show` deja de
 tener paridad global.
 **Consecuencias:** agencia solo ve tickets de su agencia; super solo de su
 árbol; sin rol 403. Los tests de contrato de tickets se actualizan.
-**Implementación:** pendiente.
+**Implementación:** F3b-02, PR #133.
 
 ---
 
@@ -276,7 +276,7 @@ viven en la configuración (D-04).
 su árbol por D-02.
 **Consecuencias:** banca/grupo/agencia/taquilla dejan de recibir `1=0`;
 `AuditoriaLecturaTest` y los índices de consulta se revisan.
-**Implementación:** pendiente.
+**Implementación:** F3b-03, PR #134.
 
 ---
 

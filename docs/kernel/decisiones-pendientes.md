@@ -21,13 +21,13 @@ bloqueantes de cierre y deben implementarse antes de la suite final.
 
 | ID | Qué falta |
 |---|---|
-| D-02 | Quitar el bypass global del super_master en `UserPolicy` y listados; tests de dos árboles |
-| D-03 | Acotar tickets al árbol y negar `sinRol`; adaptar `TicketController::show` |
-| D-04 | Módulo de configuración heredada: catálogo, tabla, resolver, validador, límites por juego/moneda, contador A (entidad+juego+moneda), cascada B, sin `parent_id` |
-| D-05 | Panel “Mi entidad” con ficha (D-11), configuración (D-04) y participación (D-13) |
-| D-06 | Auditoría por nivel: filtros por banca/grupo/agencia/taquilla |
-| D-07 | Comando `permissions:sync` + seeder como fuente de verdad |
-| D-11 | Módulo de ficha de contacto/fiscal en el kernel |
+| D-02 | Implementado en F3b-01 (#132). |
+| D-03 | Implementado en F3b-02 (#133). |
+| D-04 | Implementado en F3b-05/06 (#129/#130); panel en F3b-08. |
+| D-05 | Panel pendiente (F3b-08/11). |
+| D-06 | Implementado en F3b-03 (#134). |
+| D-07 | Implementado en F3b-07 (#128). |
+| D-11 | Implementado en F3b-04/04b (#127/#131); panel en F3b-08. |
 | F2-01 | Migración a `bancas.master_id NOT NULL`, backfill/reseed y eliminación del flujo “sin master” |
 | D-12 | Diseño de detalle de la clave operativa heredada (ver abajo) |
 

@@ -55,10 +55,13 @@ presupuesto, se corta por recurso, no se mezcla con otro módulo.
 (F3b-01/02/03/04/05/06/07). 2 tienen la decisión tomada pero necesitan un
 mini-diseño técnico (F3b-09/10). 2 requieren diseño de panel (F3b-08/11).
 
-## Estado de implementación (primera ola)
+## Estado de implementación
 
 | Slice | Implementado | PR | Pendiente |
 |---|---|---|---|
+| F3b-01 | Super_master acotado a su árbol + controladores | #132 | — |
+| F3b-02 | Tickets por árbol + gates de lectura | #133 | — |
+| F3b-03 | Auditoría por nivel + permisos + índices | #134 | — |
 | F3b-04 | Kernel de ficha (value objects + validador) | #127 | — |
 | F3b-04b | Tabla `perfiles_entidad` + adaptador + API de perfil | #131 | Panel F3b-08 |
 | F3b-05 | Kernel de configuración heredada | #129 | — |
@@ -70,6 +73,8 @@ mini-diseño técnico (F3b-09/10). 2 requieren diseño de panel (F3b-08/11).
 - Kernel: **104/104, 242 assertions**.
 - APIs/adaptadores: **14/14** (perfil 5, configuración 5, contador 4).
 - Permisos: **2/2**.
+- Alcance: F3b-01/02/03 con tests puntuales verdes (super, tickets y auditoría por nivel).
+- Ajustes de diseño registrados: super sin operador fail-closed; historial con taquillas soft-deleted; `POST /users role=master` 403 hasta F4; auditoría por nivel con permisos en la matriz.
 - No se encontraron bloqueos de decisión de negocio.
 - La suite completa se corre al cierre de F3b.
 
