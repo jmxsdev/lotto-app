@@ -238,63 +238,167 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         </div>`;
     }
 
+    let juegosCache = null;
+    let juegoParticipacion = '';
+
+    async function cargarJuegos() {
+      if (juegosCache) return juegosCache;
+      const data = await apiFetch('GET', '/juegos');
+      juegosCache = (Array.isArray(data) ? data : []).filter((juego) => juego.active !== false);
+      return juegosCache;
+    }
+
+    function hoyIso() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function inicioMesIso() {
+      const hoy = new Date();
+      return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-01`;
+    }
+
     async function renderParticipacion() {
       content.innerHTML = '<div class="loading">Cargando participación...</div>';
 
       try {
-        const data = await apiFetch('GET', `/entidades/${entidad.tipo}/${entidad.id}/participacion`);
-        const hijos = data.hijos || [];
+        const [estado, juegos] = await Promise.all([
+          apiFetch('GET', `/entidades/${entidad.tipo}/${entidad.id}/participacion${juegoParticipacion ? `?juego_id=${juegoParticipacion}` : ''}`),
+          cargarJuegos(),
+        ]);
+        const hijos = estado.hijos || [];
+        const opcionesJuego = juegos
+          .map((juego) => `<option value="${juego.id}" ${String(juego.id) === juegoParticipacion ? 'selected' : ''}>${juego.name}</option>`)
+          .join('');
 
         content.innerHTML = `
           <div class="grid">
-            <div class="card"><h3>Asignado</h3><p>${data.asignado}</p></div>
-            <div class="card"><h3>Retenido</h3><p>${data.retenido}</p></div>
-            <div class="card"><h3>Disponible</h3><p>${data.disponible}</p></div>
+            <div class="card"><h3>Asignado por el padre</h3><p>${estado.asignado}%</p></div>
+            <div class="card"><h3>Retenido</h3><p>${estado.retenido}%</p></div>
+            <div class="card"><h3>Disponible para hijos</h3><p>${estado.disponible}%</p></div>
           </div>
+
+          <div class="card">
+            <h3>Consulta de ganancias</h3>
+            <p class="muted">Ventas − premios pagados del período. No se persiste: se recalcula en cada consulta y el premio se atribuye al sorteo de la apuesta.</p>
+            <div class="grid">
+              <div class="field"><label>Desde</label><input type="date" id="consulta-desde" value="${inicioMesIso()}"></div>
+              <div class="field"><label>Hasta</label><input type="date" id="consulta-hasta" value="${hoyIso()}"></div>
+              <div class="field"><label>Juego</label><select id="consulta-juego"><option value="">Total del sistema</option>${opcionesJuego}</select></div>
+              <div class="field"><label>Moneda</label><select id="consulta-moneda"><option value="bs">BS</option><option value="usd">USD</option></select></div>
+            </div>
+            <div class="actions"><button class="btn btn-primary" id="btn-consulta">Consultar</button></div>
+            <div id="consulta-resultado"></div>
+          </div>
+
           <div class="card">
             <h3>Hijos directos</h3>
+            <p class="muted">Solo el padre directo puede asignar. La suma de los hijos no puede superar tu porcentaje y el cambio exige un motivo.</p>
+            <div class="field"><label>Árbol de participación</label>
+              <select id="participacion-juego">
+                <option value="">Total del sistema (global)</option>
+                ${juegos.map((juego) => `<option value="${juego.id}" ${String(juego.id) === juegoParticipacion ? 'selected' : ''}>${juego.name}</option>`).join('')}
+              </select>
+            </div>
             ${hijos.length === 0 ? '<p class="muted">Sin hijos directos.</p>' : `
-              <table><thead><tr><th>Entidad</th><th>Tipo</th><th>%</th><th>Estado</th><th></th></tr></thead><tbody>
+              <div class="table-wrap"><table><thead><tr><th>Entidad</th><th>Tipo</th><th>% asignado</th><th>Estado</th><th></th></tr></thead><tbody>
                 ${hijos.map((hijo) => `<tr>
                   <td>${hijo.nombre || ''} <span class="muted">${hijo.codigo || ''}</span></td>
                   <td>${hijo.entidad.tipo}</td>
-                  <td>${hijo.porcentaje}</td>
+                  <td><input type="number" min="0" max="100" step="0.01" style="width:90px;padding:6px;border:2px solid #e2e8f0;border-radius:6px" data-pct="${hijo.entidad.tipo}:${hijo.entidad.id}" value="${hijo.porcentaje}"></td>
                   <td>${hijo.activa ? 'Activa' : 'Inactiva'}</td>
-                  <td><button class="btn btn-secondary" data-hijo='${JSON.stringify(hijo.entidad)}' data-nombre="${hijo.nombre || ''}">Editar</button></td>
+                  <td><button class="btn btn-secondary" data-guardar="${hijo.entidad.tipo}:${hijo.entidad.id}" data-nombre="${hijo.nombre || ''}">Guardar</button></td>
                 </tr>`).join('')}
-              </tbody></table>`}
+              </tbody></table></div>`}
           </div>`;
 
-        content.querySelectorAll('[data-hijo]').forEach((button) => {
-          button.addEventListener('click', () => editarHijo(JSON.parse(button.dataset.hijo), button.dataset.nombre));
+        document.getElementById('btn-consulta').addEventListener('click', consultarParticipacion);
+        document.getElementById('consulta-juego').value = juegoParticipacion;
+        document.getElementById('participacion-juego').addEventListener('change', async (event) => {
+          juegoParticipacion = event.target.value;
+          await renderParticipacion();
+        });
+        content.querySelectorAll('[data-guardar]').forEach((button) => {
+          button.addEventListener('click', () => guardarHijo(button.dataset.guardar, button.dataset.nombre));
         });
       } catch (err) {
         content.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
       }
     }
 
-    async function editarHijo(hijo, nombre) {
-      const valor = window.prompt(`Porcentaje para ${nombre || hijo.tipo} (0–100):`, '0');
-      if (valor === null) return;
+    async function guardarHijo(clave, nombre) {
+      const [tipo, id] = clave.split(':');
+      const input = content.querySelector(`[data-pct="${clave}"]`);
+      const porcentaje = Number(input?.value);
 
-      const porcentaje = Number(valor);
       if (!Number.isFinite(porcentaje) || porcentaje < 0 || porcentaje > 100) {
         await showModal({ message: 'El porcentaje debe estar entre 0 y 100.', type: 'error' });
         return;
       }
 
       const reason = await openReasonModal({
-        title: 'Asignar participación',
+        title: `Asignar participación a ${nombre || tipo}`,
         action: 'participacion.updated',
         required: true,
       });
       if (!reason) return;
 
+      const body = { porcentaje };
+      if (juegoParticipacion) body.juego_id = Number(juegoParticipacion);
+
       try {
-        await apiFetch('PUT', `/participaciones/${hijo.tipo}/${hijo.id}`, mergeReason({ porcentaje }, reason));
+        await apiFetch('PUT', `/participaciones/${tipo}/${id}`, mergeReason(body, reason));
         await renderParticipacion();
       } catch (err) {
         await showModal({ message: err.message, type: 'error' });
+      }
+    }
+
+    async function consultarParticipacion() {
+      const resultado = document.getElementById('consulta-resultado');
+      const desde = document.getElementById('consulta-desde').value;
+      const hasta = document.getElementById('consulta-hasta').value;
+      const juego = document.getElementById('consulta-juego').value;
+      const moneda = document.getElementById('consulta-moneda').value;
+
+      if (!desde || !hasta) {
+        resultado.innerHTML = '<p class="error">Indica desde y hasta.</p>';
+        return;
+      }
+
+      resultado.innerHTML = '<div class="loading">Consultando...</div>';
+      const params = new URLSearchParams({
+        tipo: entidad.tipo,
+        id: String(entidad.id),
+        desde,
+        hasta,
+        moneda,
+      });
+      if (juego) params.set('juego_id', juego);
+
+      try {
+        const data = await apiFetch('GET', `/participaciones/consulta?${params.toString()}`);
+        const resumen = data.resumen || {};
+        const filas = data.distribucion || [];
+
+        resultado.innerHTML = `
+          <div class="grid" style="margin-top:14px">
+            <div class="card"><h3>Ventas</h3><p>${resumen.ventas}</p></div>
+            <div class="card"><h3>Premios pagados</h3><p>${resumen.premios}</p></div>
+            <div class="card"><h3>Ganancia</h3><p>${resumen.ganancia}</p></div>
+          </div>
+          <h3 style="margin-top:12px">Distribución</h3>
+          ${filas.length === 0 ? '<p class="muted">Sin ganancia positiva o sin árbol de participación para el período.</p>' : `
+            <div class="table-wrap"><table><thead><tr><th>Entidad</th><th>Tipo</th><th>%</th><th>Monto</th><th>Estado</th></tr></thead><tbody>
+              ${filas.map((fila) => `<tr>
+                <td>${fila.nombre || ''} <span class="muted">${fila.codigo || ''}</span></td>
+                <td>${fila.entidad.tipo}</td>
+                <td>${fila.porcentaje}%</td>
+                <td>${fila.monto}</td>
+                <td>${fila.activa ? 'Activa' : 'Inactiva'}</td>
+              </tr>`).join('')}
+            </tbody></table></div>`}`;
+      } catch (err) {
+        resultado.innerHTML = `<p class="error">Error: ${err.message}</p>`;
       }
     }
 

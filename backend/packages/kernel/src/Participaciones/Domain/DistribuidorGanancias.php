@@ -60,13 +60,15 @@ final class DistribuidorGanancias
             ];
         }
 
-        $sumaHijos = 0;
+        $sumaHijosActivos = 0;
 
-        foreach ($nodo->hijos as $hijo) {
-            $sumaHijos += $hijo->asignado->bps;
+        foreach ($hijosActivos as $hijo) {
+            $sumaHijosActivos += $hijo->asignado->bps;
         }
 
-        $retenidoBps = $nodo->asignado->bps - $sumaHijos;
+        // Los hijos inactivos no reciben: su porcentaje queda en el padre
+        // (escrow), por eso el retenido se calcula contra los activos.
+        $retenidoBps = $nodo->asignado->bps - $sumaHijosActivos;
 
         if ($retenidoBps > 0) {
             $buckets[] = [
@@ -94,6 +96,17 @@ final class DistribuidorGanancias
                 $bucket['hijo'],
                 $asignaciones,
             );
+        }
+
+        foreach ($nodo->hijos as $hijo) {
+            if (! $hijo->activa) {
+                $asignaciones[] = new AsignacionMonto(
+                    $hijo->entidad,
+                    new Monto(0, $montoNodo->moneda),
+                    $hijo->asignado,
+                    false,
+                );
+            }
         }
 
         $asignaciones[] = new AsignacionMonto(

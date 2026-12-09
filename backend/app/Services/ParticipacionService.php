@@ -92,6 +92,23 @@ final class ParticipacionService
             throw new \InvalidArgumentException($decision->motivo() ?? 'Asignación inválida.');
         }
 
+        // Un hijo no puede quedar por debajo de lo que ya reparte a sus
+        // propios hijos (los nietos no se reescriben automáticamente).
+        $modeloHijo = $this->entidad($hijo);
+        $sumaNietosBps = 0;
+
+        if ($modeloHijo !== null) {
+            foreach ($this->hijosDe($hijo, $modeloHijo) as [$nietoRef]) {
+                $sumaNietosBps += $this->porcentajeDe($mapa, $hijo, $nietoRef)->bps;
+            }
+        }
+
+        if ($porcentaje->bps < $sumaNietosBps) {
+            throw new \InvalidArgumentException(
+                'El porcentaje no puede ser menor que la suma ya asignada a sus hijos directos.'
+            );
+        }
+
         DB::transaction(function () use ($padre, $hijo, $juegoId, $porcentaje, $actorId, $ahora): void {
             Participacion::query()
                 ->where('padre_tipo', $padre->tipo)

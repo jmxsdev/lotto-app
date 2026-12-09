@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Audit\AuditAction;
+use App\Audit\AuditEventData;
+use App\Audit\AuditReason;
+use App\Audit\AuditRecorder;
+use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Participacion;
 use App\Models\User;
@@ -12,6 +17,8 @@ use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Lotto\Kernel\Limites\Domain\Moneda;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\Periodo;
@@ -30,6 +37,8 @@ final class ParticipacionController extends Controller
         private readonly ParticipacionService $participaciones,
         private readonly ParticipacionConsultaService $consulta,
         private readonly AlcanceService $alcance,
+        private readonly AuditRecorder $recorder,
+        private readonly AuditScopeResolver $scopeResolver,
     ) {}
 
     public function estado(Request $request, string $tipo, int $id): JsonResponse
@@ -108,11 +117,11 @@ final class ParticipacionController extends Controller
         $validated = $request->validate([
             'porcentaje' => 'required|numeric|min:0|max:100',
             'juego_id' => 'nullable|integer|exists:juegos,id',
-            'reason_code' => 'nullable|string|max:64',
+            'reason_code' => ['required', Rule::enum(AuditReason::class)],
             'reason_text' => 'nullable|string|max:500',
         ]);
 
-        $this->entidad($hijo_tipo, $hijo_id);
+        $modeloHijo = $this->entidad($hijo_tipo, $hijo_id);
         $hijo = new EntidadRef($hijo_tipo, $hijo_id);
         $padre = $this->participaciones->padreDe($hijo);
 
@@ -127,15 +136,67 @@ final class ParticipacionController extends Controller
         }
 
         $juegoId = isset($validated['juego_id']) ? (int) $validated['juego_id'] : null;
+        $antes = $this->participaciones->estado($padre, $juegoId, new DateTimeImmutable('now'));
+        $porcentajeAnteriorBps = 0;
+
+        foreach ($antes['hijos'] as $nodoHijo) {
+            if ($nodoHijo['entidad']['tipo'] === $hijo->tipo && $nodoHijo['entidad']['id'] === $hijo->id) {
+                $porcentajeAnteriorBps = (int) $nodoHijo['porcentaje_bps'];
+            }
+        }
 
         try {
-            $estado = $this->participaciones->asignar(
+            $estado = DB::transaction(function () use (
                 $padre,
                 $hijo,
                 $juegoId,
-                Porcentaje::desdePorcentaje($validated['porcentaje']),
-                $request->user()->id,
-            );
+                $validated,
+                $request,
+                $modeloHijo,
+                $porcentajeAnteriorBps,
+            ) {
+                $nodo = $this->participaciones->asignar(
+                    $padre,
+                    $hijo,
+                    $juegoId,
+                    Porcentaje::desdePorcentaje($validated['porcentaje']),
+                    $request->user()->id,
+                );
+
+                $porcentajeNuevoBps = 0;
+
+                foreach ($nodo->hijos as $nodoHijo) {
+                    if ($nodoHijo->entidad->igualA($hijo)) {
+                        $porcentajeNuevoBps = $nodoHijo->asignado->bps;
+                    }
+                }
+
+                $event = (new AuditEventData(
+                    action: AuditAction::ParticipacionUpdated,
+                    entityType: $hijo->tipo,
+                    entityId: $hijo->id,
+                    scope: $this->scopeResolver->forModel($modeloHijo),
+                    before: [
+                        'padre' => ['tipo' => $padre->tipo, 'id' => $padre->id],
+                        'hijo' => ['tipo' => $hijo->tipo, 'id' => $hijo->id],
+                        'juego_id' => $juegoId,
+                        'porcentaje_bps' => $porcentajeAnteriorBps,
+                    ],
+                    after: [
+                        'padre' => ['tipo' => $padre->tipo, 'id' => $padre->id],
+                        'hijo' => ['tipo' => $hijo->tipo, 'id' => $hijo->id],
+                        'juego_id' => $juegoId,
+                        'porcentaje_bps' => $porcentajeNuevoBps,
+                    ],
+                ))->withReason(
+                    AuditReason::from($validated['reason_code']),
+                    $validated['reason_text'] ?? null,
+                );
+
+                $this->recorder->critical(AuditAction::ParticipacionUpdated, $event);
+
+                return $nodo;
+            });
         } catch (\InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
