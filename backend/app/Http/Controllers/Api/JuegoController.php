@@ -940,6 +940,12 @@ class JuegoController extends Controller
     private function authorizeBancaLimitAccess($user, int $bancaId): void
     {
         if ($user->hasRole('super_master')) {
+            $banca = Banca::find($bancaId);
+
+            if (! $banca || ! $this->alcance->alcanceDeEntidad($user, 'banca', $banca)) {
+                abort(403, 'No tienes acceso a esta banca.');
+            }
+
             return;
         }
 
@@ -971,6 +977,9 @@ class JuegoController extends Controller
     private function authorizeEscrituraLimite($user, int $bancaId, ?int $grupoId, ?int $taquillaId): void
     {
         if ($user->hasRole('super_master')) {
+            $this->authorizeBancaLimitAccess($user, $bancaId);
+            $this->assertLimiteChainWithinBanca($bancaId, $grupoId, $taquillaId);
+
             return;
         }
 
@@ -1109,16 +1118,11 @@ class JuegoController extends Controller
      * ¿La entidad consultada está dentro de la jerarquía visible del rol?
      *
      * Delega en el contrato de visibilidad por entidad del servicio
-     * (`alcanceDeEntidad`). El corto-circuito de `super_master` preserva la
-     * paridad con ids inexistentes (batch scope): antes resolvía `true` sin
-     * consultar la entidad.
+     * (`alcanceDeEntidad`). Desde D-02 el super_master también resuelve por
+     * árbol; un id inexistente queda fuera de alcance.
      */
     private function entidadDentroDelAlcance($user, string $tipo, int $entidadId): bool
     {
-        if ($user->hasRole('super_master')) {
-            return true;
-        }
-
         $modelo = match ($tipo) {
             'banca' => Banca::find($entidadId),
             'grupo' => Grupo::find($entidadId),

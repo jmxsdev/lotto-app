@@ -17,6 +17,36 @@ abstract class TestCase extends BaseTestCase
      * `masters.id` real para `bancas.master_id`; este helper mantiene el
      * escenario legible sin duplicar la creación del operador.
      */
+    /**
+     * Devuelve la entidad super_master del usuario, creando el vínculo si
+     * falta. D-02 exige un operador activo para que el super tenga árbol.
+     */
+    protected function superEntityFor(User $user): SuperMaster
+    {
+        $operador = $user->operador;
+
+        if ($operador?->entidad instanceof SuperMaster) {
+            return $operador->entidad;
+        }
+
+        $super = SuperMaster::factory()->create([
+            'name' => $user->name,
+        ]);
+
+        Operador::query()->updateOrCreate(
+            ['user_id' => $user->id],
+            [
+                'entidad_tipo' => 'super_master',
+                'entidad_id' => $super->id,
+                'active' => true,
+            ],
+        );
+
+        $user->unsetRelation('operador');
+
+        return $super;
+    }
+
     protected function masterEntityFor(User $user): Master
     {
         $operador = $user->operador;

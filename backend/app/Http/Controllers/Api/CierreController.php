@@ -220,6 +220,10 @@ class CierreController extends Controller
         }
 
         if ($user->hasRole('super_master')) {
+            if (! $this->alcance->puedeOperarTaquilla($user, $taquilla)) {
+                abort(403, 'No tienes acceso a la caja de esta taquilla.');
+            }
+
             return;
         }
 
@@ -336,6 +340,10 @@ class CierreController extends Controller
         $taquilla = Taquilla::find($validated['taquilla_id']);
 
         if ($user->hasRole('super_master')) {
+            if (! $this->alcance->puedeOperarTaquilla($user, $taquilla)) {
+                abort(403, 'No tienes acceso a la caja de esta taquilla.');
+            }
+
             return $taquilla->id;
         }
 
