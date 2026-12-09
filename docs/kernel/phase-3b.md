@@ -46,14 +46,14 @@ presupuesto, se corta por recurso, no se mezcla con otro módulo.
 | **F3b-01** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): bypasses, listados, visibilidad y fixtures de dos árboles |
 | **F3b-02** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): ramas agencia/super, `sinRol` y gates de lectura |
 | **F3b-03** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): filtros por nivel, permisos e índices |
-| **F3b-09** | Parcial | Modelo D-12 definido; faltan alcance, intentos/lockout y reset |
-| **F3b-10** | Parcial | Modelo D-13 definido; faltan historial, desactivación, movimiento y redondeo |
-| **F3b-08** | Pendiente | Diseño de panel “Mi entidad” (UI/API, permisos, estados) |
-| **F3b-11** | Pendiente | Diseño de panel “Participación” (UI/API, validaciones, cascada) |
+| **F3b-09** | **Propuesta completa** | [Diseño](diseno-clave-operativa.md): alcance, herencia, intentos/lockout, reset, migración y API. Pendiente de aprobación |
+| **F3b-10** | **Propuesta completa** | [Diseño](diseno-participaciones.md): historial, desactivación, movimiento, redondeo y API. Pendiente de aprobación |
+| **F3b-08** | **Propuesta completa** | [Diseño](diseno-panel-mi-entidad.md): pestañas, API, auditoría, cascada B y fases. Pendiente de aprobación |
+| **F3b-11** | **Propuesta completa** | [Diseño](diseno-panel-participacion.md): UI, validaciones y fases. Pendiente de aprobación |
 
-**Resumen:** 7 slices tienen diseño completo y solo falta implementar
-(F3b-01/02/03/04/05/06/07). 2 tienen la decisión tomada pero necesitan un
-mini-diseño técnico (F3b-09/10). 2 requieren diseño de panel (F3b-08/11).
+**Resumen:** los 11 slices tienen diseño. F3b-01/02/03/04/05/06/07 están
+implementados o en PR; F3b-08/09/10/11 tienen propuesta completa pendiente de
+aprobación antes de implementar.
 
 ## Estado de implementación
 

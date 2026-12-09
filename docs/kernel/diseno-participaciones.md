@@ -175,3 +175,200 @@ unique(entidad_tipo, entidad_id, vigente_desde)
    período de ganancias?
 7. ¿El campo `juego_limites.participacion` (0-100, dato muerto) se retira o se
    deja como legacy? No es el mismo concepto que esta participación.
+
+---
+
+# Decisiones de diseño propuestas (2026-12-08)
+
+**Estado:** propuesta completa, pendiente de aprobación. No implementado.
+
+Cierran las preguntas abiertas de la sección 8. Ninguna se considera tomada
+hasta la aprobación.
+
+## A. Historial y período
+
+**Propuesta:** historial **append-only** con vigencia.
+
+```text
+participaciones
+  id
+  entidad_tipo / entidad_id       (hijo)
+  porcentaje_bps                  (0..10000)
+  vigente_desde / vigente_hasta   (vigente_hasta NULL = actual)
+  created_by / updated_by
+  timestamps
+  unique(entidad_tipo, entidad_id, vigente_desde)
+```
+
+- Cambiar un porcentaje cierra la fila abierta (`vigente_hasta = ahora`) e
+  inserta una nueva (`vigente_desde = ahora`, `vigente_hasta = NULL`), en una
+  transacción.
+- La participación vigente en un período es la fila con
+  `vigente_desde <= fin(periodo)` y (`vigente_hasta IS NULL` o
+  `vigente_hasta > fin(periodo)`).
+- **Se distribuye con el snapshot del fin del período**, no con el valor
+  actual. Un período cerrado no cambia si luego se edita la participación.
+- Si no hay fila para un hijo, su porcentaje es 0; el padre conserva ese
+  disponible.
+
+## B. Entidad desactivada
+
+**Propuesta:** **suspensión con escrow al padre**.
+
+- La asignación del hijo inactivo se conserva (no se borra).
+- En la distribución, el hijo inactivo no recibe monto; su porcentaje queda
+  en el padre (retenido/escrow).
+- Al reactivar:
+  - si la asignación sigue cabiendo en el disponible del padre, se restaura;
+  - si el padre cambió y ya no cabe, la asignación queda en 0 y se exige
+    reasignación con auditoría.
+- El movimiento de una entidad inactiva no se permite hasta reactivarla.
+- La desactivación y la reactivación se auditan (P0).
+
+Esto mantiene la suma 100%: el monto del hijo inactivo no desaparece; lo
+recibe el padre mientras dure la suspensión.
+
+## C. Movimiento de entidad
+
+**Propuesta:** **rechazar** el movimiento si la participación actual no cabe en
+el disponible del nuevo padre.
+
+- El endpoint de movimiento valida `porcentaje_hijo <= disponible_nuevo_padre`.
+- Si no cabe, 422 con `maximo_permitido_bps` y la lista de ajustes necesarios.
+- No se ajusta automáticamente ni se aplica cascada silenciosa.
+- Si el movimiento se hace por una operación de árbol (mover banca de master,
+  agencia de grupo), la validación corre en la misma transacción y revierte
+  todo si falla.
+- El movimiento se audita con porcentaje antes/después y motivo.
+
+**Alternativa descartada:** cascada B automática. Se descarta para
+participación porque un ajuste automático cambia el reparto de dinero sin una
+decisión explícita.
+
+## D. Redondeo
+
+**Propuesta:** **largest remainder** (resto mayor), residuo al **root**.
+
+- El cálculo trabaja en la unidad mínima de la moneda (centavos).
+- Se reparte la parte entera por porcentaje; el residuo se asigna en orden de
+  mayor resto; los empates se resuelven por id ascendente.
+- Si el residuo queda después de repartir, va al `super_master` (root).
+- Si se distribuye un subárbol (no el árbol completo), el residuo va al
+  ancestro raíz de ese subárbol.
+- El resultado siempre suma exactamente el monto de entrada.
+
+## E. Hijo con 0% asignando a sus hijos
+
+**Propuesta:** no. Un nodo con `asignado = 0` no puede asignar a sus hijos
+(`disponible = 0`). La validación es la misma suma cero: `suma(hijos) <= 0`
+implica que todos deben ser 0. La UI deshabilita la edición.
+
+## F. Momento del cambio
+
+**Propuesta:** se puede cambiar en cualquier momento, con historial.
+
+- El cambio aplica desde `ahora`; no reescribe períodos anteriores.
+- La distribución de un período usa el snapshot de su fin.
+- Un cambio dentro del período en curso afecta la distribución de ese período
+  solo si se hace antes del cierre; el cierre congela el snapshot.
+- Se audita cada cambio (P0) con actor, hijo, padre actual, antes/después y
+  motivo.
+
+## G. Campo legacy `juego_limites.participacion`
+
+**Propuesta:** se deja como **legacy deprecado**, no se usa para D-13 y no se
+migra.
+
+- Sigue existiendo en la tabla y en la API de límites para no romper el panel
+  actual, pero se marca como “no usar para reparto”.
+- La participación de ganancias vive solo en `participaciones`.
+- Se puede retirar en una fase posterior cuando el panel de límites deje de
+  mostrarlo.
+
+## H. Precisión y contrato
+
+- Internamente: **basis points enteros** (0..10000), sin floats.
+- La API acepta `porcentaje` como decimal con hasta 2 decimales (ej. `12.5`) y
+  lo convierte a bps; también acepta `porcentaje_bps` entero.
+- La respuesta devuelve ambos: `porcentaje_bps` y `porcentaje` (string con 2
+  decimales) para evitar errores de punto flotante en el panel.
+- No se permiten negativos ni >100%.
+
+## I. Modelo de distribución
+
+La distribución recorre el árbol desde el root:
+
+```text
+monto_nodo = monto_total * asignado_nodo / 10000
+  (el root tiene asignado = 10000)
+para cada hijo activo:
+  monto_hijo = monto_nodo * porcentaje_hijo / 10000
+  el resto (retenido + hijos inactivos) queda en el nodo
+```
+
+- Un nodo inactivo no recibe; su parte se acumula en el padre.
+- Un nodo activo sin hijos recibe su monto y termina la rama.
+- La suma de todos los montos entregados + retenidos = monto total.
+- El resultado incluye, por entidad: `monto`, `porcentaje_efectivo_bps`,
+  `retenido_bps` y `origen` (activo/inactivo/suspendido).
+
+## J. API propuesta
+
+```text
+GET  /api/v1/entidades/{tipo}/{id}/participacion
+     → { asignado_bps, retenido_bps, disponible_bps, hijos: [...], historial? }
+
+PUT  /api/v1/participaciones/{hijoTipo}/{hijoId}
+     → { porcentaje, reason_code, reason_text }
+     (el padre se deriva del árbol actual)
+
+GET  /api/v1/participaciones/{hijoTipo}/{hijoId}/historial
+     → filas de vigencia
+
+GET  /api/v1/entidades/{tipo}/{id}/participacion/arbol
+     → subárbol visible (solo lectura para ancestros)
+
+POST /api/v1/participaciones/simular
+     → { monto, moneda, periodo, raiz? } → distribución sin persistir
+```
+
+- `PUT` valida suma cero contra el padre actual, movimiento, estado activo y
+  disponible; 422 con `maximo_permitido_bps`.
+- Autorización: el padre asigna a sus hijos directos; un ancestro puede ver su
+  subárbol; un hijo no edita al padre; sin rol → 403.
+- No se expone un endpoint de “calcular ganancias”: el sistema que calcula el
+  monto llama al `DistribuidorGanancias` o a la simulación.
+
+## K. Kernel vs app
+
+**Kernel puro (`Lotto\Kernel\Participaciones`):**
+
+- `Porcentaje` (bps), `Periodo`, `Asignacion`, `ArbolParticipacion`;
+- `PoliticaParticipacion` (asignar, validar suma cero, disponible, retenido);
+- `DistribuidorGanancias` + `ReglaRedondeo` (largest remainder);
+- `ResultadoDistribucion` (montos por entidad + retenidos);
+- tests puros: suma cero, herencia, movimiento, inactivo, redondeo.
+
+**App:**
+
+- tablas `participaciones` (historial) y lectura del árbol actual;
+- repositorio Eloquent, transacciones, auditoría;
+- endpoints y panel.
+
+## L. Dependencias
+
+- Requiere el árbol actual (`ResolverNodo`/`AlcanceService`) para derivar el
+  padre, igual que D-01/D-04.
+- No requiere el cálculo de ganancias ni `PremiosEngine`.
+- El panel F3b-11 consume la API de la sección J; sin ella no se implementa.
+
+## M. Preguntas que se mantienen para aprobación
+
+1. ¿Historial append-only con snapshot al fin del período? **Recomendado:** sí.
+2. ¿Entidad desactivada: suspensión con escrow al padre? **Recomendado:** sí.
+3. ¿Movimiento: rechazar si no cabe, sin cascada automática?
+   **Recomendado:** sí.
+4. ¿Redondeo largest remainder con residuo al root? **Recomendado:** sí.
+5. ¿Hijo con 0% no puede asignar? **Recomendado:** sí.
+6. ¿Cambios en cualquier momento con historial? **Recomendado:** sí.
+7. ¿`juego_limites.participacion` queda legacy deprecado? **Recomendado:** sí.
