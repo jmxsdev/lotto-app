@@ -70,6 +70,24 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 
 ## Estado de implementación
 
+## Implementación 2026-12-09 (rama `feat/f3b-remaining`)
+
+| Slice | Estado | Pendiente |
+|---|---|---|
+| **F3b-05c** | Catálogo `tipos_juego` + `limites_schema` + seeder/API | Panel dinámico |
+| **F3b-05d** | Config de entidad limitada a monedas/vigencia/tiempo | Retirar `ComisionService`/`% Pago` del panel y API (F3b-10c) |
+| **F3b-10a** | Kernel de participación global/por juego | — |
+| **F3b-10b** | Consulta ventas − premios pagados + distribución (lectura) | Asignación de porcentajes por API y panel |
+| **F3b-08a/b** | — | Auditoría fail-closed, cascada B y panel “Mi entidad” |
+| **F3b-09** | — | Clave operativa (diseño propuesto) |
+| **F3b-11** | — | Panel de participación |
+| **F3b-01b / F3b-06c** | — | D-01 y contador en ventas |
+
+> Los tests nuevos no se ejecutaron en esta sesión (instrucción del usuario).
+> El retiro del modelo de tasas/comisiones todavía no se aplicó; la nueva
+> participación y el catálogo de tipos ya están en el código.
+
+
 | Slice | Implementado | PR | Pendiente |
 |---|---|---|---|
 | F3b-01 | Super_master acotado a su árbol + controladores | #132 | — |

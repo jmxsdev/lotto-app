@@ -48,9 +48,13 @@ retira el modelo de tasas/comisiones (`porcentaje_pago`, `ComisionService`,
 (`juego_id = null`) o por juego; el monto es la ganancia del juego o del total
 del sistema, calculada fuera del módulo.
 **Gasto:** premios pagados (loterías y, hasta ahora, apuestas deportivas).
+**Atribución (A):** el premio se atribuye al período del sorteo/apuesta, no a
+la fecha de pago; un premio de enero pagado en febrero actualiza enero.
 **Consulta:** la distribución es una consulta que se recalcula; no se persiste
 un asiento. Si se pagan nuevos premios de un período, la próxima consulta
 refleja la ganancia actualizada.
+**Asumido:** la fila por juego reemplaza a la global; el total del sistema usa
+el árbol global. La asignación de porcentajes por API/panel queda pendiente.
 
 Diseño: [`diseno-participaciones.md`](diseno-participaciones.md).
 
