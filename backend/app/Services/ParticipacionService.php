@@ -11,6 +11,7 @@ use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\NodoParticipacion;
 use Lotto\Kernel\Participaciones\Domain\PoliticaParticipacion;
@@ -36,6 +37,88 @@ final class ParticipacionService
         $mapa = $this->mapaPorcentajes($juegoId, $fecha);
 
         return $this->nodo($raiz, $this->asignadoDe($raiz, $mapa), $mapa, $juegoId);
+    }
+
+    /**
+     * Asigna el porcentaje de un hijo directo.
+     *
+     * El padre debe ser el padre actual del hijo; la suma de hijos no puede
+     * superar el porcentaje asignado al padre. Escribe historial: cierra la
+     * fila vigente e inserta la nueva.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function asignar(
+        EntidadRef $padre,
+        EntidadRef $hijo,
+        ?int $juegoId,
+        Porcentaje $porcentaje,
+        int $actorId,
+    ): NodoParticipacion {
+        $padreModel = $this->entidad($padre);
+
+        if ($padreModel === null) {
+            throw new \InvalidArgumentException('La entidad padre no existe.');
+        }
+
+        $esHijoDirecto = false;
+
+        foreach ($this->hijosDe($padre, $padreModel) as [$hijoRef]) {
+            if ($hijoRef->igualA($hijo)) {
+                $esHijoDirecto = true;
+                break;
+            }
+        }
+
+        if (! $esHijoDirecto) {
+            throw new \InvalidArgumentException('La entidad no es hija directa del padre.');
+        }
+
+        $ahora = new DateTimeImmutable('now');
+        $mapa = $this->mapaPorcentajes($juegoId, $ahora);
+        $asignadoPadre = $this->asignadoDe($padre, $mapa);
+
+        $otros = [];
+
+        foreach ($this->hijosDe($padre, $padreModel) as [$hijoRef]) {
+            if (! $hijoRef->igualA($hijo)) {
+                $otros[] = $this->porcentajeDe($mapa, $padre, $hijoRef);
+            }
+        }
+
+        $decision = $this->politica->validarAsignacion($asignadoPadre, $porcentaje, ...$otros);
+
+        if ($decision->esDenegado()) {
+            throw new \InvalidArgumentException($decision->motivo() ?? 'Asignación inválida.');
+        }
+
+        DB::transaction(function () use ($padre, $hijo, $juegoId, $porcentaje, $actorId, $ahora): void {
+            Participacion::query()
+                ->where('padre_tipo', $padre->tipo)
+                ->where('padre_id', $padre->id)
+                ->where('hijo_tipo', $hijo->tipo)
+                ->where('hijo_id', $hijo->id)
+                ->where('juego_id', $juegoId)
+                ->whereNull('vigente_hasta')
+                ->update(['vigente_hasta' => $ahora, 'updated_by' => $actorId]);
+
+            if (! $porcentaje->esCero()) {
+                Participacion::create([
+                    'padre_tipo' => $padre->tipo,
+                    'padre_id' => $padre->id,
+                    'hijo_tipo' => $hijo->tipo,
+                    'hijo_id' => $hijo->id,
+                    'juego_id' => $juegoId,
+                    'porcentaje_bps' => $porcentaje->bps,
+                    'vigente_desde' => $ahora,
+                    'vigente_hasta' => null,
+                    'created_by' => $actorId,
+                    'updated_by' => $actorId,
+                ]);
+            }
+        });
+
+        return $this->arbol($padre, $juegoId, $ahora);
     }
 
     /**
@@ -164,7 +247,7 @@ final class ParticipacionService
             : Porcentaje::cero();
     }
 
-    private function padreDe(EntidadRef $entidad): ?EntidadRef
+    public function padreDe(EntidadRef $entidad): ?EntidadRef
     {
         $modelo = $this->entidad($entidad);
 
@@ -227,6 +310,24 @@ final class ParticipacionService
         };
 
         return $hijos->all();
+    }
+
+    public function politica(): PoliticaParticipacion
+    {
+        return $this->politica;
+    }
+
+    public function tipoDe(Model $modelo): ?string
+    {
+        return match (true) {
+            $modelo instanceof SuperMaster => 'super_master',
+            $modelo instanceof Master => 'master',
+            $modelo instanceof Banca => 'banca',
+            $modelo instanceof Grupo => 'grupo',
+            $modelo instanceof Agencia => 'agencia',
+            $modelo instanceof Taquilla => 'taquilla',
+            default => null,
+        };
     }
 
     public function entidad(EntidadRef $entidad): ?Model

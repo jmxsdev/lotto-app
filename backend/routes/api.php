@@ -130,6 +130,7 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         // ==================================================
         Route::get('/entidades/{tipo}/{id}/participacion', [ParticipacionController::class, 'estado']);
         Route::get('/participaciones/consulta', [ParticipacionController::class, 'consulta']);
+        Route::put('/participaciones/{hijo_tipo}/{hijo_id}', [ParticipacionController::class, 'update']);
         Route::get('/participaciones/{hijo_tipo}/{hijo_id}/historial', [ParticipacionController::class, 'historial']);
 
         // ==================================================

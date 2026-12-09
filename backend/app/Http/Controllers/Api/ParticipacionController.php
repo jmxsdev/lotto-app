@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Participacion;
+use App\Models\User;
 use App\Services\ParticipacionConsultaService;
 use App\Services\ParticipacionService;
 use App\Support\Scope\AlcanceService;
@@ -102,6 +103,58 @@ final class ParticipacionController extends Controller
         ]);
     }
 
+    public function update(Request $request, string $hijo_tipo, int $hijo_id): JsonResponse
+    {
+        $validated = $request->validate([
+            'porcentaje' => 'required|numeric|min:0|max:100',
+            'juego_id' => 'nullable|integer|exists:juegos,id',
+            'reason_code' => 'nullable|string|max:64',
+            'reason_text' => 'nullable|string|max:500',
+        ]);
+
+        $this->entidad($hijo_tipo, $hijo_id);
+        $hijo = new EntidadRef($hijo_tipo, $hijo_id);
+        $padre = $this->participaciones->padreDe($hijo);
+
+        if ($padre === null) {
+            return response()->json(['message' => 'La entidad no tiene un padre en el árbol.'], 422);
+        }
+
+        $actor = $this->entidadDelActor($request->user());
+
+        if ($actor === null || ! $actor->igualA($padre)) {
+            return response()->json(['message' => 'Solo el padre directo puede asignar la participación.'], 403);
+        }
+
+        $juegoId = isset($validated['juego_id']) ? (int) $validated['juego_id'] : null;
+
+        try {
+            $estado = $this->participaciones->asignar(
+                $padre,
+                $hijo,
+                $juegoId,
+                Porcentaje::desdePorcentaje($validated['porcentaje']),
+                $request->user()->id,
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'entidad' => ['tipo' => $padre->tipo, 'id' => $padre->id],
+            'juego_id' => $juegoId,
+            'asignado_bps' => $estado->asignado->bps,
+            'asignado' => $estado->asignado->aPorcentaje(),
+            'retenido_bps' => $estado->retenido($this->participaciones->politica())->bps,
+            'hijos' => array_map(fn ($nodo): array => [
+                'entidad' => ['tipo' => $nodo->entidad->tipo, 'id' => $nodo->entidad->id],
+                'porcentaje_bps' => $nodo->asignado->bps,
+                'porcentaje' => $nodo->asignado->aPorcentaje(),
+                'activa' => $nodo->activa,
+            ], $estado->hijos),
+        ]);
+    }
+
     public function historial(Request $request, string $hijo_tipo, int $hijo_id): JsonResponse
     {
         $modelo = $this->entidad($hijo_tipo, $hijo_id);
@@ -145,6 +198,40 @@ final class ParticipacionController extends Controller
             'ganancia_centavos' => $resumen['ganancia_centavos'],
             'ganancia' => number_format($resumen['ganancia_centavos'] / 100, 2, '.', ''),
         ];
+    }
+
+    private function entidadDelActor(User $user): ?EntidadRef
+    {
+        $entidad = $user->operador?->entidad;
+
+        if ($entidad !== null) {
+            $tipo = $this->participaciones->tipoDe($entidad);
+
+            return $tipo !== null
+                ? new EntidadRef($tipo, (int) $entidad->getKey())
+                : null;
+        }
+
+        $tipo = match (true) {
+            $user->banca_id !== null => 'banca',
+            $user->grupo_id !== null => 'grupo',
+            $user->agencia_id !== null => 'agencia',
+            $user->taquilla_id !== null => 'taquilla',
+            default => null,
+        };
+
+        if ($tipo === null) {
+            return null;
+        }
+
+        $id = match ($tipo) {
+            'banca' => (int) $user->banca_id,
+            'grupo' => (int) $user->grupo_id,
+            'agencia' => (int) $user->agencia_id,
+            'taquilla' => (int) $user->taquilla_id,
+        };
+
+        return new EntidadRef($tipo, $id);
     }
 
     private function entidad(string $tipo, int $id): Model
