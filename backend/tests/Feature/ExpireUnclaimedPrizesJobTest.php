@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Jobs\ExpireUnclaimedPrizesJob;
 use App\Models\Apuesta;
+use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\DetalleApuesta;
 use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\Taquilla;
@@ -64,7 +66,7 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
             ->update(['created_at' => now()->subDays(35)]);
 
         // Apuesta asociada al ticket (también en estado ganador)
-        Apuesta::create([
+        $apuesta = Apuesta::create([
             'taquilla_id' => $taquilla->id,
             'ticket_id' => $ticket->id,
             'juego_id' => $this->juego->id,
@@ -74,6 +76,14 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
             'total_bs_equivalent' => 1000,
             'estado' => 'pendiente',
             'fecha_hora' => now()->subDays(35),
+        ]);
+
+        DetalleApuesta::create([
+            'apuesta_id' => $apuesta->id,
+            'combinacion' => ['animal' => 'Perro'],
+            'monto' => 1000,
+            'premio_ganado' => 1000,
+            'premio_ganado_usd' => null,
         ]);
 
         // Ejecutar el job
@@ -92,6 +102,16 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
             $this->assertEquals('vencido', $apuesta->estado,
                 'Todas las apuestas del ticket deben marcarse como vencidas.');
         }
+
+        // El monto que expira queda auditado/registrado, aunque no se muestre
+        // en la consulta de participación.
+        $event = AuditEvent::query()
+            ->where('action', 'ticket.expired')
+            ->where('entity_id', $ticket->id)
+            ->firstOrFail();
+
+        $this->assertSame(1000.0, (float) $event->context['premios_bs']);
+        $this->assertSame(0.0, (float) $event->context['premios_usd']);
     }
 
     /**

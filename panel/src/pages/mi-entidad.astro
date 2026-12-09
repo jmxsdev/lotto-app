@@ -279,7 +279,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
           <div class="card">
             <h3>Consulta de ganancias</h3>
-            <p class="muted">Ventas − premios pagados del período. No se persiste: se recalcula en cada consulta y el premio se atribuye al sorteo de la apuesta.</p>
+            <p class="muted">La ganancia descuenta todos los premios del período, pagados o no; el monto de premios visible es solo lo pagado. No se persiste: se recalcula en cada consulta y el premio se atribuye al sorteo de la apuesta.</p>
             <div class="grid">
               <div class="field"><label>Desde</label><input type="date" id="consulta-desde" value="${inicioMesIso()}"></div>
               <div class="field"><label>Hasta</label><input type="date" id="consulta-hasta" value="${hoyIso()}"></div>

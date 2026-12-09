@@ -246,7 +246,13 @@ final class ParticipacionController extends Controller
     }
 
     /**
-     * @param  array{ventas_centavos: int, premios_centavos: int, ganancia_centavos: int}  $resumen
+     * @param  array{
+     *     ventas_centavos: int,
+     *     premios_centavos: int,
+     *     premios_totales_centavos: int,
+     *     premios_vencidos_centavos: int,
+     *     ganancia_centavos: int
+     * }  $resumen
      * @return array<string, mixed>
      */
     private function resumenFormateado(array $resumen): array
@@ -254,6 +260,9 @@ final class ParticipacionController extends Controller
         return [
             'ventas_centavos' => $resumen['ventas_centavos'],
             'ventas' => number_format($resumen['ventas_centavos'] / 100, 2, '.', ''),
+            // Lo visible es solo lo pagado. El total (incluidos vencidos)
+            // se usa internamente para la ganancia y queda en la auditoría
+            // del job de expiración; no se expone en esta respuesta.
             'premios_centavos' => $resumen['premios_centavos'],
             'premios' => number_format($resumen['premios_centavos'] / 100, 2, '.', ''),
             'ganancia_centavos' => $resumen['ganancia_centavos'],

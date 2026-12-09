@@ -1281,6 +1281,8 @@ class ApuestaService
                 $apuesta->resultado_ids = $acierto['meta']['resultado_ids'] ?? [];
                 $apuesta->save();
 
+                // Devengo del premio: se registra al marcar ganador, no al
+                // cobrar. La participación lo usa aunque el ticket venza.
                 DetalleApuesta::where('apuesta_id', $apuesta->id)->update([
                     'premio_ganado' => $premioBs > 0 ? $premioBs : null,
                     'premio_ganado_usd' => $premioUsd > 0 ? $premioUsd : null,
@@ -1411,6 +1413,8 @@ class ApuestaService
             $apuesta->resultado_id = $resultado->id;
             $apuesta->save();
 
+            // Devengo del premio: se registra al marcar ganador, no al
+            // cobrar. La participación lo usa aunque el ticket venza.
             DetalleApuesta::where('apuesta_id', $apuesta->id)->update([
                 'premio_ganado' => $premioBs > 0 ? $premioBs : null,
                 'premio_ganado_usd' => $premioUsd > 0 ? $premioUsd : null,

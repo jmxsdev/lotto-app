@@ -108,6 +108,14 @@ class ExpireUnclaimedPrizesJob implements ShouldQueue
                     ->map(static fn (mixed $id): int => (int) $id)
                     ->all();
 
+                // Auditoría/registro del premio que expira: el monto se
+                // conserva en detalle_apuestas y se deja en la evidencia.
+                // No se muestra en la consulta de participación.
+                $premios = DB::table('detalle_apuestas')
+                    ->whereIn('apuesta_id', $apuestaIds)
+                    ->selectRaw('COALESCE(SUM(premio_ganado), 0) as bs, COALESCE(SUM(premio_ganado_usd), 0) as usd')
+                    ->first();
+
                 $ticket->update(['estado' => 'vencido']);
 
                 // Marcar también todas las apuestas del ticket como vencidas
@@ -129,6 +137,8 @@ class ExpireUnclaimedPrizesJob implements ShouldQueue
                         context: [
                             'apuestas' => $apuestaIds,
                             'apuestas_count' => count($apuestaIds),
+                            'premios_bs' => round((float) ($premios->bs ?? 0), 2),
+                            'premios_usd' => round((float) ($premios->usd ?? 0), 2),
                         ],
                     ),
                 );

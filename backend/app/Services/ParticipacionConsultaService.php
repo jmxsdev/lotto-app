@@ -13,9 +13,11 @@ use Lotto\Kernel\Participaciones\Domain\Periodo;
 /**
  * Consulta de ganancias y distribución de participación.
  *
- * Gasto = premios pagados. El premio se atribuye al período del sorteo/apuesta
- * (no a la fecha de pago), por lo que un premio pagado después actualiza el
- * período original. No persiste asientos: cada consulta recalcula.
+ * Gasto = premios devengados: el premio se registra en `detalle_apuestas` al
+ * marcar el ticket como ganador, aunque después quede vencido o no se reclame.
+ * El premio se atribuye al período del sorteo/apuesta (no a la fecha de pago),
+ * por lo que un pago posterior actualiza el período original. No persiste
+ * asientos: cada consulta recalcula.
  */
 final class ParticipacionConsultaService
 {
@@ -25,22 +27,38 @@ final class ParticipacionConsultaService
     ) {}
 
     /**
-     * @return array{ventas_centavos: int, premios_centavos: int, ganancia_centavos: int}
+     * Resumen económico del período.
+     *
+     * `premios_*` es el monto PAGADO (lo único visible en la consulta).
+     * `premios_totales_*` incluye todos los premios ganados, pagados o no;
+     * la ganancia se calcula siempre contra ese total para que un premio
+     * vencido/impago no se reparta y el efectivo quede en la agencia.
+     * `premios_vencidos_*` queda solo para auditoría/registro interno.
+     *
+     * @return array{
+     *     ventas_centavos: int,
+     *     premios_centavos: int,
+     *     premios_totales_centavos: int,
+     *     premios_vencidos_centavos: int,
+     *     ganancia_centavos: int
+     * }
      */
     public function resumen(Periodo $periodo, ?int $juegoId, Moneda $moneda): array
     {
         $columna = $moneda === Moneda::Bs ? 'amount_bs' : 'amount_usd';
+        $columnaPremio = $moneda === Moneda::Bs ? 'premio_ganado' : 'premio_ganado_usd';
 
-        $ventas = (float) Apuesta::query()
+        $base = Apuesta::query()
             ->where('estado', '!=', 'anulada')
             ->when($juegoId !== null, fn ($query) => $query->where('juego_id', $juegoId))
             ->whereRaw('COALESCE(sorteo_hora, fecha_hora) BETWEEN ? AND ?', [
                 $periodo->desde,
                 $periodo->hasta,
-            ])
-            ->sum($columna);
+            ]);
 
-        $premios = (float) Pago::query()
+        $ventas = (float) (clone $base)->sum($columna);
+
+        $premiosPagados = (float) Pago::query()
             ->join('apuestas', 'pagos.apuesta_id', '=', 'apuestas.id')
             ->where('pagos.tipo', 'egreso')
             ->where('apuestas.estado', '!=', 'anulada')
@@ -51,13 +69,28 @@ final class ParticipacionConsultaService
             ])
             ->sum('pagos.'.$columna);
 
+        $premiosTotales = (float) (clone $base)
+            ->join('detalle_apuestas', 'apuestas.id', '=', 'detalle_apuestas.apuesta_id')
+            ->sum('detalle_apuestas.'.$columnaPremio);
+
+        $premiosVencidos = (float) (clone $base)
+            ->join('detalle_apuestas', 'apuestas.id', '=', 'detalle_apuestas.apuesta_id')
+            ->where('apuestas.estado', 'vencido')
+            ->sum('detalle_apuestas.'.$columnaPremio);
+
         $ventasCentavos = (int) round($ventas * 100);
-        $premiosCentavos = (int) round($premios * 100);
+        $premiosPagadosCentavos = (int) round($premiosPagados * 100);
+        $premiosTotalesCentavos = max(
+            (int) round($premiosTotales * 100),
+            $premiosPagadosCentavos,
+        );
 
         return [
             'ventas_centavos' => $ventasCentavos,
-            'premios_centavos' => $premiosCentavos,
-            'ganancia_centavos' => $ventasCentavos - $premiosCentavos,
+            'premios_centavos' => $premiosPagadosCentavos,
+            'premios_totales_centavos' => $premiosTotalesCentavos,
+            'premios_vencidos_centavos' => (int) round($premiosVencidos * 100),
+            'ganancia_centavos' => $ventasCentavos - $premiosTotalesCentavos,
         ];
     }
 

@@ -442,9 +442,9 @@ ganancia_juego = ventas_del_juego - premios_pagados_del_juego
 ganancia_total = ventas_totales - premios_pagados_totales
 ```
 
-- **Gasto = premios pagados** (decisión 2026-12-09 para loterías y, hasta
-  ahora, apuestas deportivas). No se restan costos operativos ni impuestos en
-  esta versión.
+- **Gasto = premios devengados** (decisión 2026-12-09): el premio se registra
+  al marcar el ticket como ganador, aunque después quede vencido o no se
+  reclame. No se restan costos operativos ni impuestos en esta versión.
 - `CalculadoraGanancias` es una interfaz del sistema; si mañana se agregan
   otros gastos, se implementan ahí sin cambiar el distribuidor.
 - `DistribuidorGanancias::distribuir(monto, juego_id|null, periodo)` usa el
@@ -557,3 +557,14 @@ ventas(período, juego) − premios_pagados(período, juego) = ganancia
   entidad y retenidos. No persiste nada.
 - El cierre de caja puede mostrar la consulta del período; no genera una
   comisión ni un asiento de participación.
+
+### K. Premios vencidos o impagos (2026-12-09)
+
+- La ganancia se calcula con **premios totales/devengados**: todos los premios
+  ganados, registrados al marcar el ticket como ganador, pagados o no. Un premio
+  que vence sin pagarse sigue restando.
+- El efectivo del premio impago queda en la agencia; no se reparte.
+- La consulta visible solo muestra **premios pagados**. El monto total y el
+  vencido no se exponen en la respuesta del panel.
+- El monto vencido se conserva en `detalle_apuestas.premio_ganado(_usd)` y se
+  registra en la auditoría `ticket.expired` (`premios_bs`, `premios_usd`).
