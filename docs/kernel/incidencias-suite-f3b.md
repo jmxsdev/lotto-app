@@ -1,0 +1,102 @@
+# Incidencias de suite — cierre F3b (2026-12-09)
+
+Contexto: `composer test:parallel` sobre `feat/f3b-remaining` reportó
+`1889 tests`, `9 errors` y `65 failures`. El kernel quedó verde
+(`113/113`). Este documento registra las causas y las correcciones.
+
+## 1. D-01: fixtures fuera del árbol del super
+
+**Síntoma:** respuestas `403` en tests donde un `super_master` pagaba,
+anulaba o consultaba entidades creadas con factories o con `Banca::create`
+sin `master_id`.
+
+**Causa:** D-01 limita la autorización al subárbol actual. Muchas fixtures
+legacy creaban bancas huérfanas o usaban `MasterFactory` con un super
+aleatorio; el super sembrado no podía verlas.
+
+**Fix:**
+- `superEntityFor(...)` en los `setUp` de los tests afectados para que las
+  factories cuelguen del super sembrado.
+- `Tests\TestCase` enlaza las bancas creadas sin `master_id` al primer master
+  del super sembrado.
+- Fixtures de pagos, tickets, agencias y terminología alineadas.
+
+## 2. `limite_tiempo` dejó de ser un campo dormido
+
+**Síntoma:** tests esperaban que `limite_tiempo` no se persistiera ni se
+expusiera.
+
+**Causa:** F3b-05c lo activó como columna real del schema de límites.
+
+**Fix:** `JuegoLimiteServiceTest`, `LimitesApiTest` y `LimitesScopedApiTest`
+ahora validan persistencia/exposición de `limite_tiempo`; `fraccion` sigue
+dormido.
+
+## 3. Permisos de comisiones retirados
+
+**Síntoma:** conteos y listas de permisos esperaban 36 entradas.
+
+**Causa:** F3b-10c retiró `view_comisiones` y `manage_comisiones`.
+
+**Fix:** catálogo y matriz actualizados a 34 permisos
+(`PermissionCatalogTest`, `PerfilLoteriaTest`).
+
+## 4. Retiro del modelo de comisiones
+
+**Síntoma:** tests de `ComisionService`, `ComisionDefault` y `/comisiones`
+quedaron obsoletos.
+
+**Fix:** tests eliminados o reemplazados por participación; reportes y cierre
+sin cálculo de comisión (`comision_bs_equivalent` histórica en 0).
+
+## 5. Contador transaccional en ventas
+
+**Síntoma:** las instanciaciones directas de `ApuestaService` no inyectaban
+el contador.
+
+**Fix:** `ContadorVentasService` es obligatorio; los tests usan
+`app(ApuestaService::class)`. La venta y el acumulado comparten transacción.
+
+## 6. Premios vencidos en participación
+
+**Regla:** la ganancia usa premios devengados al marcar ganador, aunque el
+ticket venza o no se cobre. Lo visible es solo lo pagado. El monto vencido se
+audita en `ticket.expired`.
+
+**Estado:** cubierto por `ParticipacionConsultaApiTest` y
+`ExpireUnclaimedPrizesJobTest`.
+
+## Fallos concretos del primer run
+
+- **403 por D-01 en fixtures:** `PagoDevolucionAnulacionTest`,
+  `PagoDevolucionRechazosTest`, `PagoEgresoUnicoMutanteTest`, `PagoTipoTest`,
+  `PagoIngresoRechazadoTest`, `TicketAnulacionRegresionTest`,
+  `TerminologiaTest`, `InformacionFiscalTest`, `AgenciaApiTest`,
+  `AgenciaDestroyCascadaTest`, `UsuarioRolApiTest`, `CreatedByTest`,
+  `ReporteTest`, `CuadreCajaReportTest`, `EstadisticaTest`.
+- **Rutas sin `permission:`:** 13 rutas nuevas de perfil, configuración,
+  participación y clave operativa (`RoutePermissionCoverageTest`).
+- **Conteo de auditoría:** `AuditAction` pasó de 67 a 71 acciones.
+- **Sync de permisos:** la matriz de banca tiene 28 permisos, no 26.
+- **Alcance:** tests esperaban super global sin operador, ticket para
+  `sin_rol`, ticket global para agencia y grants por `created_by`; se
+  alinearon con D-01/D-02/D-03.
+- **`limite_tiempo`:** `JuegoLimiteServiceTest` esperaba que siguiera dormido.
+- **Comisiones/permisos:** catálogo 36 → 34; tests de comisiones retirados.
+
+## Estado final
+
+- Primer run: `1889 tests`, `9 errors`, `65 failures`.
+- Segundo run: `16 failures` (todas por el auto-link global de bancas
+  huérfanas; se retiró y se usó `master_id` explícito solo en las fixtures
+  que operan como super).
+- Run final: **`1889/1889 tests`, `12,153 assertions`, 0 fallos**.
+- Kernel: **`113/113`**.
+
+## Lección de fixture
+
+No conviene enlazar globalmente toda banca sin `master_id` al super: rompe
+los tests de aislamiento de master. La corrección correcta es declarar el
+`master_id` explícito en las fixtures que necesitan que el super vea la
+entidad, y dejar las bancas ajenas sin master cuando el test verifica
+aislamiento.

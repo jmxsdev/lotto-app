@@ -78,6 +78,7 @@ class PagoDevolucionAnulacionTest extends TestCase
             'name' => "Banca {$prefijo}",
             'code' => "B{$sufijo}",
             'active' => true,
+            'master_id' => $this->masterIdParaSuper(),
         ]);
         $grupo = Grupo::create([
             'name' => "Grupo {$prefijo}",

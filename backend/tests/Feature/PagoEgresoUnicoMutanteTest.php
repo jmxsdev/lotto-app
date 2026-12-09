@@ -38,6 +38,10 @@ class PagoEgresoUnicoMutanteTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->seed(JuegoAnimalitosSeeder::class);
+
+        // D-01: las taquillas de factory deben colgar del super sembrado para
+        // que el super_master conserve su alcance global.
+        $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
     }
 
     private function superUser(): User

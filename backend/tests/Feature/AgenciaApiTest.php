@@ -27,6 +27,9 @@ class AgenciaApiTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+
+        // D-01: las entidades de factory deben colgar del super sembrado.
+        $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
     }
 
     private function superUser(): User

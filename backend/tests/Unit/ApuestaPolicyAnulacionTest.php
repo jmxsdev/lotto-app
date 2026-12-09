@@ -109,6 +109,10 @@ class ApuestaPolicyAnulacionTest extends TestCase
         ?Agencia $agencia = null,
         ?Taquilla $taquilla = null,
     ): User {
+        if ($role === 'super_master') {
+            return User::where('email', 'super@lotto.com')->firstOrFail();
+        }
+
         $banca ??= $this->banca;
         $grupo ??= $this->grupo;
         $agencia ??= $this->agencia;

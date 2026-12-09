@@ -16,6 +16,7 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         MasterFactory::$defaultSuperMasterId = null;
+
     }
 
     /**
@@ -57,6 +58,16 @@ abstract class TestCase extends BaseTestCase
         $user->unsetRelation('operador');
 
         return $super;
+    }
+
+    protected function masterIdParaSuper(): int
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $entidad = $super->operador?->entidad ?? $this->superEntityFor($super);
+
+        return (int) Master::query()
+            ->where('super_master_id', $entidad->id)
+            ->value('id');
     }
 
     protected function masterEntityFor(User $user): Master

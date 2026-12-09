@@ -38,6 +38,9 @@ class AgenciaDestroyCascadaTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+
+        // D-01: las entidades de factory deben colgar del super sembrado.
+        $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
         $this->seed(JuegoAnimalitosSeeder::class);
     }
 

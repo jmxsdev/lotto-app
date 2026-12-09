@@ -63,7 +63,7 @@ class AlcancePoliciesTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
 
-        $this->superMaster = User::factory()->withRole('super_master')->create();
+        $this->superMaster = User::where('email', 'super@lotto.com')->firstOrFail();
         $this->masterA = User::factory()->withRole('master')->create();
 
         $this->arbolA = $this->crearArbol($this->masterA);
@@ -187,14 +187,6 @@ class AlcancePoliciesTest extends TestCase
 
         foreach ($actores as $rol => $actor) {
             foreach ($this->arbolB as $entidad => $modelo) {
-                // Contrato TICKETS: `agencia` no restringe tickets (paridad con
-                // TicketController::show), por eso conserva acceso global.
-                if ($rol === 'agencia' && $entidad === 'ticket') {
-                    $this->assertTrue(Gate::forUser($actor)->allows('view', $modelo));
-
-                    continue;
-                }
-
                 foreach (['view', 'update', 'delete'] as $accion) {
                     $this->assertFalse(
                         Gate::forUser($actor)->allows($accion, $modelo),

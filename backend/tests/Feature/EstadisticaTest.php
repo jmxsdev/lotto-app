@@ -47,7 +47,7 @@ class EstadisticaTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Charts', 'code' => 'BCHART', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Charts', 'code' => 'BCHART', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Charts', 'code' => 'GCHART', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'T-Charts', 'code' => 'TCHART', 'grupo_id' => $grupo->id, 'active' => true]);
 
@@ -129,7 +129,7 @@ class EstadisticaTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Empty', 'code' => 'BEMPT2', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Empty', 'code' => 'BEMPT2', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Empty', 'code' => 'GEMPT2', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'T-Empty', 'code' => 'TEMPT2', 'grupo_id' => $grupo->id, 'active' => true]);
 
@@ -188,7 +188,7 @@ class EstadisticaTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Series Local', 'code' => 'BSLOC', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Series Local', 'code' => 'BSLOC', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Series Local', 'code' => 'GSLOC', 'banca_id' => $banca->id, 'active' => true]);
 
         $localPropio = Agencia::factory()->create(['name' => 'Local Series Propio', 'grupo_id' => $grupo->id, 'active' => true]);
@@ -256,7 +256,7 @@ class EstadisticaTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Reversion Series', 'code' => 'BREV01', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Reversion Series', 'code' => 'BREV01', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Reversion Series', 'code' => 'GREV01', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'T-Reversion-Series', 'code' => 'TREV01', 'grupo_id' => $grupo->id, 'active' => true]);
 
@@ -326,7 +326,7 @@ class EstadisticaTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Cross Mid', 'code' => 'BCMID1', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Cross Mid', 'code' => 'BCMID1', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Cross Mid', 'code' => 'GCMID1', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'T-Cross-Mid', 'code' => 'TCMID1', 'grupo_id' => $grupo->id, 'active' => true]);
 

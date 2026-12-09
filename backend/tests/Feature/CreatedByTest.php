@@ -65,16 +65,17 @@ class CreatedByTest extends TestCase
 
         $response = $this->actingAs($super, 'sanctum')
             ->postJson('/api/v1/users', [
-                'user_name' => 'Master Creado',
-                'user_email' => 'master-creado@test.com',
+                'user_name' => 'Banca Creada',
+                'user_email' => 'banca-creada@test.com',
                 'user_password' => 'password123',
-                'role' => 'master',
+                'role' => 'banca',
+                'banca_id' => $this->bancaSeeded()->id,
             ]);
 
         $response->assertStatus(201);
 
         $this->assertDatabaseHas('users', [
-            'email' => 'master-creado@test.com',
+            'email' => 'banca-creada@test.com',
             'created_by' => $super->id,
         ]);
     }
@@ -89,7 +90,8 @@ class CreatedByTest extends TestCase
                 'user_name' => 'Usuario Payload Ajeno',
                 'user_email' => 'payload-ajeno@test.com',
                 'user_password' => 'password123',
-                'role' => 'master',
+                'role' => 'banca',
+                'banca_id' => $this->bancaSeeded()->id,
                 'created_by' => $otro->id,
             ]);
 

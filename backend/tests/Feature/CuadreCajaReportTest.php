@@ -54,7 +54,7 @@ class CuadreCajaReportTest extends TestCase
 
     private function crearJerarquia(string $banca, string $grupo, string $taquilla): Taquilla
     {
-        $banca = Banca::create(['name' => $banca, 'code' => strtoupper(substr($banca, 0, 6)), 'active' => true]);
+        $banca = Banca::create(['name' => $banca, 'code' => strtoupper(substr($banca, 0, 6)), 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => $grupo, 'code' => strtoupper(substr($grupo, 0, 6)), 'banca_id' => $banca->id, 'active' => true]);
 
         return Taquilla::create(['name' => $taquilla, 'code' => strtoupper(substr($taquilla, 0, 6)), 'grupo_id' => $grupo->id, 'active' => true]);
@@ -271,7 +271,7 @@ class CuadreCajaReportTest extends TestCase
         $super = $this->superUser();
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Multi', 'code' => 'BAMUL', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Multi', 'code' => 'BAMUL', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupoUno = Grupo::create(['name' => 'Grupo Uno', 'code' => 'GRPUN', 'banca_id' => $banca->id, 'active' => true]);
         $grupoDos = Grupo::create(['name' => 'Grupo Dos', 'code' => 'GRPDO', 'banca_id' => $banca->id, 'active' => true]);
 
@@ -316,11 +316,11 @@ class CuadreCajaReportTest extends TestCase
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
         // Jerarquías con códigos explícitos (crearJerarquía colisionaría en 'BANCA ')
-        $bancaA = Banca::create(['name' => 'Banca Total A', 'code' => 'BTOTA', 'active' => true]);
+        $bancaA = Banca::create(['name' => 'Banca Total A', 'code' => 'BTOTA', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupoA = Grupo::create(['name' => 'Grupo Total A', 'code' => 'GRTA1', 'banca_id' => $bancaA->id, 'active' => true]);
         $taquillaA = Taquilla::create(['name' => 'T-Total-A', 'code' => 'TTOTA', 'grupo_id' => $grupoA->id, 'active' => true]);
 
-        $bancaB = Banca::create(['name' => 'Banca Total B', 'code' => 'BTOTB', 'active' => true]);
+        $bancaB = Banca::create(['name' => 'Banca Total B', 'code' => 'BTOTB', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupoB = Grupo::create(['name' => 'Grupo Total B', 'code' => 'GRTB1', 'banca_id' => $bancaB->id, 'active' => true]);
         $taquillaB = Taquilla::create(['name' => 'T-Total-B', 'code' => 'TTOTB', 'grupo_id' => $grupoB->id, 'active' => true]);
 
@@ -464,7 +464,7 @@ class CuadreCajaReportTest extends TestCase
         $super = $this->superUser();
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Locales', 'code' => 'BALOC', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Locales', 'code' => 'BALOC', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Locales', 'code' => 'GRLOC', 'banca_id' => $banca->id, 'active' => true]);
 
         $localUno = Agencia::factory()->create(['name' => 'Local Uno', 'grupo_id' => $grupo->id, 'active' => true]);
@@ -578,7 +578,7 @@ class CuadreCajaReportTest extends TestCase
         $super = $this->superUser();
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Maquinas', 'code' => 'BAMAQ', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Maquinas', 'code' => 'BAMAQ', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Maquinas', 'code' => 'GRMAQ', 'banca_id' => $banca->id, 'active' => true]);
         $local = Agencia::factory()->create(['name' => 'Local Maquinas', 'grupo_id' => $grupo->id, 'active' => true]);
 
@@ -611,7 +611,7 @@ class CuadreCajaReportTest extends TestCase
         $super = $this->superUser();
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Suma Local', 'code' => 'BASUM', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Suma Local', 'code' => 'BASUM', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Suma Local', 'code' => 'GRSUM', 'banca_id' => $banca->id, 'active' => true]);
         $local = Agencia::factory()->create(['name' => 'Local Suma', 'grupo_id' => $grupo->id, 'active' => true]);
 

@@ -31,6 +31,8 @@ class TerminologiaTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->seed(JuegoAnimalitosSeeder::class);
+
+        $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
     }
 
     private function superUser(): User
@@ -47,7 +49,7 @@ class TerminologiaTest extends TestCase
      */
     private function crearJerarquiaConVenta(): Taquilla
     {
-        $banca = Banca::create(['name' => 'Banca Term', 'code' => 'BTERM', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Term', 'code' => 'BTERM', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Term', 'code' => 'GTERM', 'banca_id' => $banca->id, 'active' => true]);
         $local = Agencia::factory()->create(['name' => 'Local Term', 'grupo_id' => $grupo->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'Taquilla Term', 'code' => 'TERM1', 'grupo_id' => $grupo->id, 'agencia_id' => $local->id, 'active' => true]);
@@ -185,6 +187,7 @@ class TerminologiaTest extends TestCase
         $banca = Banca::create([
             'name' => 'Banca Moneda', 'code' => 'BMON', 'active' => true,
             'monedas_permitidas' => ['bs' => true, 'usd' => false],
+            'master_id' => $this->masterIdParaSuper(),
         ]);
         $grupo = Grupo::create(['name' => 'Grupo Moneda', 'code' => 'GMON', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'Taquilla Moneda', 'code' => 'TMON', 'grupo_id' => $grupo->id, 'active' => true, 'mac_address' => 'AA:BB:CC:DD:EE:FF']);
@@ -213,6 +216,7 @@ class TerminologiaTest extends TestCase
         $banca = Banca::create([
             'name' => 'Banca Ticket', 'code' => 'BTIC', 'active' => true,
             'monedas_permitidas' => ['bs' => true, 'usd' => false],
+            'master_id' => $this->masterIdParaSuper(),
         ]);
         $grupo = Grupo::create(['name' => 'Grupo Ticket', 'code' => 'GTIC', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'Taquilla Ticket', 'code' => 'TTIC', 'grupo_id' => $grupo->id, 'active' => true, 'mac_address' => 'AA:BB:CC:DD:EE:FF']);
@@ -236,7 +240,7 @@ class TerminologiaTest extends TestCase
 
     public function test_vigencia_taquilla_mensaje_taquilla()
     {
-        $banca = Banca::create(['name' => 'Banca Vig', 'code' => 'BVIG', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Vig', 'code' => 'BVIG', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Vig', 'code' => 'GVIG', 'banca_id' => $banca->id, 'active' => true, 'vigencia_premios' => 5]);
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 
@@ -258,7 +262,7 @@ class TerminologiaTest extends TestCase
 
     public function test_tiempo_taquilla_mensaje_taquilla()
     {
-        $banca = Banca::create(['name' => 'Banca Tmp', 'code' => 'BTMP', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Tmp', 'code' => 'BTMP', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Tmp', 'code' => 'GTMP', 'banca_id' => $banca->id, 'active' => true, 'tiempo_eliminacion' => 5]);
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 

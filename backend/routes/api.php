@@ -106,14 +106,18 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         // ==================================================
         // CONFIGURACIÓN HEREDADA (D-04; autorización fina en el controller)
         // ==================================================
-        Route::get('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'show']);
-        Route::put('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'update']);
+        Route::get('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'show'])
+            ->middleware('permission:view_users');
+        Route::put('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'update'])
+            ->middleware('permission:edit_users');
 
         // ==================================================
         // PERFIL DE ENTIDAD (D-11; autorización fina en el controller)
         // ==================================================
-        Route::get('/entidades/{tipo}/{id}/perfil', [EntidadPerfilController::class, 'show']);
-        Route::put('/entidades/{tipo}/{id}/perfil', [EntidadPerfilController::class, 'update']);
+        Route::get('/entidades/{tipo}/{id}/perfil', [EntidadPerfilController::class, 'show'])
+            ->middleware('permission:view_users');
+        Route::put('/entidades/{tipo}/{id}/perfil', [EntidadPerfilController::class, 'update'])
+            ->middleware('permission:edit_users');
 
         // ==================================================
         // TIPOS DE JUEGO (F3b-05c; catálogo data-driven)
@@ -128,19 +132,28 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         // ==================================================
         // PARTICIPACIÓN (D-13; lectura y consulta)
         // ==================================================
-        Route::get('/entidades/{tipo}/{id}/participacion', [ParticipacionController::class, 'estado']);
-        Route::get('/participaciones/consulta', [ParticipacionController::class, 'consulta']);
-        Route::put('/participaciones/{hijo_tipo}/{hijo_id}', [ParticipacionController::class, 'update']);
+        Route::get('/entidades/{tipo}/{id}/participacion', [ParticipacionController::class, 'estado'])
+            ->middleware('permission:view_reports');
+        Route::get('/participaciones/consulta', [ParticipacionController::class, 'consulta'])
+            ->middleware('permission:view_reports');
+        Route::put('/participaciones/{hijo_tipo}/{hijo_id}', [ParticipacionController::class, 'update'])
+            ->middleware('permission:edit_users');
 
         // ==================================================
         // CLAVE OPERATIVA (D-12; autorización fina en el controller)
         // ==================================================
-        Route::get('/entidades/{tipo}/{id}/clave-operativa', [ClaveOperativaController::class, 'show']);
-        Route::put('/entidades/{tipo}/{id}/clave-operativa', [ClaveOperativaController::class, 'update']);
-        Route::post('/entidades/{tipo}/{id}/clave-operativa/validar', [ClaveOperativaController::class, 'validar']);
-        Route::post('/entidades/{tipo}/{id}/clave-operativa/reset', [ClaveOperativaController::class, 'reset']);
-        Route::patch('/entidades/{tipo}/{id}/clave-operativa/desactivar', [ClaveOperativaController::class, 'desactivar']);
-        Route::get('/participaciones/{hijo_tipo}/{hijo_id}/historial', [ParticipacionController::class, 'historial']);
+        Route::get('/entidades/{tipo}/{id}/clave-operativa', [ClaveOperativaController::class, 'show'])
+            ->middleware('permission:view_users');
+        Route::put('/entidades/{tipo}/{id}/clave-operativa', [ClaveOperativaController::class, 'update'])
+            ->middleware('permission:edit_users');
+        Route::post('/entidades/{tipo}/{id}/clave-operativa/validar', [ClaveOperativaController::class, 'validar'])
+            ->middleware('permission:view_users');
+        Route::post('/entidades/{tipo}/{id}/clave-operativa/reset', [ClaveOperativaController::class, 'reset'])
+            ->middleware('permission:edit_users');
+        Route::patch('/entidades/{tipo}/{id}/clave-operativa/desactivar', [ClaveOperativaController::class, 'desactivar'])
+            ->middleware('permission:edit_users');
+        Route::get('/participaciones/{hijo_tipo}/{hijo_id}/historial', [ParticipacionController::class, 'historial'])
+            ->middleware('permission:view_reports');
 
         // ==================================================
         // GRUPOS (view para lectura; manage para escritura)

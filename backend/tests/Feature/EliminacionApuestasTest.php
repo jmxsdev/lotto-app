@@ -7,7 +7,6 @@ use App\Models\Apuesta;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Juego;
-use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -37,14 +36,6 @@ class EliminacionApuestasTest extends TestCase
         // D-01: el super solo ve su subárbol; las entidades manuales de estos
         // tests deben colgar de un master de ese super.
         $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
-    }
-
-    private function masterIdParaSuper(): int
-    {
-        $super = $this->superEntityFor(User::where('email', 'super@lotto.com')->firstOrFail());
-
-        return (int) (Master::query()->where('super_master_id', $super->id)->value('id')
-            ?? Master::factory()->create(['super_master_id' => $super->id])->id);
     }
 
     private function superUser(): User

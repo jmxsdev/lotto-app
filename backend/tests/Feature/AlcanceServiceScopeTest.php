@@ -317,8 +317,10 @@ class AlcanceServiceScopeTest extends TestCase
         $taquilla = $this->usuariosDe($this->taquillaAUser, $mensaje);
         $this->assertSame([(int) $this->taquillaAUser->id], array_map('intval', $taquilla));
 
+        // D-01: `created_by` no concede acceso; un master sin bancas ve vacío.
         $sinBancas = $this->usuariosDe($this->masterSinBancas, $mensaje);
-        $this->assertContains((int) $creadoPorMasterSinBancas->id, $sinBancas);
+        $this->assertEmpty($sinBancas);
+        $this->assertNotContains((int) $creadoPorMasterSinBancas->id, $sinBancas);
         $this->assertNotContains((int) $this->bancaAUser->id, $sinBancas);
 
         $this->assertDeniega(

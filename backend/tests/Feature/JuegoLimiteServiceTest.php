@@ -14,10 +14,9 @@ use Tests\TestCase;
 /**
  * Cobertura directa de JuegoLimiteService (8 callers, sin tests propios).
  *
- * WU1 — los campos dormidos (fraccion/limite_tiempo) salen de CAMPOS:
- *  - un ítem con dormidos + campo vigente persiste SOLO el campo vigente;
- *  - un ítem SOLO con dormidos queda sin campos configurables → 422 (guard
- *    present-fields-only retenido, spec R1);
+ * `fraccion` sigue dormido; `limite_tiempo` ya es un límite real:
+ *  - un ítem con fraccion + campos vigentes persiste solo los vigentes;
+ *  - un ítem solo con fraccion queda sin campos configurables → 422;
  *  - la semántica null→elimina-fila se conserva intacta.
  */
 class JuegoLimiteServiceTest extends TestCase
@@ -61,7 +60,7 @@ class JuegoLimiteServiceTest extends TestCase
         ];
     }
 
-    public function test_aplicar_item_ignora_campos_dormidos()
+    public function test_aplicar_item_persiste_limite_tiempo_e_ignora_fraccion()
     {
         $banca = $this->bancaSeeded();
         $juego = $this->juegoNuevo();
@@ -82,12 +81,11 @@ class JuegoLimiteServiceTest extends TestCase
 
         $this->assertNotNull($limite);
         $this->assertSame(100.0, (float) $limite->limite_minimo);
-        // Los dormidos no se persisten: fraccion queda en su default y limite_tiempo nulo
         $this->assertFalse((bool) $limite->fraccion);
-        $this->assertNull($limite->limite_tiempo);
+        $this->assertSame(30, (int) $limite->limite_tiempo);
     }
 
-    public function test_aplicar_item_solo_campos_dormidos_lanza_422()
+    public function test_aplicar_item_solo_con_fraccion_lanza_422()
     {
         $banca = $this->bancaSeeded();
         $juego = $this->juegoNuevo();
@@ -99,9 +97,8 @@ class JuegoLimiteServiceTest extends TestCase
                 'banca_id' => $banca->id,
                 'moneda' => 'bs',
                 'fraccion' => true,
-                'limite_tiempo' => 30,
             ], null, $resultados);
-            $this->fail('Un ítem solo con campos dormidos debe rechazarse con 422.');
+            $this->fail('Un ítem solo con fraccion debe rechazarse con 422.');
         } catch (HttpException $e) {
             $this->assertSame(422, $e->getStatusCode());
         }

@@ -46,11 +46,11 @@ class ReporteTest extends TestCase
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
         // Crear 2 bancas con sus jerarquías
-        $banca1 = Banca::create(['name' => 'Banca Alpha', 'code' => 'BALPHA', 'active' => true]);
+        $banca1 = Banca::create(['name' => 'Banca Alpha', 'code' => 'BALPHA', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo1 = Grupo::create(['name' => 'Grupo Alpha', 'code' => 'GALPHA', 'banca_id' => $banca1->id, 'active' => true]);
         $taquilla1 = Taquilla::create(['name' => 'T-Alpha-1', 'code' => 'TA1', 'grupo_id' => $grupo1->id, 'active' => true]);
 
-        $banca2 = Banca::create(['name' => 'Banca Beta', 'code' => 'BBETA', 'active' => true]);
+        $banca2 = Banca::create(['name' => 'Banca Beta', 'code' => 'BBETA', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo2 = Grupo::create(['name' => 'Grupo Beta', 'code' => 'GBETA', 'banca_id' => $banca2->id, 'active' => true]);
         $taquilla2 = Taquilla::create(['name' => 'T-Beta-1', 'code' => 'TB1', 'grupo_id' => $grupo2->id, 'active' => true]);
 
@@ -126,7 +126,7 @@ class ReporteTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Empty', 'code' => 'BEMPTY', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Empty', 'code' => 'BEMPTY', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Empty', 'code' => 'GEMPTY', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'T-Empty', 'code' => 'TEMPTY', 'grupo_id' => $grupo->id, 'active' => true]);
 
@@ -170,7 +170,7 @@ class ReporteTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Scope', 'code' => 'BSCOPE', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Scope', 'code' => 'BSCOPE', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Scope', 'code' => 'GSCOPE', 'banca_id' => $banca->id, 'active' => true]);
         $taquillaA = Taquilla::create(['name' => 'T-Alpha-Scope', 'code' => 'TAS', 'grupo_id' => $grupo->id, 'active' => true]);
         $taquillaB = Taquilla::create(['name' => 'T-Beta-Scope', 'code' => 'TBS', 'grupo_id' => $grupo->id, 'active' => true]);
@@ -241,7 +241,7 @@ class ReporteTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Locales VT', 'code' => 'BVTL', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Locales VT', 'code' => 'BVTL', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Locales VT', 'code' => 'GVTL', 'banca_id' => $banca->id, 'active' => true]);
 
         $localUno = Agencia::factory()->create(['name' => 'Local VT Uno', 'grupo_id' => $grupo->id, 'active' => true]);
@@ -312,7 +312,7 @@ class ReporteTest extends TestCase
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
-        $banca = Banca::create(['name' => 'Banca Maquinas VT', 'code' => 'BMVT', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Maquinas VT', 'code' => 'BMVT', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Maquinas VT', 'code' => 'GMVT', 'banca_id' => $banca->id, 'active' => true]);
         $local = Agencia::factory()->create(['name' => 'Local Maquinas VT', 'grupo_id' => $grupo->id, 'active' => true]);
 

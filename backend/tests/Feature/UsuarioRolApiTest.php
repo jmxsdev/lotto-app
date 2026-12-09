@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Banca;
+use App\Models\Grupo;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -21,36 +22,44 @@ class UsuarioRolApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    private User $super;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
+
+        $this->super = User::factory()->withRole('super_master')->create();
+        $this->superEntityFor($this->super);
     }
 
     private function superUser(): User
     {
-        return User::factory()->withRole('super_master')->create();
+        return $this->super;
     }
 
     public function test_store_asigna_rol_spatie(): void
     {
+        $banca = Banca::factory()->create();
+
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/users', [
-                'user_name' => 'Master Nuevo',
-                'user_email' => 'master-nuevo@test.com',
+                'user_name' => 'Banca Nueva',
+                'user_email' => 'banca-nueva-rol@test.com',
                 'user_password' => 'password123',
-                'role' => 'master',
+                'role' => 'banca',
+                'banca_id' => $banca->id,
             ]);
 
         $response->assertStatus(201)
-            ->assertJsonPath('role', 'master');
+            ->assertJsonPath('role', 'banca');
 
-        $created = User::where('email', 'master-nuevo@test.com')->firstOrFail();
+        $created = User::where('email', 'banca-nueva-rol@test.com')->firstOrFail();
 
-        $this->assertTrue($created->hasRole('master'));
-        $this->assertSame(['master'], $created->getRoleNames()->all());
+        $this->assertTrue($created->hasRole('banca'));
+        $this->assertSame(['banca'], $created->getRoleNames()->all());
 
-        $roleId = Role::where('name', 'master')->where('guard_name', 'api')->value('id');
+        $roleId = Role::where('name', 'banca')->where('guard_name', 'api')->value('id');
         $this->assertDatabaseHas('model_has_roles', [
             'role_id' => $roleId,
             'model_id' => $created->id,
@@ -82,22 +91,24 @@ class UsuarioRolApiTest extends TestCase
     public function test_update_cambia_rol_spatie_en_transaccion(): void
     {
         $banca = Banca::factory()->create();
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
         $target = User::factory()->withRole('banca')->create(['banca_id' => $banca->id]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, [
-                'role' => 'master',
+                'role' => 'grupo',
+                'grupo_id' => $grupo->id,
                 'reason_code' => 'data_correction',
             ]);
 
         $response->assertStatus(200)
-            ->assertJsonPath('role', 'master');
+            ->assertJsonPath('role', 'grupo');
 
         $target->refresh();
 
-        $this->assertTrue($target->hasRole('master'));
+        $this->assertTrue($target->hasRole('grupo'));
         $this->assertFalse($target->hasRole('banca'));
-        $this->assertSame(['master'], $target->getRoleNames()->all());
+        $this->assertSame(['grupo'], $target->getRoleNames()->all());
     }
 
     public function test_index_filtra_por_rol_spatie(): void
@@ -105,6 +116,7 @@ class UsuarioRolApiTest extends TestCase
         $super = $this->superUser();
 
         $master = User::factory()->withRole('master')->create(['email' => 'master-spatie@test.com']);
+        $this->masterEntityFor($master);
         $taquilla = User::factory()->withRole('taquilla')->create(['email' => 'taquilla-spatie@test.com']);
 
         $response = $this->actingAs($super, 'sanctum')

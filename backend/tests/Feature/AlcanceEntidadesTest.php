@@ -52,7 +52,7 @@ class AlcanceEntidadesTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->service = app(AlcanceService::class);
-        $this->super = User::factory()->withRole('super_master')->create();
+        $this->super = User::where('email', 'super@lotto.com')->firstOrFail();
         $this->masterA = User::factory()->withRole('master')->create();
         $this->masterB = User::factory()->withRole('master')->create();
         $this->sinRol = User::factory()->create();
@@ -108,8 +108,8 @@ class AlcanceEntidadesTest extends TestCase
                 'banca' => false, 'grupo' => false, 'agencia' => false, 'taquilla' => true,
                 'apuesta' => true, 'ticket' => true, 'cierre' => true, 'limite' => false,
             ]],
-            // `ticket` sin rol del contrato TICKETS conserva acceso (paridad con TicketController).
-            'sin_rol' => [$this->sinRol, ['ticket' => true] + $ninguno],
+            // Sin rol no hay árbol: fail-closed (D-03).
+            'sin_rol' => [$this->sinRol, $ninguno],
         ];
 
         foreach ($matriz as $rol => [$actor, $esperado]) {

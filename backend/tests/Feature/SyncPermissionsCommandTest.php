@@ -18,7 +18,7 @@ final class SyncPermissionsCommandTest extends TestCase
         $banca = Role::where('name', 'banca')->where('guard_name', 'api')->firstOrFail();
         $super = Role::where('name', 'super_master')->where('guard_name', 'api')->firstOrFail();
 
-        $this->assertCount(26, $banca->permissions);
+        $this->assertCount(28, $banca->permissions);
         $this->assertCount(0, $super->permissions);
         $this->assertDatabaseHas('permissions', ['name' => 'view_bancas', 'guard_name' => 'api']);
         $this->assertDatabaseHas('permissions', ['name' => 'manage_bancas', 'guard_name' => 'api']);
@@ -31,7 +31,7 @@ final class SyncPermissionsCommandTest extends TestCase
         $this->artisan('permissions:sync')->assertExitCode(0);
 
         $this->assertSame(
-            26,
+            28,
             Role::where('name', 'banca')->where('guard_name', 'api')->firstOrFail()->permissions()->count(),
         );
         $this->assertSame(1, Permission::where('name', 'view_bancas')->count());

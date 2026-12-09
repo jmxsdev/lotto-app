@@ -54,6 +54,7 @@ class InformacionFiscalTest extends TestCase
             ->postJson('/api/v1/bancas', array_merge([
                 'name' => 'Banca Fiscal',
                 'code' => 'BFISC',
+                'master_id' => $this->masterIdParaSuper(),
                 'user_name' => 'Usuario Banca Fiscal',
                 'user_email' => 'banca-fiscal@lotto.com',
                 'user_password' => 'password123',
@@ -84,7 +85,7 @@ class InformacionFiscalTest extends TestCase
 
     public function test_fiscal_info_se_guarda_en_grupo()
     {
-        $banca = Banca::create(['name' => 'Banca Fiscal G', 'code' => 'BFISCG', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Fiscal G', 'code' => 'BFISCG', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/grupos', array_merge([
@@ -111,7 +112,7 @@ class InformacionFiscalTest extends TestCase
 
     public function test_fiscal_info_se_guarda_en_taquilla()
     {
-        $banca = Banca::create(['name' => 'Banca Fiscal T', 'code' => 'BFISCT', 'active' => true]);
+        $banca = Banca::create(['name' => 'Banca Fiscal T', 'code' => 'BFISCT', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Fiscal T', 'code' => 'GFISCT', 'banca_id' => $banca->id, 'active' => true]);
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 
