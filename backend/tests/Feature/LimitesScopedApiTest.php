@@ -131,9 +131,9 @@ class LimitesScopedApiTest extends TestCase
         $this->assertNotNull($data['limites'][$clave]);
         $this->assertEquals(3600.0, $data['limites'][$clave]['limite_minimo']);
         $this->assertNull($data['limites'][$clave]['limite_maximo']);
-        // WU1: la serialización no expone los campos dormidos
+        // `fraccion` sigue dormido; `limite_tiempo` ya es un límite real.
         $this->assertArrayNotHasKey('fraccion', $data['limites'][$clave]);
-        $this->assertArrayNotHasKey('limite_tiempo', $data['limites'][$clave]);
+        $this->assertArrayHasKey('limite_tiempo', $data['limites'][$clave]);
 
         // La banca no tiene padre: origen todo null
         foreach ($data['origen'] as $origen) {
@@ -177,9 +177,8 @@ class LimitesScopedApiTest extends TestCase
         $this->assertEquals('banca', $data['origen'][$clave]['nivel']);
         $this->assertEquals($banca->id, $data['origen'][$clave]['entidad_id']);
         $this->assertEquals(3600.0, $data['origen'][$clave]['valor']['limite_minimo']);
-        // WU1: valoresPresentes no expone los campos dormidos
         $this->assertArrayNotHasKey('fraccion', $data['origen'][$clave]['valor']);
-        $this->assertArrayNotHasKey('limite_tiempo', $data['origen'][$clave]['valor']);
+        $this->assertSame(30, (int) $data['origen'][$clave]['valor']['limite_tiempo']);
 
         // Con fila propia del grupo: aparece en límites y el origen queda null
         JuegoLimite::create([
@@ -815,7 +814,7 @@ class LimitesScopedApiTest extends TestCase
         ]);
     }
 
-    public function test_batch_ignora_campos_dormidos()
+    public function test_batch_persiste_limite_tiempo_e_ignora_fraccion()
     {
         $banca = $this->bancaSeeded();
         $lotto = $this->juegoLotto();
@@ -829,9 +828,8 @@ class LimitesScopedApiTest extends TestCase
 
         $response->assertStatus(201);
 
-        // La respuesta (modelos crudos) no expone los campos dormidos (decisión A2)
         $this->assertArrayNotHasKey('fraccion', $response->json()[0]);
-        $this->assertArrayNotHasKey('limite_tiempo', $response->json()[0]);
+        $this->assertSame(30, (int) $response->json()[0]['limite_tiempo']);
 
         $limite = JuegoLimite::where('juego_id', $lotto->id)
             ->where('banca_id', $banca->id)
@@ -842,9 +840,8 @@ class LimitesScopedApiTest extends TestCase
 
         $this->assertNotNull($limite);
         $this->assertSame(100.0, (float) $limite->limite_minimo);
-        // Los dormidos no se persisten
         $this->assertFalse((bool) $limite->fraccion);
-        $this->assertNull($limite->limite_tiempo);
+        $this->assertSame(30, (int) $limite->limite_tiempo);
     }
 
     public function test_batch_hierarquia_violacion_422_rollback()

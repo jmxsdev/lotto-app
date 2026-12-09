@@ -15,7 +15,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
- * WU-4c — visibilidad de Juego (`JUEGO_VIS`) y alcance de comisiones.
+ * WU-4c — visibilidad de Juego (`JUEGO_VIS`).
  *
  * Fija el contrato que antes vivía en `JuegoController::entidadesVisiblesPorTipo`
  * y `ComisionController::bancasEnAlcance`: dos árboles independientes (A/B) para
@@ -301,29 +301,6 @@ class AlcanceJuegoTest extends TestCase
     // ==================================================
     // Comisiones
     // ==================================================
-
-    public function test_bancas_para_comisiones(): void
-    {
-        $this->assertSame(
-            [(int) $this->bancaA->id],
-            $this->ids($this->service->bancasParaComisiones($this->masterA))
-        );
-        $this->assertSame(
-            [(int) $this->bancaB->id],
-            $this->ids($this->service->bancasParaComisiones($this->masterB))
-        );
-        $this->assertSame([], $this->ids($this->service->bancasParaComisiones($this->masterSinBancas)));
-
-        $bancasSuper = $this->ids($this->service->bancasParaComisiones($this->super));
-
-        $this->assertContains((int) Banca::where('code', 'BT001')->value('id'), $bancasSuper);
-        $this->assertContains((int) $this->bancaA->id, $bancasSuper);
-        $this->assertContains((int) $this->bancaB->id, $bancasSuper);
-
-        $mensaje = 'No autorizado: rol sin alcance de comisiones.';
-        $this->assertDeniega(fn () => $this->service->bancasParaComisiones($this->bancaAUser), $mensaje);
-        $this->assertDeniega(fn () => $this->service->bancasParaComisiones($this->sinRol), $mensaje);
-    }
 
     // ==================================================
     // Helpers

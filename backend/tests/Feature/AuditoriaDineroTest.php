@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\AuditEvent;
-use App\Models\ComisionDefault;
 use App\Models\ExchangeRate;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -12,8 +11,8 @@ use RuntimeException;
 use Tests\TestCase;
 
 /**
- * WU-4 — auditoría del dominio dinero: tasas y defaults de comisión P0
- * fail-closed, con scope global y before/after de campos seguros.
+ * WU-4 — auditoría del dominio dinero: tasas P0 fail-closed, con scope
+ * global y before/after de campos seguros.
  */
 class AuditoriaDineroTest extends TestCase
 {
@@ -211,46 +210,6 @@ class AuditoriaDineroTest extends TestCase
         $this->assertGlobalScope($event);
     }
 
-    // --- Comisiones: updateDefaults ---
-
-    public function test_update_defaults_emite_evento_con_before_after_bs_usd(): void
-    {
-        $actor = $this->superUser();
-
-        $this->actingAs($actor, 'sanctum')
-            ->putJson('/api/v1/comisiones/defaults', [
-                'defaults' => [
-                    ['moneda' => 'bs', 'porcentaje_pago' => 15.50],
-                    ['moneda' => 'usd', 'porcentaje_pago' => 10.00],
-                ],
-                'reason_code' => 'business_decision',
-                'reason_text' => 'Ajuste global de comisión',
-            ])
-            ->assertStatus(200);
-        $event = $this->lastEvent('commission_defaults.updated');
-
-        $this->assertSame('configuracion', $event->entity_type);
-        $this->assertNull($event->entity_id);
-        $this->assertSame($actor->id, $event->actor_id);
-        $this->assertSame([
-            ['moneda' => 'bs', 'porcentaje_pago' => null],
-            ['moneda' => 'usd', 'porcentaje_pago' => null],
-        ], $event->before);
-        $this->assertSame([
-            ['moneda' => 'bs', 'porcentaje_pago' => '15.50'],
-            ['moneda' => 'usd', 'porcentaje_pago' => '10.00'],
-        ], $event->after);
-        $this->assertSame('business_decision', $event->reason_code);
-        $this->assertSame('Ajuste global de comisión', $event->reason_text);
-        $this->assertGlobalScope($event);
-
-        // Las lecturas de dinero no emiten eventos.
-        $count = AuditEvent::count();
-        $this->actingAs($actor, 'sanctum')->getJson('/api/v1/comisiones/defaults')->assertStatus(200);
-        $this->getJson('/api/v1/exchange-rate/active')->assertStatus(200);
-        $this->assertSame($count, AuditEvent::count());
-    }
-
     // --- P0 fail-closed ---
 
     public function test_store_hace_rollback_si_falla_la_auditoria(): void
@@ -292,25 +251,6 @@ class AuditoriaDineroTest extends TestCase
         );
     }
 
-    public function test_update_defaults_hace_rollback_si_falla_la_auditoria(): void
-    {
-        $actor = $this->superUser();
-
-        self::$failAudit = true;
-
-        $this->actingAs($actor, 'sanctum')->putJson('/api/v1/comisiones/defaults', [
-            'defaults' => [['moneda' => 'bs', 'porcentaje_pago' => 16]],
-        ])->assertStatus(500);
-
-        $this->assertSame(2, ComisionDefault::count());
-        $this->assertNull(ComisionDefault::where('moneda', 'bs')->firstOrFail()->porcentaje_pago);
-        $this->assertNull(ComisionDefault::where('moneda', 'usd')->firstOrFail()->porcentaje_pago);
-        $this->assertSame(
-            0,
-            AuditEvent::where('action', '!=', 'permission.catalog_synced')->count(),
-        );
-    }
-
     // --- Sin secretos ni timestamps ---
 
     public function test_eventos_de_dinero_no_guardan_secretos_ni_timestamps(): void
@@ -325,11 +265,7 @@ class AuditoriaDineroTest extends TestCase
             ->postJson('/api/v1/exchange-rates', ['rate' => 40.00, 'set_active' => true])
             ->assertStatus(201);
 
-        $this->actingAs($actor, 'sanctum')
-            ->putJson('/api/v1/comisiones/defaults', ['defaults' => [['moneda' => 'bs', 'porcentaje_pago' => 12]]])
-            ->assertStatus(200);
-
-        $this->assertGreaterThanOrEqual(3, AuditEvent::count());
+        $this->assertGreaterThanOrEqual(2, AuditEvent::count());
 
         foreach (AuditEvent::all() as $event) {
             foreach (['before', 'after', 'context'] as $column) {

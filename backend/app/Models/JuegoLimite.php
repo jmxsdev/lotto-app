@@ -18,8 +18,6 @@ class JuegoLimite extends Model
         'moneda',
         'limite_minimo',
         'limite_maximo',
-        'porcentaje_pago',
-        'participacion',
         'fraccion',
         'limite_tiempo',
     ];
@@ -27,8 +25,6 @@ class JuegoLimite extends Model
     protected $casts = [
         'limite_minimo' => 'decimal:2',
         'limite_maximo' => 'decimal:2',
-        'porcentaje_pago' => 'decimal:2',
-        'participacion' => 'decimal:2',
         'fraccion' => 'boolean',
         'limite_tiempo' => 'integer',
     ];
@@ -40,7 +36,6 @@ class JuegoLimite extends Model
      */
     protected $hidden = [
         'fraccion',
-        'limite_tiempo',
     ];
 
     public function juego()

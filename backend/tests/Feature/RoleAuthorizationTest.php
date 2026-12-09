@@ -326,7 +326,7 @@ class RoleAuthorizationTest extends TestCase
                 'grupo_id' => $grupo->id,
                 'taquilla_id' => $taquilla->id,
                 'moneda' => 'bs',
-                'porcentaje_pago' => 10,
+                'limite_maximo' => 100,
             ])
             ->assertSuccessful();
 
@@ -336,7 +336,6 @@ class RoleAuthorizationTest extends TestCase
             'grupo_id' => $grupo->id,
             'taquilla_id' => $taquilla->id,
             'moneda' => 'bs',
-            'porcentaje_pago' => 10,
         ]);
     }
 }

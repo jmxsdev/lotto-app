@@ -7,7 +7,6 @@ use App\Models\Banca;
 use App\Models\CierreCaja;
 use App\Models\Grupo;
 use App\Models\Juego;
-use App\Models\JuegoLimite;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Services\CierreService;
@@ -77,18 +76,6 @@ class DivergenciaRolTest extends TestCase
         ]);
     }
 
-    private function limite(int $juegoId, int $bancaId, ?int $grupoId, ?int $taquillaId, float $porcentajePago): void
-    {
-        JuegoLimite::create([
-            'juego_id' => $juegoId,
-            'banca_id' => $bancaId,
-            'grupo_id' => $grupoId,
-            'taquilla_id' => $taquillaId,
-            'moneda' => 'bs',
-            'porcentaje_pago' => $porcentajePago,
-        ]);
-    }
-
     private function apuesta(int $juegoId, int $taquillaId, float $amountBs, ?string $fechaHora = null): Apuesta
     {
         return Apuesta::create([
@@ -112,50 +99,6 @@ class DivergenciaRolTest extends TestCase
             'exchange_rate_cierre' => 36.5,
             'created_by' => $creador->id,
         ]);
-    }
-
-    // ==================================================
-    // Caso 1 — comisiones: alcance del rol Spatie master
-    // ==================================================
-
-    public function test_comision_consulta_usa_spatie_master(): void
-    {
-        [$bancaMia, $grupoMio, $taquillaMia] = $this->crearCadena('CM');
-        [$bancaAjena, $grupoAjeno, $taquillaAjena] = $this->crearCadena('CA');
-
-        $master = User::factory()->withRole('master')->create();
-        Banca::whereKey($bancaMia->id)->update(['master_id' => $this->masterEntityFor($master)->id]);
-
-        $juego = $this->crearJuego();
-        // Suma cero por cadena (10 + 20 + 100) para que existan las 3 filas.
-        foreach ([[$bancaMia, $grupoMio, $taquillaMia], [$bancaAjena, $grupoAjeno, $taquillaAjena]] as [$banca, $grupo, $taquilla]) {
-            $this->limite($juego->id, $banca->id, null, null, 10);
-            $this->limite($juego->id, $banca->id, $grupo->id, null, 20);
-            $this->limite($juego->id, $banca->id, $grupo->id, $taquilla->id, 100);
-        }
-        $this->apuesta($juego->id, $taquillaMia->id, 100, '2026-09-15 10:00:00');
-        $this->apuesta($juego->id, $taquillaAjena->id, 100, '2026-09-15 11:00:00');
-
-        $response = $this->actingAs($master, 'sanctum')
-            ->getJson('/api/v1/comisiones/consulta?desde=2026-09-01&hasta=2026-09-30');
-
-        $response->assertStatus(200);
-
-        $filas = collect($response->json('data'));
-
-        // Alcance master: solo su banca, nunca global
-        $this->assertNotNull(
-            $filas->first(fn ($f) => $f['nivel'] === 'taquilla' && $f['entidad_id'] === $taquillaMia->id),
-            'El master debe ver su propia taquilla.'
-        );
-        $this->assertNull(
-            $filas->first(fn ($f) => $f['nivel'] === 'taquilla' && $f['entidad_id'] === $taquillaAjena->id),
-            'El master no debe ver taquillas ajenas.'
-        );
-        $this->assertNull(
-            $filas->first(fn ($f) => $f['nivel'] === 'banca' && $f['entidad_id'] === $bancaAjena->id),
-            'El master no debe ver bancas ajenas.'
-        );
     }
 
     // ==================================================

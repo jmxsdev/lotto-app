@@ -120,8 +120,6 @@ class AuditoriaLimitesConfigTest extends TestCase
                 'moneda' => 'bs',
                 'limite_minimo' => 10,
                 'limite_maximo' => 500,
-                'porcentaje_pago' => 15,
-                'participacion' => 50,
                 'reason_code' => 'business_decision',
                 'reason_text' => 'Límite aprobado por operaciones',
             ])
@@ -138,8 +136,6 @@ class AuditoriaLimitesConfigTest extends TestCase
         $this->assertNull($creado->before);
         $this->assertEquals(10.0, $creado->after['limite_minimo']);
         $this->assertEquals(500.0, $creado->after['limite_maximo']);
-        $this->assertEquals(15.0, $creado->after['porcentaje_pago']);
-        $this->assertEquals(50.0, $creado->after['participacion']);
         $this->assertSame('business_decision', $creado->reason_code);
         $this->assertSame('Límite aprobado por operaciones', $creado->reason_text);
         $this->assertArrayNotHasKey('id', $creado->after);

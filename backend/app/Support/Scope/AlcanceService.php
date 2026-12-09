@@ -631,6 +631,23 @@ final class AlcanceService
      * Devuelve null cuando el recurso o el actor no se pueden representar como
      * nodo; el caller usa el fallback legacy del strangler.
      */
+    private function visibilidadDeEntidad(User $actor, Model $modelo): ?bool
+    {
+        $nodo = $this->resolverNodo->paraEntidad($modelo);
+
+        if ($nodo === null) {
+            return null;
+        }
+
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
+            return null;
+        }
+
+        return ! $this->politica->visibilidad($actorModel, new Recurso($nodo))->esVacio();
+    }
+
     private function visibilidadDeRecurso(User $actor, Model $modelo): ?bool
     {
         $nodo = $this->resolverNodo->paraRecurso($modelo);
@@ -801,7 +818,7 @@ final class AlcanceService
     public function alcanceDeEntidad(User $actor, string $entidad, Model $modelo): bool
     {
         return match ($entidad) {
-            'super_master', 'master' => $this->visibilidadDeRecurso($actor, $modelo) ?? false,
+            'super_master', 'master' => $this->visibilidadDeEntidad($actor, $modelo) ?? false,
             'banca' => $this->bancaVisible($actor, $modelo),
             'grupo' => $this->grupoVisible($actor, $modelo),
             'agencia' => $this->agenciaVisible($actor, $modelo),
@@ -1110,77 +1127,6 @@ final class AlcanceService
 
         // Rol ausente o fuera de catálogo: fail-closed (REQ-4).
         $this->denegar('No tienes acceso a la entidad raíz del alcance.');
-    }
-
-    /**
-     * Bancas visibles para el actor en la consulta de comisiones.
-     *
-     * master ⇒ ids de las bancas que administra (posiblemente vacío, nunca
-     * global); super_master ⇒ null (sin restricción); cualquier otro rol ⇒
-     * 403 (fail-closed, REQ-4).
-     *
-     * @return array<int, int>|null
-     */
-    public function bancasParaComisiones(User $actor): ?array
-    {
-        $actorModel = $this->actorPuro($actor);
-
-        if ($actorModel !== null) {
-            if ($actorModel->esSistema()) {
-                return null;
-            }
-
-            $ids = collect();
-
-            foreach ($actorModel->raices() as $raiz) {
-                if ($raiz->nivel === Nivel::SuperMaster) {
-                    $ids = $ids->merge(
-                        Banca::query()
-                            ->whereHas('master', fn ($q) => $q->where('super_master_id', $raiz->id))
-                            ->pluck('id'),
-                    );
-
-                    continue;
-                }
-
-                if ($raiz->nivel === Nivel::Master) {
-                    $ids = $ids->merge(
-                        Banca::where('master_id', $raiz->id)->pluck('id'),
-                    );
-                }
-            }
-
-            if ($ids->isNotEmpty()) {
-                return $ids->unique()->values()->all();
-            }
-        }
-
-        return $this->bancasParaComisionesLegacy($actor);
-    }
-
-    /**
-     * Fallback legacy de comisiones.
-     *
-     * @return array<int, int>|null
-     */
-    private function bancasParaComisionesLegacy(User $actor): ?array
-    {
-        if ($actor->hasRole('master')) {
-            return $this->bancasDeMaster($actor)->all();
-        }
-
-        if ($actor->hasRole('super_master')) {
-            $superId = $this->superId($actor);
-
-            return $superId === null
-                ? []
-                : Banca::query()
-                    ->whereHas('master', fn ($q) => $q->where('super_master_id', $superId))
-                    ->pluck('id')
-                    ->all();
-        }
-
-        $this->denegar('No autorizado: rol sin alcance de comisiones.');
     }
 
     /**

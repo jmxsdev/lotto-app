@@ -291,7 +291,7 @@ class LimitesApiTest extends TestCase
     // CAMPOS DORMIDOS — fraccion / limite_tiempo (WU1)
     // ==================================================
 
-    public function test_put_ignora_campos_dormidos()
+    public function test_put_persiste_limite_tiempo_e_ignora_fraccion()
     {
         $juego = $this->juegoNuevo();
         $banca = $this->bancaSeeded();
@@ -306,9 +306,9 @@ class LimitesApiTest extends TestCase
             ]);
 
         $response->assertSuccessful();
-        // La respuesta (modelo crudo) no expone los campos dormidos (decisión A2)
+        // `fraccion` sigue dormido; `limite_tiempo` ya es un límite real.
         $this->assertArrayNotHasKey('fraccion', $response->json());
-        $this->assertArrayNotHasKey('limite_tiempo', $response->json());
+        $this->assertSame(30, (int) $response->json('limite_tiempo'));
 
         $limite = JuegoLimite::where('juego_id', $juego->id)
             ->where('banca_id', $banca->id)
@@ -317,12 +317,11 @@ class LimitesApiTest extends TestCase
 
         $this->assertNotNull($limite);
         $this->assertSame(500.0, (float) $limite->limite_maximo);
-        // Los dormidos no se persisten
         $this->assertFalse((bool) $limite->fraccion);
-        $this->assertNull($limite->limite_tiempo);
+        $this->assertSame(30, (int) $limite->limite_tiempo);
     }
 
-    public function test_get_limites_legacy_no_expone_dormidos()
+    public function test_get_limites_legacy_expone_limite_tiempo_y_oculta_fraccion()
     {
         $juego = $this->juegoNuevo();
         $this->crearLimite($juego, ['limite_maximo' => 100, 'fraccion' => true, 'limite_tiempo' => 30]);
@@ -334,7 +333,7 @@ class LimitesApiTest extends TestCase
 
         $this->assertNotEmpty($response->json());
         $this->assertArrayNotHasKey('fraccion', $response->json()[0]);
-        $this->assertArrayNotHasKey('limite_tiempo', $response->json()[0]);
+        $this->assertSame(30, (int) $response->json()[0]['limite_tiempo']);
     }
 
     // ==================================================

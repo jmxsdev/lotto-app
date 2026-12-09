@@ -15,8 +15,21 @@ import { icono } from './iconos.ts';
 import { showModal } from './modal.ts';
 import { openReasonModal, type ReasonPayload } from './reason-modal.ts';
 
+export interface CampoLimiteEsquema {
+  key: string;
+  label: string;
+  type?: string | null;
+  source?: string | null;
+}
+
 export interface DatosTablaLimites {
-  juegos: { id: number; name: string; slug: string; type: string }[];
+  juegos: {
+    id: number;
+    name: string;
+    slug: string;
+    type: string;
+    tipo?: { limites_schema?: CampoLimiteEsquema[] | null } | null;
+  }[];
   limites: Record<string, any | null>; // "juego:moneda" (entidad) | "entidad:juego:moneda" (scope)
   origen?: Record<string, any | null> | null; // solo modo entidad
   entidades?: { id: number; name: string; tipo: string }[]; // solo modo scope
@@ -51,11 +64,36 @@ interface Linea {
 }
 
 // La participación ya no es una columna de límites: vive en el módulo de
-// participaciones y se edita en “Mi entidad > Participación”.
-const CAMPOS: { campo: string; etiqueta: string }[] = [
-  { campo: 'limite_minimo', etiqueta: 'Mínimo' },
-  { campo: 'limite_maximo', etiqueta: 'Máximo' },
+// participaciones y se edita en “Mi entidad > Participación”. Las columnas
+// restantes salen del `limites_schema` del tipo de juego; si el catálogo aún
+// no define schema, se mantiene la matriz mínima histórica.
+interface ColumnaLimite {
+  campo: string;
+  etiqueta: string;
+  tipo: 'decimal' | 'integer';
+}
+
+const COLUMNAS_FALLBACK: ColumnaLimite[] = [
+  { campo: 'limite_minimo', etiqueta: 'Mínimo', tipo: 'decimal' },
+  { campo: 'limite_maximo', etiqueta: 'Máximo', tipo: 'decimal' },
 ];
+
+function columnasDe(datos: DatosTablaLimites): ColumnaLimite[] {
+  const columnas = new Map<string, ColumnaLimite>();
+
+  for (const juego of datos.juegos) {
+    for (const campo of juego.tipo?.limites_schema ?? []) {
+      if (!campo?.key || campo.source === 'participaciones' || columnas.has(campo.key)) continue;
+      columnas.set(campo.key, {
+        campo: campo.key,
+        etiqueta: campo.label || campo.key,
+        tipo: campo.type === 'integer' ? 'integer' : 'decimal',
+      });
+    }
+  }
+
+  return columnas.size > 0 ? [...columnas.values()] : COLUMNAS_FALLBACK;
+}
 
 export function crearTablaLimites(opts: OpcionesTablaLimites) {
   const filasPorPagina = opts.filasPorPagina ?? 15;
@@ -127,9 +165,11 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
       return '<div class="loading">No hay juegos para mostrar.</div>';
     }
 
+    const columnas = columnasDe(datos);
+
     let html = pintarPaginacion(true);
     html += `<div class="table-wrap"><table><thead><tr><th>Juego</th><th>Moneda</th>`;
-    for (const c of CAMPOS) html += `<th>${c.etiqueta}</th>`;
+    for (const c of columnas) html += `<th>${c.etiqueta}</th>`;
     if (opts.mostrarOrigen) html += '<th>Origen</th>';
     if (mostrarAcciones) html += '<th>Acciones</th>';
     html += '</tr></thead><tbody>';
@@ -147,12 +187,13 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
 
       html += `<tr>${nombreJuego}<td>${badge}</td>`;
 
-      for (const c of CAMPOS) {
+      for (const c of columnas) {
         const inicial = valorInicial(linea, c.campo);
         const mixto = linea.mixto && !(linea.clave in tocadas);
         const ph = mixto ? 'placeholder="mixto"' : '';
         const disabled = !puedeEditar ? 'disabled' : '';
-        html += `<td><input type="number" step="0.01" min="0" data-clave="${linea.clave}" data-campo="${c.campo}" value="${inicial}" ${ph} ${disabled}></td>`;
+        const step = c.tipo === 'integer' ? '1' : '0.01';
+        html += `<td><input type="number" step="${step}" min="0" data-clave="${linea.clave}" data-campo="${c.campo}" data-tipo="${c.tipo}" value="${inicial}" ${ph} ${disabled}></td>`;
       }
 
       if (opts.mostrarOrigen) {
@@ -207,13 +248,15 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
       input.addEventListener('input', () => {
         const clave = input.dataset.clave!;
         const campo = input.dataset.campo!;
+        const tipo = input.dataset.tipo;
         const valor = input.value;
         if (!tocadas.has(clave)) tocadas.set(clave, {});
         const entrada = tocadas.get(clave)!;
         if (valor === '') {
           delete entrada[campo];
         } else {
-          entrada[campo] = parseFloat(valor);
+          const numero = tipo === 'integer' ? parseInt(valor, 10) : parseFloat(valor);
+          entrada[campo] = Number.isNaN(numero) ? valor : numero;
         }
       });
     });

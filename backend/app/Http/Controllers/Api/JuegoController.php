@@ -14,7 +14,6 @@ use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Taquilla;
-use App\Services\ComisionService;
 use App\Services\JuegoLimiteService;
 use App\Services\JuegoPluginManager;
 use App\Services\PremiosConfigService;
@@ -512,14 +511,7 @@ class JuegoController extends Controller
             'moneda' => ['required', Rule::in(['bs', 'usd'])],
             'limite_minimo' => 'nullable|numeric|min:0',
             'limite_maximo' => 'nullable|numeric|min:0',
-            'porcentaje_pago' => ['nullable', 'numeric', 'min:0', function ($attribute, $value, $fail) use ($juego) {
-                $tope = ComisionService::topePorTipo((string) $juego->type);
-
-                if ($value !== null && (float) $value > $tope) {
-                    $fail("El % de pago para {$juego->type} no puede superar {$tope}%.");
-                }
-            }],
-            'participacion' => 'nullable|numeric|min:0|max:100',
+            'limite_tiempo' => 'nullable|integer|min:0',
             'reason_code' => 'nullable|string|max:64',
             'reason_text' => 'nullable|string|max:500',
         ]);
@@ -576,7 +568,7 @@ class JuegoController extends Controller
             $reasonText
         ): array {
             $item = array_merge($clave, $request->only([
-                'limite_minimo', 'limite_maximo', 'porcentaje_pago', 'participacion',
+                'limite_minimo', 'limite_maximo', 'limite_tiempo',
             ]));
 
             $resultados = [];
@@ -635,8 +627,7 @@ class JuegoController extends Controller
             'limites.*.moneda' => ['required', Rule::in(['bs', 'usd'])],
             'limites.*.limite_minimo' => 'nullable|numeric|min:0',
             'limites.*.limite_maximo' => 'nullable|numeric|min:0',
-            'limites.*.porcentaje_pago' => 'nullable|numeric|min:0|max:100',
-            'limites.*.participacion' => 'nullable|numeric|min:0|max:100',
+            'limites.*.limite_tiempo' => 'nullable|integer|min:0',
             'reason_code' => 'nullable|string|max:64',
             'reason_text' => 'nullable|string|max:500',
         ]);
@@ -1304,8 +1295,7 @@ class JuegoController extends Controller
             'id' => (int) $limite->id,
             'limite_minimo' => $limite->limite_minimo !== null ? (float) $limite->limite_minimo : null,
             'limite_maximo' => $limite->limite_maximo !== null ? (float) $limite->limite_maximo : null,
-            'porcentaje_pago' => $limite->porcentaje_pago !== null ? (float) $limite->porcentaje_pago : null,
-            'participacion' => $limite->participacion !== null ? (float) $limite->participacion : null,
+            'limite_tiempo' => $limite->limite_tiempo !== null ? (int) $limite->limite_tiempo : null,
         ];
     }
 
@@ -1316,10 +1306,14 @@ class JuegoController extends Controller
     {
         $valores = [];
 
-        foreach (['limite_minimo', 'limite_maximo', 'porcentaje_pago', 'participacion'] as $campo) {
+        foreach (['limite_minimo', 'limite_maximo'] as $campo) {
             if ($limite->{$campo} !== null) {
                 $valores[$campo] = (float) $limite->{$campo};
             }
+        }
+
+        if ($limite->limite_tiempo !== null) {
+            $valores['limite_tiempo'] = (int) $limite->limite_tiempo;
         }
 
         return $valores;
@@ -1349,8 +1343,7 @@ class JuegoController extends Controller
             'moneda' => $limite->moneda,
             'limite_minimo' => $limite->limite_minimo !== null ? (float) $limite->limite_minimo : null,
             'limite_maximo' => $limite->limite_maximo !== null ? (float) $limite->limite_maximo : null,
-            'porcentaje_pago' => $limite->porcentaje_pago !== null ? (float) $limite->porcentaje_pago : null,
-            'participacion' => $limite->participacion !== null ? (float) $limite->participacion : null,
+            'limite_tiempo' => $limite->limite_tiempo !== null ? (int) $limite->limite_tiempo : null,
         ];
     }
 

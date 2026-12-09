@@ -9,7 +9,6 @@ use App\Http\Controllers\Api\BancaController;
 use App\Http\Controllers\Api\CierreController;
 use App\Http\Controllers\Api\ClaveCierreController;
 use App\Http\Controllers\Api\ClaveOperativaController;
-use App\Http\Controllers\Api\ComisionController;
 use App\Http\Controllers\Api\ConfiguracionController;
 use App\Http\Controllers\Api\DispositivoController;
 use App\Http\Controllers\Api\EntidadConfiguracionController;
@@ -323,25 +322,6 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         // POST batch: manage_limites (el alcance se valida por jerarquía en el controlador)
         Route::middleware(['permission:manage_limites'])->group(function () {
             Route::post('/limites/batch', [JuegoController::class, 'batchLimites']);
-        });
-
-        // ==================================================
-        // COMISIONES — default global (2 filas bs/usd, D1)
-        // GET/PUT: manage_comisiones, sin rol asignado ⇒ solo super_master
-        // por bypass. Ruta estática ANTES de cualquier {comision} futura.
-        // ==================================================
-        Route::middleware(['permission:manage_comisiones'])->group(function () {
-            Route::get('/comisiones/defaults', [ComisionController::class, 'defaults']);
-            Route::put('/comisiones/defaults', [ComisionController::class, 'updateDefaults']);
-        });
-
-        // ==================================================
-        // COMISIONES — consulta read-only por rango (Modelo A)
-        // GET: view_comisiones (master); el master se limita a
-        // masterBancaIds en el controlador.
-        // ==================================================
-        Route::middleware(['permission:view_comisiones'])->group(function () {
-            Route::get('/comisiones/consulta', [ComisionController::class, 'consulta']);
         });
 
         // ==================================================

@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Grupo;
-use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Taquilla;
 use Illuminate\Support\Facades\Validator;
@@ -26,7 +25,7 @@ use Illuminate\Validation\ValidationException;
  */
 class JuegoLimiteService
 {
-    private const CAMPOS = ['limite_minimo', 'limite_maximo', 'porcentaje_pago', 'participacion'];
+    private const CAMPOS = ['limite_minimo', 'limite_maximo', 'limite_tiempo'];
 
     /**
      * Validar los ítems de límites recibidos (lanza ValidationException → 422).
@@ -42,31 +41,9 @@ class JuegoLimiteService
                 'limites.*.moneda' => ['required', Rule::in(['bs', 'usd'])],
                 'limites.*.limite_minimo' => ['nullable', 'numeric', 'min:0'],
                 'limites.*.limite_maximo' => ['nullable', 'numeric', 'min:0'],
-                'limites.*.porcentaje_pago' => ['nullable', 'numeric', 'min:0', 'max:100'],
-                'limites.*.participacion' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'limites.*.limite_tiempo' => ['nullable', 'integer', 'min:0'],
             ]
         )->validate();
-
-        // Tope por tipo de juego: animalitos 16, tripletas 25, otro 100.
-        $juegoIds = collect($items)->pluck('juego_id')->filter()->unique()->values()->all();
-        $tipos = Juego::whereIn('id', $juegoIds)->pluck('type', 'id');
-
-        foreach ($items as $i => $item) {
-            $valor = $item['porcentaje_pago'] ?? null;
-
-            if ($valor === null) {
-                continue;
-            }
-
-            $tipo = (string) ($tipos[(int) ($item['juego_id'] ?? 0)] ?? '');
-            $tope = ComisionService::topePorTipo($tipo);
-
-            if ((float) $valor > $tope) {
-                throw ValidationException::withMessages([
-                    "limites.$i.porcentaje_pago" => "El % de pago para {$tipo} no puede superar {$tope}%.",
-                ]);
-            }
-        }
     }
 
     /**
@@ -161,6 +138,71 @@ class JuegoLimiteService
         }
 
         $resultados[] = JuegoLimite::updateOrCreate($clave, $presentes);
+
+        $this->cascadaHijos($bancaId, $grupoId, $taquillaId, (int) $item['juego_id'], (string) $item['moneda']);
+    }
+
+    /**
+     * Cascada B: si un padre baja su máximo o sube su mínimo, ajusta los
+     * overrides de sus descendientes para que no queden fuera del nuevo techo
+     * o piso. Los hijos sin override heredan solos y no se tocan.
+     */
+    private function cascadaHijos(
+        int $bancaId,
+        ?int $grupoId,
+        ?int $taquillaId,
+        int $juegoId,
+        string $moneda,
+    ): void {
+        if ($taquillaId !== null) {
+            return; // la taquilla no tiene descendientes de límites
+        }
+
+        $padre = JuegoLimite::query()
+            ->where('juego_id', $juegoId)
+            ->where('banca_id', $bancaId)
+            ->where('moneda', $moneda)
+            ->where('grupo_id', $grupoId)
+            ->where('taquilla_id', null)
+            ->first();
+
+        if ($padre === null || ($padre->limite_maximo === null && $padre->limite_minimo === null)) {
+            return;
+        }
+
+        $hijos = JuegoLimite::query()
+            ->where('juego_id', $juegoId)
+            ->where('banca_id', $bancaId)
+            ->where('moneda', $moneda)
+            ->when($grupoId !== null, fn ($q) => $q->where('grupo_id', $grupoId))
+            ->where(function ($q) use ($grupoId): void {
+                if ($grupoId === null) {
+                    $q->whereNotNull('grupo_id')->orWhereNotNull('taquilla_id');
+                } else {
+                    $q->whereNotNull('taquilla_id');
+                }
+            })
+            ->get();
+
+        foreach ($hijos as $hijo) {
+            $cambios = [];
+
+            if ($padre->limite_maximo !== null
+                && $hijo->limite_maximo !== null
+                && (float) $hijo->limite_maximo > (float) $padre->limite_maximo) {
+                $cambios['limite_maximo'] = $padre->limite_maximo;
+            }
+
+            if ($padre->limite_minimo !== null
+                && $hijo->limite_minimo !== null
+                && (float) $hijo->limite_minimo < (float) $padre->limite_minimo) {
+                $cambios['limite_minimo'] = $padre->limite_minimo;
+            }
+
+            if ($cambios !== []) {
+                $hijo->update($cambios);
+            }
+        }
     }
 
     /**

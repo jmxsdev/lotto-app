@@ -19,7 +19,7 @@ use Tests\TestCase;
 
 /**
  * Contrato del catálogo de permisos por capability (BE-04, WU-1): catálogo de
- * 36 permisos guard `api`, matriz capability × rol, bypass acotado de
+ * 34 permisos guard `api`, matriz capability × rol, bypass acotado de
  * `super_master` y prohibición de permisos directos a usuarios.
  */
 class PermissionCatalogTest extends TestCase
@@ -37,8 +37,8 @@ class PermissionCatalogTest extends TestCase
         'view_resultados', 'manage_resultados',
         'view_apuestas', 'create_apuesta', 'delete_apuesta',
         'view_pagos', 'create_pago', 'view_cierre', 'create_cierre',
-        // Límites, comisiones, exchange, reportes, logs y releases
-        'view_limites', 'manage_limites', 'view_comisiones', 'manage_comisiones',
+        // Límites, exchange, reportes, logs y releases
+        'view_limites', 'manage_limites',
         'view_exchange_rates', 'manage_exchange_rates', 'view_reports',
         'view_logs', 'view_audit', 'export_audit',
         'download_release', 'manage_clave_cierre', 'manage_config',
@@ -47,7 +47,7 @@ class PermissionCatalogTest extends TestCase
     /** @var array<string, int> */
     private const CONTEOS = [
         'super_master' => 0,
-        'master' => 35,
+        'master' => 34,
         'banca' => 28,
         'grupo' => 23,
         'agencia' => 19,
@@ -61,16 +61,16 @@ class PermissionCatalogTest extends TestCase
         $this->seed(RolesAndPermissionsSeeder::class);
     }
 
-    public function test_catalogo_exacto_de_36_permisos_con_guard_api(): void
+    public function test_catalogo_exacto_de_34_permisos_con_guard_api(): void
     {
-        $this->assertCount(36, self::CATALOGO);
+        $this->assertCount(34, self::CATALOGO);
 
         $actuales = Permission::query()->where('guard_name', 'api')->pluck('name')->all();
         $esperados = self::CATALOGO;
         sort($actuales);
         sort($esperados);
 
-        $this->assertSame($esperados, $actuales, 'El seeder debe sembrar exactamente el catálogo de 36 permisos.');
+        $this->assertSame($esperados, $actuales, 'El seeder debe sembrar exactamente el catálogo de 34 permisos.');
 
         $this->assertSame(
             ['api'],
@@ -94,9 +94,9 @@ class PermissionCatalogTest extends TestCase
         $this->assertSame('permission_catalog', $event->entity_type);
         $this->assertSame('seeder', $event->context['source']);
         $this->assertSame('api', $event->context['guard']);
-        $this->assertSame(36, $event->context['permissions']);
+        $this->assertSame(34, $event->context['permissions']);
         $this->assertEquals([
-            'master' => 35,
+            'master' => 34,
             'banca' => 28,
             'grupo' => 23,
             'agencia' => 19,
@@ -131,14 +131,14 @@ class PermissionCatalogTest extends TestCase
     {
         return [
             'super_master' => ['super_master', 0, []],
-            'master' => ['master', 35, [
+            'master' => ['master', 34, [
                 'view_users', 'create_users', 'edit_users', 'delete_users',
                 'view_bancas', 'manage_bancas', 'view_grupos', 'manage_grupos',
                 'view_agencias', 'manage_agencias', 'view_taquillas', 'manage_taquillas',
                 'view_juegos', 'manage_juegos', 'view_resultados', 'manage_resultados',
                 'view_apuestas', 'create_apuesta', 'delete_apuesta', 'view_pagos',
                 'create_pago', 'view_cierre', 'create_cierre', 'view_limites',
-                'manage_limites', 'view_comisiones', 'view_exchange_rates',
+                'manage_limites', 'view_exchange_rates',
                 'manage_exchange_rates', 'view_reports', 'view_logs', 'view_audit',
                 'export_audit', 'download_release', 'manage_clave_cierre', 'manage_config',
             ]],
@@ -187,7 +187,7 @@ class PermissionCatalogTest extends TestCase
         );
 
         $this->assertTrue(Gate::forUser($super)->allows('view_users'));
-        $this->assertTrue(Gate::forUser($super)->allows('manage_comisiones'));
+        $this->assertTrue(Gate::forUser($super)->allows('manage_limites'));
         $this->assertFalse(Gate::forUser($super)->denies('view_users'));
     }
 

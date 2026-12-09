@@ -25,7 +25,7 @@ use Tests\TestCase;
  * 3.6 — visibilidad y operación de recursos de negocio sobre la política pura.
  *
  * Actores con operador activo (árbol sembrado) y un árbol ajeno con su propio
- * master/super_master. Cubre apuestas, tickets, cierres, límites y comisiones.
+ * master/super_master. Cubre apuestas, tickets, cierres y límites.
  */
 final class AlcanceRecursosContractTest extends TestCase
 {
@@ -185,34 +185,6 @@ final class AlcanceRecursosContractTest extends TestCase
                 $this->alcance->alcanceDeEntidad($actor, 'limite', $this->ajeno['limiteBanca']),
             );
         }
-    }
-
-    public function test_comisiones_master_y_super_usan_su_arbol(): void
-    {
-        $bancas = $this->alcance->bancasParaComisiones($this->master);
-
-        $this->assertContains((int) $this->propio['taquilla']->grupo->banca_id, $bancas);
-        $this->assertNotContains((int) $this->ajeno['banca']->id, $bancas);
-
-        $bancasSuper = $this->alcance->bancasParaComisiones($this->super);
-
-        $this->assertNotNull($bancasSuper);
-        $this->assertContains((int) $this->propio['taquilla']->grupo->banca_id, $bancasSuper);
-        $this->assertNotContains((int) $this->ajeno['banca']->id, $bancasSuper);
-
-        $foreignMaster = $this->ajeno['master'];
-        $foreignUser = User::factory()->withRole('master')->create();
-        Operador::create([
-            'user_id' => $foreignUser->id,
-            'entidad_tipo' => 'master',
-            'entidad_id' => $foreignMaster->id,
-            'active' => true,
-        ]);
-
-        $this->assertSame(
-            [(int) $this->ajeno['banca']->id],
-            $this->alcance->bancasParaComisiones($foreignUser),
-        );
     }
 
     public function test_auditoria_master_aisla_su_arbol(): void

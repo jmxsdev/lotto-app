@@ -419,9 +419,7 @@ class LimitesEscrituraScopeTest extends TestCase
                         'juego_id' => $juego->id,
                         'banca_id' => $otraBanca->id,
                         'moneda' => 'bs',
-                        // Tope inválido para animalitos (16%): si la
-                        // autorización no precediera, devolvería 422.
-                        'porcentaje_pago' => 50,
+                        'limite_maximo' => 400,
                     ],
                 ],
             ]);
