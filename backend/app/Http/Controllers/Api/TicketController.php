@@ -421,8 +421,8 @@ class TicketController extends Controller
      * Fail-closed del scoping por rol (REQ-4): un usuario sin rol Spatie, o
      * con un rol fuera de catálogo, no tiene scope válido y se deniega.
      *
-     * `master` ya tiene rama de scoping (#84, caso 4); `agencia` no está en el
-     * middleware de `/tickets` y permanece fuera del contrato.
+     * `master` tiene rama de scoping (#84, caso 4). Desde D-03 `agencia` y
+     * `super_master` también se acotan a su árbol; `sinRol` sigue denegado.
      */
     private function autorizarScope(User $user): void
     {

@@ -105,15 +105,15 @@ class TaquillaPermisosTest extends TestCase
     }
 
     /**
-     * Regresión de WU-3 referenciada aquí para cerrar la matriz: la agencia no
-     * despierta tickets ni pagos (sin scoping de filas para ese rol).
+     * D-03: la agencia lee tickets de su agencia (view_apuestas) y sigue sin
+     * acceso a pagos (sin view_pagos).
      */
-    public function test_agencia_sin_tickets_ni_pagos(): void
+    public function test_agencia_lee_tickets_pero_no_pagos(): void
     {
         $agencia = User::where('email', 'agencia@lotto.com')->firstOrFail();
 
         $this->actingAs($agencia, 'sanctum')
-            ->getJson('/api/v1/tickets')->assertStatus(403);
+            ->getJson('/api/v1/tickets')->assertOk();
 
         // Para que el route-model binding resuelva y el 403 venga del permiso,
         // no de un 404 por apuesta inexistente.
