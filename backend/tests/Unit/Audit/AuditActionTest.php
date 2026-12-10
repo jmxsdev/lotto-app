@@ -12,11 +12,11 @@ use ValueError;
 
 class AuditActionTest extends TestCase
 {
-    public function test_catalogo_cerrado_tiene_setenta_y_un_eventos_sin_duplicados(): void
+    public function test_catalogo_cerrado_tiene_setenta_y_seis_eventos_sin_duplicados(): void
     {
         $values = AuditAction::values();
 
-        $this->assertCount(71, $values);
+        $this->assertCount(76, $values);
         $this->assertSame($values, array_values(array_unique($values)));
     }
 

@@ -24,14 +24,15 @@ bloqueantes de cierre y deben implementarse antes de la suite final.
 | D-02 | Implementado en F3b-01 (#132). |
 | D-03 | Implementado en F3b-02 (#133). |
 | D-04 | Implementado en F3b-05/06 (#129/#130); panel en F3b-08. |
-| D-05 | Panel pendiente (F3b-08/11). |
+| D-05 | Implementado en F3b-08/11: panel “Mi entidad” y pestaña de participación. |
 | D-06 | Implementado en F3b-03 (#134). |
 | D-07 | Implementado en F3b-07 (#128). |
 | D-11 | Implementado en F3b-04/04b (#127/#131); panel en F3b-08. |
 | F2-01 | Migración a `bancas.master_id NOT NULL`, backfill/reseed y eliminación del flujo “sin master” |
 | D-12 | Implementado en F3b-09: clave no heredable, API, migración de `users.clave_cierre` e integración con `CierreService`. |
+| D-13 | Implementado en F3b-10a/10b/10c/11: kernel, consulta, distribución y panel; comisiones retiradas. |
 
-## En diseño
+## Implementadas en F3b
 
 ### D-13 — Participación de ganancias
 
@@ -54,7 +55,8 @@ la fecha de pago; un premio de enero pagado en febrero actualiza enero.
 un asiento. Si se pagan nuevos premios de un período, la próxima consulta
 refleja la ganancia actualizada.
 **Asumido:** la fila por juego reemplaza a la global; el total del sistema usa
-el árbol global. La asignación de porcentajes por API/panel queda pendiente.
+el árbol global. La asignación de porcentajes por API/panel se implementó en
+F3b-10b/F3b-11 (consulta recalculada, sin asientos persistidos).
 
 Diseño: [`diseno-participaciones.md`](diseno-participaciones.md).
 
@@ -90,9 +92,9 @@ cd /home/gzuz/Documentos/lotto-app-worktrees/kernel-identidad/backend
 composer test:parallel && vendor/bin/phpunit --configuration=packages/kernel/phpunit.xml
 ```
 
-Estado: **verde**. Suite completa **1930/1930, 12,182 assertions**; kernel
-**76/76**. La corrida se hizo después del parche de Fase 3 y antes de iniciar
-F3b.
+Estado: **verde**. Suite completa F3b **1898/1898, 12,216 assertions**;
+kernel **113/113**; panel build verde. La corrida incluye los fixes de la
+auditoría de cierre F3b.
 
 ## Deudas F2/F4
 
@@ -105,8 +107,8 @@ F3b.
 - **D-08:** el gate es local (parche de Fase 3 + suite completa antes de F4). El
   trigger de CI por PR queda diferido; si se retoma, MySQL y grants de bases
   paralelas deben configurarse en el workflow.
-- **D-07:** el comando y el seeder deben producir la misma matriz de 26 permisos
-  para banca y limpiar la caché de Spatie.
+- **D-07:** el comando y el seeder deben producir la misma matriz de 34
+  permisos de catálogo (28 en la matriz de banca) y limpiar la caché de Spatie.
 
 ## Preguntas abiertas
 

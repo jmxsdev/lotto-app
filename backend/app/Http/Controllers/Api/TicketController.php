@@ -88,16 +88,22 @@ class TicketController extends Controller
         return response()->json(['data' => $tickets]);
     }
 
-    public function show(Request $request, Ticket $ticket)
+    public function show(Request $request, int $ticket)
     {
         $user = $request->user();
         $this->autorizarScope($user);
+
+        // Histórico: un ticket anulado está soft-deleted y debe poder verse.
+        $ticket = Ticket::withTrashed()->find($ticket);
+
+        if ($ticket === null) {
+            return response()->json(['message' => 'Ticket no encontrado.'], 404);
+        }
 
         if (! $this->alcance->alcanceDeEntidad($user, 'ticket', $ticket)) {
             return response()->json(['message' => 'No autorizado.'], 403);
         }
 
-        $ticket->load(['apuestas.juego', 'apuestas.detalles', 'taquilla']);
         $ticket->load(['apuestas.juego', 'apuestas.detalles', 'taquilla']);
         $ticket->loadCount(['apuestas as ganadoras_count' => function ($q) {
             $q->whereHas('detalles', function ($q2) {

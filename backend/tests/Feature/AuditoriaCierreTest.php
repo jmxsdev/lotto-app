@@ -14,7 +14,6 @@ use App\Models\User;
 use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -173,7 +172,7 @@ class AuditoriaCierreTest extends TestCase
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')
@@ -223,7 +222,7 @@ class AuditoriaCierreTest extends TestCase
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')
@@ -264,7 +263,7 @@ class AuditoriaCierreTest extends TestCase
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')
@@ -281,7 +280,7 @@ class AuditoriaCierreTest extends TestCase
                 'reason_code' => 'data_correction',
             ])
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Clave de cierre incorrecta.');
+            ->assertJsonPath('message', 'Clave incorrecta. Intentos restantes: 4.');
 
         $fila = CierreCaja::findOrFail($id);
         $this->assertNull($fila->reclosed_by);
@@ -293,7 +292,7 @@ class AuditoriaCierreTest extends TestCase
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')
@@ -334,7 +333,7 @@ class AuditoriaCierreTest extends TestCase
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')

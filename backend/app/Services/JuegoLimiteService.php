@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Models\Grupo;
+use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Taquilla;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Lotto\Kernel\Juegos\Domain\TipoJuego;
 
 /**
  * Lógica compartida de persistencia de límites (juego × moneda) para la
@@ -44,6 +46,10 @@ class JuegoLimiteService
                 'limites.*.limite_tiempo' => ['nullable', 'integer', 'min:0'],
             ]
         )->validate();
+
+        foreach ($items as $item) {
+            $this->validarClavesEsquema($item);
+        }
     }
 
     /**
@@ -86,6 +92,8 @@ class JuegoLimiteService
      */
     public function aplicarItemLimite(array $item, ?array $objetivo, array &$resultados): void
     {
+        $this->validarClavesEsquema($item);
+
         // Resolver la cadena de la entidad objetivo
         [$bancaId, $grupoId, $taquillaId] = $this->resolverCadenaObjetivo($objetivo, $item);
 
@@ -134,12 +142,53 @@ class JuegoLimiteService
                 $taquillaId,
                 $presentes['limite_minimo'] ?? null,
                 $presentes['limite_maximo'] ?? null,
+                $presentes['limite_tiempo'] ?? null,
             );
         }
 
         $resultados[] = JuegoLimite::updateOrCreate($clave, $presentes);
 
         $this->cascadaHijos($bancaId, $grupoId, $taquillaId, (int) $item['juego_id'], (string) $item['moneda']);
+    }
+
+    /**
+     * El `limites_schema` del tipo de juego manda sobre las claves aceptadas.
+     * El almacenamiento sigue siendo de columnas fijas: un tipo puede elegir
+     * un subconjunto (mín/máx/tiempo), pero no inventar columnas nuevas.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public function validarClavesEsquema(array $item): void
+    {
+        $juego = Juego::with('tipoJuego')->find($item['juego_id'] ?? null);
+
+        if ($juego === null || $juego->tipoJuego === null) {
+            return;
+        }
+
+        $tipo = TipoJuego::desdeArray([
+            'codigo' => $juego->tipoJuego->codigo,
+            'nombre' => $juego->tipoJuego->nombre,
+            'activo' => $juego->tipoJuego->activo,
+            'limites_schema' => $juego->tipoJuego->limites_schema,
+        ]);
+
+        $permitidas = array_values(array_intersect($tipo->esquema->claves(), self::CAMPOS));
+
+        $estructurales = [
+            'juego_id', 'banca_id', 'grupo_id', 'taquilla_id', 'moneda',
+            'fraccion', 'reason_code', 'reason_text', 'scope', 'tipo', 'id',
+        ];
+
+        foreach (array_keys($item) as $clave) {
+            if (in_array($clave, $estructurales, true)) {
+                continue;
+            }
+
+            if (! in_array($clave, $permitidas, true)) {
+                abort(422, "El campo de límite {$clave} no está soportado por el tipo de juego {$tipo->codigo}.");
+            }
+        }
     }
 
     /**
@@ -166,7 +215,7 @@ class JuegoLimiteService
             ->where('taquilla_id', null)
             ->first();
 
-        if ($padre === null || ($padre->limite_maximo === null && $padre->limite_minimo === null)) {
+        if ($padre === null || ($padre->limite_maximo === null && $padre->limite_minimo === null && $padre->limite_tiempo === null)) {
             return;
         }
 
@@ -199,6 +248,12 @@ class JuegoLimiteService
                 $cambios['limite_minimo'] = $padre->limite_minimo;
             }
 
+            if ($padre->limite_tiempo !== null
+                && $hijo->limite_tiempo !== null
+                && (int) $hijo->limite_tiempo > (int) $padre->limite_tiempo) {
+                $cambios['limite_tiempo'] = $padre->limite_tiempo;
+            }
+
             if ($cambios !== []) {
                 $hijo->update($cambios);
             }
@@ -217,6 +272,7 @@ class JuegoLimiteService
         ?int $taquillaId,
         $limiteMinimo,
         $limiteMaximo,
+        $limiteTiempo = null,
     ): void {
         // Determinar el nivel padre
         $parentQuery = JuegoLimite::where('juego_id', $juegoId)
@@ -261,6 +317,13 @@ class JuegoLimiteService
         if ($limiteMinimo !== null && $parent->limite_minimo !== null) {
             if ($limiteMinimo < $parent->limite_minimo) {
                 abort(422, "El límite mínimo ({$limiteMinimo}) no puede ser menor que el límite del nivel superior ({$parent->limite_minimo}).");
+            }
+        }
+
+        // validar limite_tiempo: hijo ≤ padre
+        if ($limiteTiempo !== null && $parent->limite_tiempo !== null) {
+            if ((int) $limiteTiempo > (int) $parent->limite_tiempo) {
+                abort(422, "El límite de tiempo ({$limiteTiempo}) no puede ser mayor que el límite del nivel superior ({$parent->limite_tiempo}).");
             }
         }
     }

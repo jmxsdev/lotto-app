@@ -67,6 +67,22 @@ final class EntidadConfiguracionApiTest extends TestCase
         $this->assertSame(5, $banca->fresh()->tiempo_eliminacion);
     }
 
+    public function test_cascada_b_ajusta_override_legacy_de_la_banca(): void
+    {
+        $master = User::where('email', 'master@lotto.com')->firstOrFail();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $banca->update(['vigencia_premios' => 30]);
+
+        $this->actingAs($master, 'sanctum')
+            ->putJson('/api/v1/entidades/master/'.$master->operador->entidad->id.'/configuracion', [
+                'valores' => ['vigencia_premios' => 20],
+                'reason_code' => 'business_decision',
+            ])
+            ->assertOk();
+
+        $this->assertSame(20, (int) $banca->fresh()->vigencia_premios);
+    }
+
     public function test_grupo_no_puede_habilitar_una_moneda_que_la_banca_no_permite(): void
     {
         $banca = Banca::where('code', 'BT001')->firstOrFail();

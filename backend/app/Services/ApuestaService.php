@@ -159,6 +159,47 @@ class ApuestaService
      * Single query usando COALESCE en orden de precedencia.
      */
     /**
+     * Revierte los contadores de una apuesta anulada, por la misma cadena
+     * banca/grupo/taquilla y moneda usada al vender.
+     */
+    public function revertirContadores(Apuesta $apuesta): void
+    {
+        $taquilla = Taquilla::with('grupo.banca')->find($apuesta->taquilla_id);
+
+        if ($taquilla === null || $taquilla->grupo === null || $taquilla->grupo->banca === null) {
+            return;
+        }
+
+        $banca = $taquilla->grupo->banca;
+        $grupo = $taquilla->grupo;
+        $juegoId = (int) $apuesta->juego_id;
+
+        $objetivos = [
+            ['banca', (int) $banca->id, JuegoLimite::where('juego_id', $juegoId)->where('banca_id', $banca->id)->whereNull('grupo_id')->whereNull('taquilla_id')],
+            ['grupo', (int) $grupo->id, JuegoLimite::where('juego_id', $juegoId)->where('grupo_id', $grupo->id)->whereNull('taquilla_id')],
+            ['taquilla', (int) $taquilla->id, JuegoLimite::where('juego_id', $juegoId)->where('taquilla_id', $taquilla->id)],
+        ];
+
+        foreach (['bs' => (float) $apuesta->amount_bs, 'usd' => (float) $apuesta->amount_usd] as $moneda => $monto) {
+            if ($monto <= 0) {
+                continue;
+            }
+
+            $montoCentavos = (int) round($monto * 100);
+
+            foreach ($objetivos as [$tipo, $id, $query]) {
+                $limite = (clone $query)->where('moneda', $moneda)->first();
+
+                if ($limite === null) {
+                    continue;
+                }
+
+                $this->contadores->revertir($tipo, $id, $juegoId, $moneda, $montoCentavos);
+            }
+        }
+    }
+
+    /**
      * Opción A de contadores: incrementa el acumulado de la entidad y de los
      * ancestros que tengan un límite propio para el juego/moneda. Una venta
      * se rechaza si supera cualquiera de los límites efectivos.

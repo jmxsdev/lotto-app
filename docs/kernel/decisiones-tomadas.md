@@ -248,7 +248,8 @@ queda de solo lectura. La configuración muestra el origen (propio/heredado) y e
 techo del padre. Los cambios con hijos usan la cascada B: advertencia, lista de
 entidades afectadas y auditoría.
 
-**Implementación:** pendiente.
+**Implementación:** F3b-08/11 (#126–#134): panel “Mi entidad” y pestaña de
+participación.
 
 ---
 
@@ -267,7 +268,8 @@ La ficha **no se hereda**: cada entidad tiene la suya. Si se necesitan más
 campos, se agregan al kernel. Los límites por juego no son parte de este módulo;
 viven en la configuración (D-04).
 
-**Implementación:** pendiente.
+**Implementación:** F3b-04/04b (#127/#131): módulo kernel, validador, API y
+panel.
 **Detalle:** [`diseno-ficha-entidad.md`](diseno-ficha-entidad.md).
 
 ---
@@ -298,7 +300,8 @@ idempotente `permissions:sync` que:
 El seeder queda para bases frescas/CI; el comando para bases existentes. Ambos
 deben producir la misma matriz.
 
-**Implementación:** pendiente.
+**Implementación:** F3b-07 (#128): catálogo de 34 permisos; matriz de banca de
+28; comando idempotente con limpieza de caché.
 
 ---
 
@@ -374,7 +377,7 @@ taquilla; las claves de otros roles quedan legacy hasta F4.
 
 ## Pendientes
 
-No quedan decisiones de negocio abiertas. Quedan implementaciones y deudas:
-D-02/D-03/D-04/D-05/D-06/D-07/D-11/F2-01, el detalle de D-12, F2-a en F4,
-F2-b diferida a F4 y la corrida D-09. Ver
+No quedan decisiones de negocio abiertas. D-02 a D-07, D-11, D-12 y D-13
+quedaron implementadas en F3b. Quedan deudas de F4 (F2-01, F2-a, F2-b), el
+trigger de CI (D-08) y la auditoría A13 diferida. Ver
 [`decisiones-pendientes.md`](decisiones-pendientes.md).

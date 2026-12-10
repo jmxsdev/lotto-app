@@ -91,6 +91,58 @@ final class CascadaLimitesTest extends TestCase
         ])->value('limite_maximo'));
     }
 
+    public function test_bajar_el_tiempo_del_padre_ajusta_los_overrides_de_los_hijos(): void
+    {
+        $juego = $this->juego();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $grupo = Grupo::where('code', 'GT001')->firstOrFail();
+        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
+
+        $this->crearLimite($juego->id, $banca, null, null, ['limite_tiempo' => 60]);
+        $this->crearLimite($juego->id, $banca, $grupo, null, ['limite_tiempo' => 50]);
+        $this->crearLimite($juego->id, $banca, $grupo, $taquilla, ['limite_tiempo' => 40]);
+
+        $this->actingAs($this->superUser(), 'sanctum')
+            ->putJson('/api/v1/limites/'.$juego->id, [
+                'banca_id' => $banca->id,
+                'moneda' => 'bs',
+                'limite_tiempo' => 30,
+            ])
+            ->assertOk();
+
+        $this->assertSame(30, (int) JuegoLimite::where([
+            'juego_id' => $juego->id,
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'taquilla_id' => null,
+        ])->value('limite_tiempo'));
+
+        $this->assertSame(30, (int) JuegoLimite::where([
+            'juego_id' => $juego->id,
+            'banca_id' => $banca->id,
+            'grupo_id' => $grupo->id,
+            'taquilla_id' => $taquilla->id,
+        ])->value('limite_tiempo'));
+    }
+
+    public function test_hijo_no_puede_superar_el_tiempo_del_padre(): void
+    {
+        $juego = $this->juego();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $grupo = Grupo::where('code', 'GT001')->firstOrFail();
+
+        $this->crearLimite($juego->id, $banca, null, null, ['limite_tiempo' => 30]);
+
+        $this->actingAs($this->superUser(), 'sanctum')
+            ->putJson('/api/v1/limites/'.$juego->id, [
+                'banca_id' => $banca->id,
+                'grupo_id' => $grupo->id,
+                'moneda' => 'bs',
+                'limite_tiempo' => 45,
+            ])
+            ->assertStatus(422);
+    }
+
     public function test_subir_el_minimo_del_padre_ajusta_los_overrides_de_los_hijos(): void
     {
         $juego = $this->juego();

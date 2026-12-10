@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\User;
+use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -38,6 +39,7 @@ class GrupoController extends Controller
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
+        private readonly ConfiguracionEntidadService $configuracion,
     ) {}
 
     /**
@@ -280,6 +282,10 @@ class GrupoController extends Controller
 
         DB::transaction(function () use ($grupo, $data, $before, $bancaIdBefore, $reason, $reasonText): void {
             $grupo->update($data);
+
+            $this->configuracion->cascadear('grupo', $grupo, array_intersect_key($data, array_flip([
+                'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
+            ])));
 
             $auditedKeys = array_values(array_intersect(
                 array_keys($grupo->getChanges()),

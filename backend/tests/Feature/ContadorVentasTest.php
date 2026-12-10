@@ -13,6 +13,7 @@ use App\Models\Taquilla;
 use App\Models\User;
 use App\Services\ApuestaService;
 use App\Services\ContadorVentasService;
+use App\Services\TicketAnulacionService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -63,6 +64,98 @@ final class ContadorVentasTest extends TestCase
 
         $ultima = $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 4_000, 10_000);
         $this->assertTrue($ultima->esPermitido());
+    }
+
+    public function test_revertir_libera_el_acumulado_de_una_venta_anulada(): void
+    {
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $juego = $this->juego();
+        $service = app(ContadorVentasService::class);
+
+        $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 6_000, 10_000);
+        $service->revertir('banca', (int) $banca->id, (int) $juego->id, 'bs', 6_000);
+
+        $this->assertSame(0, (int) ContadorVenta::where([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'juego_id' => $juego->id,
+            'moneda' => 'bs',
+        ])->value('acumulado_centavos'));
+
+        $this->assertTrue(
+            $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 10_000, 10_000)->esPermitido()
+        );
+    }
+
+    public function test_anular_la_venta_libera_el_contador(): void
+    {
+        ExchangeRate::create([
+            'rate' => 36.50,
+            'base_currency' => 'USD',
+            'reference_date' => now(),
+            'set_by' => $this->superUser()->id,
+            'is_active' => true,
+        ]);
+
+        $juego = Juego::where('slug', 'monje-millonario')->firstOrFail();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
+
+        JuegoLimite::where('juego_id', $juego->id)
+            ->where('banca_id', $banca->id)
+            ->where('moneda', 'bs')
+            ->where(function ($query): void {
+                $query->whereNotNull('grupo_id')->orWhereNotNull('taquilla_id');
+            })
+            ->delete();
+
+        JuegoLimite::updateOrCreate([
+            'juego_id' => $juego->id,
+            'banca_id' => $banca->id,
+            'grupo_id' => null,
+            'taquilla_id' => null,
+            'moneda' => 'bs',
+        ], ['limite_minimo' => 0, 'limite_maximo' => 100]);
+
+        $combinacion = ['animal' => 'Tucán', 'numero' => 42];
+        $sorteo = now()->addDays(3)->toDateString().' 13:00:00';
+        $service = app(ApuestaService::class);
+
+        $apuesta = $service->createApuesta([
+            'juego_id' => $juego->id,
+            'combinacion' => $combinacion,
+            'amount_bs' => 60,
+            'amount_usd' => 0,
+            'sorteo_hora' => $sorteo,
+        ], (int) $taquilla->id, (int) $this->superUser()->id);
+
+        $this->assertSame(6_000, (int) ContadorVenta::where([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'juego_id' => $juego->id,
+            'moneda' => 'bs',
+        ])->value('acumulado_centavos'));
+
+        app(TicketAnulacionService::class)->anularApuestaSuelta(
+            $apuesta,
+            $this->superUser(),
+            ['motivo' => 'Error del operador'],
+        );
+
+        $this->assertSame(0, (int) ContadorVenta::where([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'juego_id' => $juego->id,
+            'moneda' => 'bs',
+        ])->value('acumulado_centavos'));
+
+        $service->createApuesta([
+            'juego_id' => $juego->id,
+            'combinacion' => $combinacion,
+            'amount_bs' => 100,
+            'amount_usd' => 0,
+            'sorteo_hora' => $sorteo,
+        ], (int) $taquilla->id, (int) $this->superUser()->id);
     }
 
     public function test_la_venta_incrementa_el_contador_y_la_siguiente_se_rechaza_si_no_cabe(): void

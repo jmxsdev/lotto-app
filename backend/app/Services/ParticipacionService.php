@@ -285,9 +285,13 @@ final class ParticipacionService
             $modelo instanceof Agencia => $modelo->grupo_id !== null
                 ? new EntidadRef('grupo', (int) $modelo->grupo_id)
                 : null,
-            $modelo instanceof Taquilla => $modelo->agencia_id !== null
-                ? new EntidadRef('agencia', (int) $modelo->agencia_id)
-                : null,
+            $modelo instanceof Taquilla => match (true) {
+                $modelo->agencia_id !== null => new EntidadRef('agencia', (int) $modelo->agencia_id),
+                // Taquilla legacy sin local: no se rompe la cadena; su padre
+                // directo pasa a ser el grupo.
+                $modelo->grupo_id !== null => new EntidadRef('grupo', (int) $modelo->grupo_id),
+                default => null,
+            },
             default => null,
         };
     }
@@ -313,11 +317,23 @@ final class ParticipacionService
                 ->orderBy('id')
                 ->get()
                 ->map(fn (Grupo $hijo): array => [new EntidadRef('grupo', (int) $hijo->id), $hijo]),
-            $modelo instanceof Grupo => Agencia::query()
-                ->where('grupo_id', $modelo->id)
-                ->orderBy('id')
-                ->get()
-                ->map(fn (Agencia $hijo): array => [new EntidadRef('agencia', (int) $hijo->id), $hijo]),
+            $modelo instanceof Grupo => collect()
+                ->merge(
+                    Agencia::query()
+                        ->where('grupo_id', $modelo->id)
+                        ->orderBy('id')
+                        ->get()
+                        ->map(fn (Agencia $hijo): array => [new EntidadRef('agencia', (int) $hijo->id), $hijo])
+                )
+                ->merge(
+                    // Taquillas legacy sin agencia: cuelgan directo del grupo.
+                    Taquilla::query()
+                        ->where('grupo_id', $modelo->id)
+                        ->whereNull('agencia_id')
+                        ->orderBy('id')
+                        ->get()
+                        ->map(fn (Taquilla $hijo): array => [new EntidadRef('taquilla', (int) $hijo->id), $hijo])
+                ),
             $modelo instanceof Agencia => Taquilla::query()
                 ->where('agencia_id', $modelo->id)
                 ->orderBy('id')

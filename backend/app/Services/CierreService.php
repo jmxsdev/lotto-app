@@ -10,7 +10,6 @@ use App\Audit\AuditScopeResolver;
 use App\Exceptions\AuditValidationException;
 use App\Exceptions\AuditWriteException;
 use App\Models\Apuesta;
-use App\Models\Banca;
 use App\Models\CierreCaja;
 use App\Models\ExchangeRate;
 use App\Models\Pago;
@@ -18,7 +17,6 @@ use App\Models\Taquilla;
 use App\Models\User;
 use App\Support\ReversalPairQuery;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
@@ -259,16 +257,14 @@ class CierreService
     }
 
     /**
-     * Validar la clave de cierre contra la cadena jerárquica de la taquilla
-     * (AD-7): (1) usuarios con rol Spatie `banca` y banca_id = banca del grupo
-     * de la taquilla; (2) el usuario con rol Spatie `master` e id =
-     * Banca.master_id de esa banca; (3) todos los `super_master`. El rol sale
-     * siempre de Spatie (`role()`), nunca de la columna legacy. Solo cuentan
-     * los candidatos con clave configurada (whereNotNull) y la clave se
-     * verifica con Hash::check en OR. La clave nunca se persiste ni se expone.
+     * Valida la clave de cierre contra la clave propia de la taquilla.
      *
-     * @throws \RuntimeException si la taquilla no existe, ningún candidato
-     *                           tiene clave configurada o ninguna coincide
+     * D-12: la clave no es heredable. No se consultan claves legacy de
+     * usuarios, banca, master ni super_master. Sin clave propia activa, el
+     * re-cierre falla.
+     *
+     * @throws \RuntimeException si la taquilla no existe, no tiene clave
+     *                           propia o la clave no coincide
      */
     public function validarClaveCierre(int $taquillaId, string $clave, ?User $actor = null): void
     {
@@ -278,49 +274,18 @@ class CierreService
             throw new \RuntimeException('Taquilla no encontrada.');
         }
 
-        // Modelo nuevo: clave propia de la taquilla (no heredable). Si existe,
-        // se valida contra ella y no se cae al modelo legacy por usuario.
-        if ($actor !== null) {
-            $entidad = new EntidadRef('taquilla', (int) $taquilla->id);
-            $propia = $this->clavesOperativas->efectiva($entidad, TipoClave::CierreCaja);
-
-            if ($propia !== null) {
-                $this->clavesOperativas->validar($entidad, TipoClave::CierreCaja, $clave, $actor);
-
-                return;
-            }
-        }
-
-        $bancaId = $taquilla->grupo?->banca_id;
-        $banca = $bancaId !== null ? Banca::find($bancaId) : null;
-        $masterUserId = $banca?->master?->operador?->user_id;
-
-        $candidatos = User::query()
-            ->where(function ($query) use ($bancaId, $masterUserId) {
-                if ($bancaId !== null) {
-                    $query->orWhere(fn ($q) => $q->role('banca')->where('banca_id', $bancaId));
-                }
-
-                if ($masterUserId !== null) {
-                    $query->orWhere(fn ($q) => $q->where('id', $masterUserId)->role('master'));
-                }
-
-                $query->orWhere(fn ($q) => $q->role('super_master'));
-            })
-            ->whereNotNull('clave_cierre')
-            ->get();
-
-        if ($candidatos->isEmpty()) {
+        if ($actor === null) {
             throw new \RuntimeException('No hay una clave de cierre configurada para esta taquilla.');
         }
 
-        foreach ($candidatos as $candidato) {
-            if (Hash::check($clave, $candidato->clave_cierre)) {
-                return;
-            }
+        $entidad = new EntidadRef('taquilla', (int) $taquilla->id);
+        $propia = $this->clavesOperativas->efectiva($entidad, TipoClave::CierreCaja);
+
+        if ($propia === null) {
+            throw new \RuntimeException('No hay una clave de cierre configurada para esta taquilla.');
         }
 
-        throw new \RuntimeException('Clave de cierre incorrecta.');
+        $this->clavesOperativas->validar($entidad, TipoClave::CierreCaja, $clave, $actor);
     }
 
     /**

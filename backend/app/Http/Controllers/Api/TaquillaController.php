@@ -12,6 +12,7 @@ use App\Models\Agencia;
 use App\Models\Grupo;
 use App\Models\Taquilla;
 use App\Models\User;
+use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -42,6 +43,7 @@ class TaquillaController extends Controller
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
+        private readonly ConfiguracionEntidadService $configuracion,
     ) {}
 
     /**
@@ -317,6 +319,10 @@ class TaquillaController extends Controller
 
         DB::transaction(function () use ($taquilla, $data, $before, $grupoIdBefore, $agenciaIdBefore, $reason, $reasonText): void {
             $taquilla->update($data);
+
+            $this->configuracion->cascadear('taquilla', $taquilla, array_intersect_key($data, array_flip([
+                'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
+            ])));
             $taquilla->unsetRelation('grupo');
 
             // P1 best-effort: a failed audit write never blocks the update.

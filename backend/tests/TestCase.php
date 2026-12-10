@@ -2,12 +2,15 @@
 
 namespace Tests;
 
+use App\Models\ClaveOperativa;
 use App\Models\Master;
 use App\Models\Operador;
 use App\Models\SuperMaster;
+use App\Models\Taquilla;
 use App\Models\User;
 use Database\Factories\MasterFactory;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Hash;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -58,6 +61,21 @@ abstract class TestCase extends BaseTestCase
         $user->unsetRelation('operador');
 
         return $super;
+    }
+
+    protected function configurarClaveTaquilla(Taquilla $taquilla, string $clave, string $tipo = 'cierre_caja'): void
+    {
+        ClaveOperativa::updateOrCreate(
+            [
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => (int) $taquilla->id,
+                'tipo' => $tipo,
+            ],
+            [
+                'hash' => Hash::make($clave),
+                'activa' => true,
+            ],
+        );
     }
 
     protected function masterIdParaSuper(): int

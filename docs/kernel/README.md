@@ -42,6 +42,7 @@ de ganancias (D-13) está en
 
 - [Matriz general de invariantes](auditoria-invariantes.md)
 - [Detalle de Fase 3](auditoria-fase-3.md)
+- [Auditoría de cierre F3b](auditoria-fase-3b.md)
 
 ## Paquetes
 
@@ -94,7 +95,7 @@ final class PerfilApuestas implements PerfilProducto
 }
 ```
 
-La lotería usa `PerfilLoteria`, que conserva los 36 permisos actuales. La matriz
+La lotería usa `PerfilLoteria`, que conserva los 34 permisos actuales. La matriz
 sigue siendo la fuente única del seeder de Spatie.
 
 ## Uso en `lotto-app`

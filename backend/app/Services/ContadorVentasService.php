@@ -22,6 +22,40 @@ final class ContadorVentasService
         private readonly EvaluadorVenta $evaluador,
     ) {}
 
+    /**
+     * Revierte una venta previamente acumulada (anulación). No falla si la
+     * fila o el límite ya no existen; el acumulado nunca baja de cero.
+     */
+    public function revertir(
+        string $entidadTipo,
+        int $entidadId,
+        int $juegoId,
+        string $moneda,
+        int $montoCentavos,
+    ): void {
+        if ($montoCentavos <= 0) {
+            return;
+        }
+
+        DB::transaction(function () use ($entidadTipo, $entidadId, $juegoId, $moneda, $montoCentavos): void {
+            $contador = ContadorModelo::query()
+                ->where('entidad_tipo', $entidadTipo)
+                ->where('entidad_id', $entidadId)
+                ->where('juego_id', $juegoId)
+                ->where('moneda', $moneda)
+                ->lockForUpdate()
+                ->first();
+
+            if ($contador === null) {
+                return;
+            }
+
+            $contador->update([
+                'acumulado_centavos' => max(0, (int) $contador->acumulado_centavos - $montoCentavos),
+            ]);
+        });
+    }
+
     public function evaluarYRegistrar(
         string $entidadTipo,
         int $entidadId,

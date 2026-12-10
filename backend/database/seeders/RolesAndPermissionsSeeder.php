@@ -48,6 +48,8 @@ class RolesAndPermissionsSeeder extends Seeder
     private const RETIRED_PERMISSIONS = [
         'manage_users',
         'manage_apuestas',
+        'view_comisiones',
+        'manage_comisiones',
     ];
 
     public function run(): void

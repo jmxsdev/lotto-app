@@ -15,7 +15,6 @@ use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\JuegoAnimalitosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -1296,7 +1295,7 @@ class CierreCajaTest extends TestCase
         Carbon::setTestNow(Carbon::create(2026, 8, 12, 14, 0, 0));
         $this->crearApuesta($taquilla, ['amount_bs' => 300, 'total_bs_equivalent' => 300, 'fecha_hora' => Carbon::create(2026, 8, 12, 13, 0, 0)]);
 
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
         $re = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/cierre', [
@@ -1337,7 +1336,7 @@ class CierreCajaTest extends TestCase
     {
         $taquilla = $this->crearTaquilla('TTC31', $this->grupoSeeded()->id);
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
         $primero = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
@@ -1373,7 +1372,7 @@ class CierreCajaTest extends TestCase
     {
         $taquilla = $this->crearTaquilla('TTC32', $this->grupoSeeded()->id);
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
-        $this->masterUser()->update(['clave_cierre' => Hash::make('654321')]);
+        $this->configurarClaveTaquilla($taquilla, '654321');
 
         $primero = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
@@ -1423,7 +1422,7 @@ class CierreCajaTest extends TestCase
     {
         $taquilla = $this->crearTaquilla('TTC34', $this->grupoSeeded()->id);
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
         $primero = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
@@ -1454,7 +1453,7 @@ class CierreCajaTest extends TestCase
     {
         $taquilla = $this->crearTaquilla('TTC35', $this->grupoSeeded()->id);
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
         $primero = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
@@ -1466,7 +1465,7 @@ class CierreCajaTest extends TestCase
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id, 'clave_cierre' => '999999']);
 
         $response->assertStatus(422)
-            ->assertJsonPath('message', 'Clave de cierre incorrecta.');
+            ->assertJsonPath('message', 'Clave incorrecta. Intentos restantes: 4.');
 
         $fila = CierreCaja::where('taquilla_id', $taquilla->id)->first();
         $this->assertNull($fila->reclosed_by);
@@ -1507,7 +1506,7 @@ class CierreCajaTest extends TestCase
 
         $taquilla = $this->crearTaquilla($codigoTaquilla, $this->grupoSeeded()->id);
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => Carbon::create(2026, 8, 12, 11, 0, 0)]);
-        $usuarioConClave->update(['clave_cierre' => Hash::make($clave)]);
+        $this->configurarClaveTaquilla($taquilla, $clave);
 
         $primero = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
@@ -1546,25 +1545,23 @@ class CierreCajaTest extends TestCase
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         // La banca PROPIA tiene clave: la cadena tiene candidatos para validar
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
         $primero = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
         $primero->assertStatus(201);
 
-        // Banca ajena con clave: NO pertenece a la cadena de la taquilla
-        $otraBanca = Banca::create(['name' => 'Banca Ajena R', 'code' => 'BTAR01', 'created_by' => $this->superUser()->id]);
-        $bancaAjena = User::factory()->create(['banca_id' => $otraBanca->id]);
-        $bancaAjena->assignRole('banca');
-        $bancaAjena->update(['clave_cierre' => Hash::make('555555')]);
+        // Otra taquilla con clave: NO pertenece a esta taquilla.
+        $otra = $this->crearTaquilla('TTC41', $this->grupoSeeded()->id);
+        $this->configurarClaveTaquilla($otra, '555555');
 
         Carbon::setTestNow(Carbon::create(2026, 8, 12, 13, 0, 0));
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id, 'clave_cierre' => '555555']);
 
-        $response->assertStatus(422)
-            ->assertJsonPath('message', 'Clave de cierre incorrecta.');
+        $response->assertStatus(422);
+        $this->assertStringContainsString('Clave incorrecta', (string) $response->json('message'));
 
         // Control: la clave de la banca propia SÍ permite el re-cierre
         $ok = $this->actingAs($this->superUser(), 'sanctum')
@@ -1577,7 +1574,7 @@ class CierreCajaTest extends TestCase
     public function test_cierre_de_hoy_toma_el_ultimo_por_fecha_fin()
     {
         $taquilla = $this->crearTaquilla('TTC41', $this->grupoSeeded()->id);
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
         // Demo: dos filas el mismo día (datos heredados de antes del re-cierre)
         $viejo = $this->crearCierre($taquilla, [

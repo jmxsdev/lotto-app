@@ -75,6 +75,11 @@ enum AuditAction: string
     case EntityConfigUpdated = 'entity.config_updated';
     case ParticipacionUpdated = 'participacion.updated';
     case ClaveOperativaUpdated = 'clave_operativa.updated';
+    case ClaveOperativaReset = 'clave_operativa.reset';
+    case ClaveOperativaDeactivated = 'clave_operativa.deactivated';
+    case ClaveOperativaValidated = 'clave_operativa.validated';
+    case ClaveOperativaValidationFailed = 'clave_operativa.validation_failed';
+    case ClaveOperativaBlocked = 'clave_operativa.blocked';
 
     // Draws, releases and audit itself
     case DrawScrapeRequested = 'draw.scrape_requested';
@@ -140,6 +145,8 @@ enum AuditAction: string
             self::GameToggled,
             self::GamePrizesUpdated,
             self::GameLimitsUpdated,
+            self::ClaveOperativaReset,
+            self::ClaveOperativaDeactivated,
             self::DrawResultCorrected,
             self::ExchangeRateScraped,
             self::TicketExpired,
@@ -159,6 +166,9 @@ enum AuditAction: string
             self::GameUpdated,
             self::EntityProfileUpdated,
             self::ClaveOperativaUpdated,
+            self::ClaveOperativaValidated,
+            self::ClaveOperativaValidationFailed,
+            self::ClaveOperativaBlocked,
             self::GameLimitsBatchUpdated,
             self::GameLimitDeleted,
             self::ConfigBetExpirationWindowUpdated,
@@ -243,6 +253,13 @@ enum AuditAction: string
             self::CommissionDefaultsUpdated,
             self::ConfigBetExpirationWindowUpdated => 'configuracion',
 
+            self::ClaveOperativaUpdated,
+            self::ClaveOperativaReset,
+            self::ClaveOperativaDeactivated,
+            self::ClaveOperativaValidated,
+            self::ClaveOperativaValidationFailed,
+            self::ClaveOperativaBlocked => 'clave_operativa',
+
             self::ExchangeRateCreated,
             self::ExchangeRateUpdated,
             self::ExchangeRateActivated,
@@ -295,7 +312,11 @@ enum AuditAction: string
             self::DeviceVerificationFailed,
             self::TaquillaMacReassigned => AuditReason::SecurityIncident->value,
 
-            self::TaquillaActivationFailed => AuditReason::OperationalError->value,
+            self::TaquillaActivationFailed,
+            self::ClaveOperativaValidated => AuditReason::OperationalError->value,
+
+            self::ClaveOperativaValidationFailed,
+            self::ClaveOperativaBlocked => AuditReason::SecurityIncident->value,
 
             self::AuditExported,
             self::AuditRetentionPurged,

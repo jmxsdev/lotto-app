@@ -73,6 +73,10 @@ interface ColumnaLimite {
   tipo: 'decimal' | 'integer';
 }
 
+// Columnas con almacenamiento real en `juego_limites`. El schema del tipo
+// decide cuáles de estas aplican; no puede inventar columnas nuevas.
+const CAMPOS_SOPORTADOS = new Set(['limite_minimo', 'limite_maximo', 'limite_tiempo']);
+
 const COLUMNAS_FALLBACK: ColumnaLimite[] = [
   { campo: 'limite_minimo', etiqueta: 'Mínimo', tipo: 'decimal' },
   { campo: 'limite_maximo', etiqueta: 'Máximo', tipo: 'decimal' },
@@ -83,7 +87,7 @@ function columnasDe(datos: DatosTablaLimites): ColumnaLimite[] {
 
   for (const juego of datos.juegos) {
     for (const campo of juego.tipo?.limites_schema ?? []) {
-      if (!campo?.key || campo.source === 'participaciones' || columnas.has(campo.key)) continue;
+      if (!campo?.key || campo.source === 'participaciones' || !CAMPOS_SOPORTADOS.has(campo.key) || columnas.has(campo.key)) continue;
       columnas.set(campo.key, {
         campo: campo.key,
         etiqueta: campo.label || campo.key,

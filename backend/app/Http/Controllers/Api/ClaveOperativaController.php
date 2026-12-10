@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Audit\AuditAction;
+use App\Audit\AuditEventData;
+use App\Audit\AuditReason;
+use App\Audit\AuditRecorder;
+use App\Audit\AuditScopeResolver;
 use App\Exceptions\ClaveOperativaBloqueadaException;
 use App\Http\Controllers\Controller;
 use App\Services\ClaveOperativaService;
@@ -9,6 +14,8 @@ use App\Services\ParticipacionService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
@@ -27,6 +34,8 @@ final class ClaveOperativaController extends Controller
         private readonly ClaveOperativaService $claves,
         private readonly ParticipacionService $entidades,
         private readonly AlcanceService $alcance,
+        private readonly AuditRecorder $recorder,
+        private readonly AuditScopeResolver $scopeResolver,
     ) {}
 
     public function show(Request $request, string $tipo, int $id): JsonResponse
@@ -49,18 +58,36 @@ final class ClaveOperativaController extends Controller
         $validated = $request->validate([
             'clave_nueva' => 'required|string',
             'clave_actual' => 'nullable|string',
-            'reason_code' => 'nullable|string|max:64',
+            'reason_code' => ['required', Rule::enum(AuditReason::class)],
             'reason_text' => 'nullable|string|max:500',
         ]);
 
+        $tipo = $this->tipoClave($request);
+        $antes = $this->claves->estado($entidad, $tipo, $request->user());
+        $reason = AuditReason::from((string) $validated['reason_code']);
+        $reasonText = $validated['reason_text'] ?? null;
+
         try {
-            $estado = $this->claves->configurar(
-                $entidad,
-                $this->tipoClave($request),
-                (string) $validated['clave_nueva'],
-                $validated['clave_actual'] ?? null,
-                $request->user(),
-            );
+            $estado = DB::transaction(function () use ($request, $entidad, $tipo, $validated, $antes, $reason, $reasonText): array {
+                $estado = $this->claves->configurar(
+                    $entidad,
+                    $tipo,
+                    (string) $validated['clave_nueva'],
+                    $validated['clave_actual'] ?? null,
+                    $request->user(),
+                );
+
+                $this->auditar(
+                    AuditAction::ClaveOperativaUpdated,
+                    $entidad,
+                    $antes,
+                    $estado,
+                    $reason,
+                    $reasonText,
+                );
+
+                return $estado;
+            });
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -77,19 +104,34 @@ final class ClaveOperativaController extends Controller
             'clave' => 'required|string',
         ]);
 
+        $tipo = $this->tipoClave($request);
+
         try {
-            return response()->json($this->claves->validar(
+            $resultado = $this->claves->validar(
                 $entidad,
-                $this->tipoClave($request),
+                $tipo,
                 (string) $validated['clave'],
                 $request->user(),
-            ));
+            );
+
+            $this->auditarValidacion($entidad, AuditAction::ClaveOperativaValidated, ['valida' => true]);
+
+            return response()->json($resultado);
         } catch (ClaveOperativaBloqueadaException $e) {
+            $this->auditarValidacion($entidad, AuditAction::ClaveOperativaBlocked, [
+                'motivo' => 'lockout',
+                'bloqueada_hasta' => $e->bloqueadaHasta->format('c'),
+            ]);
+
             return response()->json([
                 'message' => 'La clave operativa está bloqueada temporalmente.',
                 'bloqueada_hasta' => $e->bloqueadaHasta->format('c'),
             ], 423);
         } catch (RuntimeException $e) {
+            $this->auditarValidacion($entidad, AuditAction::ClaveOperativaValidationFailed, [
+                'motivo' => 'clave_incorrecta',
+            ]);
+
             return response()->json(['message' => $e->getMessage()], 422);
         }
     }
@@ -99,11 +141,30 @@ final class ClaveOperativaController extends Controller
         $entidad = $this->entidad($tipo, $id);
         $this->autorizarGestion($request, $entidad);
 
-        return response()->json($this->claves->reset(
-            $entidad,
-            $this->tipoClave($request),
-            $request->user(),
-        ));
+        $validated = $request->validate([
+            'reason_code' => ['required', Rule::enum(AuditReason::class)],
+            'reason_text' => 'nullable|string|max:500',
+        ]);
+
+        $tipoClave = $this->tipoClave($request);
+        $antes = $this->claves->estado($entidad, $tipoClave, $request->user());
+
+        $estado = DB::transaction(function () use ($request, $entidad, $tipoClave, $antes, $validated): array {
+            $estado = $this->claves->reset($entidad, $tipoClave, $request->user());
+
+            $this->auditar(
+                AuditAction::ClaveOperativaReset,
+                $entidad,
+                $antes,
+                $estado,
+                AuditReason::from((string) $validated['reason_code']),
+                $validated['reason_text'] ?? null,
+            );
+
+            return $estado;
+        });
+
+        return response()->json($estado);
     }
 
     public function desactivar(Request $request, string $tipo, int $id): JsonResponse
@@ -111,11 +172,30 @@ final class ClaveOperativaController extends Controller
         $entidad = $this->entidad($tipo, $id);
         $this->autorizarGestion($request, $entidad);
 
-        return response()->json($this->claves->desactivar(
-            $entidad,
-            $this->tipoClave($request),
-            $request->user(),
-        ));
+        $validated = $request->validate([
+            'reason_code' => ['required', Rule::enum(AuditReason::class)],
+            'reason_text' => 'nullable|string|max:500',
+        ]);
+
+        $tipoClave = $this->tipoClave($request);
+        $antes = $this->claves->estado($entidad, $tipoClave, $request->user());
+
+        $estado = DB::transaction(function () use ($request, $entidad, $tipoClave, $antes, $validated): array {
+            $estado = $this->claves->desactivar($entidad, $tipoClave, $request->user());
+
+            $this->auditar(
+                AuditAction::ClaveOperativaDeactivated,
+                $entidad,
+                $antes,
+                $estado,
+                AuditReason::from((string) $validated['reason_code']),
+                $validated['reason_text'] ?? null,
+            );
+
+            return $estado;
+        });
+
+        return response()->json($estado);
     }
 
     private function entidad(string $tipo, int $id): EntidadRef
@@ -146,6 +226,48 @@ final class ClaveOperativaController extends Controller
         if ($modelo === null || ! $this->alcance->puedeGestionar($request->user(), $entidad->tipo, $modelo)) {
             abort(403, 'No tienes permiso para gestionar la clave de esta entidad.');
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     */
+    private function auditar(
+        AuditAction $action,
+        EntidadRef $entidad,
+        array $before,
+        array $after,
+        AuditReason $reason,
+        ?string $reasonText,
+    ): void {
+        $modelo = $this->entidades->entidad($entidad);
+
+        $event = (new AuditEventData(
+            action: $action,
+            entityType: 'clave_operativa',
+            entityId: $entidad->id,
+            scope: $this->scopeResolver->forModel($modelo),
+            before: $before,
+            after: $after,
+        ))->withReason($reason, $reasonText);
+
+        $this->recorder->critical($action, $event);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private function auditarValidacion(EntidadRef $entidad, AuditAction $action, array $context): void
+    {
+        $modelo = $this->entidades->entidad($entidad);
+
+        $this->recorder->record($action, new AuditEventData(
+            action: $action,
+            entityType: 'clave_operativa',
+            entityId: $entidad->id,
+            scope: $this->scopeResolver->forModel($modelo),
+            context: $context,
+        ));
     }
 
     private function tipoClave(Request $request): TipoClave

@@ -142,11 +142,6 @@ class UserPolicy
             return false;
         }
 
-        // Nunca se gestiona al propio creador.
-        if ((int) $target->id === (int) $actor->created_by) {
-            return false;
-        }
-
         // Subárbol de la entidad del actor o un usuario creado por él.
         $subarbol = $this->alcance->usuarioEnSubarbol($actor, $target);
 

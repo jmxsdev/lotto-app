@@ -516,6 +516,9 @@ class JuegoController extends Controller
             'reason_text' => 'nullable|string|max:500',
         ]);
 
+        // El schema del tipo de juego manda sobre las claves aceptadas.
+        $this->limites->validarClavesEsquema($request->all() + ['juego_id' => $juego->id]);
+
         // Verificar alcance de escritura ANTES de validar restrictividad:
         // un actor fuera de alcance recibe 403 y nunca 422 con datos del
         // padre ajeno (spec limites, "Autorización antes que validación").
@@ -536,6 +539,7 @@ class JuegoController extends Controller
                 $request->taquilla_id,
                 $request->limite_minimo,
                 $request->limite_maximo,
+                $request->limite_tiempo,
             );
         }
 
@@ -721,6 +725,7 @@ class JuegoController extends Controller
                             ! empty($item['taquilla_id']) ? (int) $item['taquilla_id'] : null,
                             $item['limite_minimo'] ?? null,
                             $item['limite_maximo'] ?? null,
+                            $item['limite_tiempo'] ?? null,
                         );
                     }
 

@@ -12,7 +12,6 @@ use App\Models\User;
 use App\Services\CierreService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 /**
@@ -240,12 +239,9 @@ class DivergenciaRolTest extends TestCase
     {
         [$banca, , $taquilla] = $this->crearCadena('CC');
 
-        $bancaUser = User::factory()->withRole('banca')->create([
-            'banca_id' => $banca->id,
-        ]);
-        $bancaUser->update(['clave_cierre' => Hash::make('123456')]);
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
-        app(CierreService::class)->validarClaveCierre($taquilla->id, '123456');
+        app(CierreService::class)->validarClaveCierre($taquilla->id, '123456', User::where('email', 'super@lotto.com')->firstOrFail());
 
         $this->addToAssertionCount(1);
     }

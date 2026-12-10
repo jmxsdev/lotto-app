@@ -84,14 +84,39 @@ audita en `ticket.expired`.
 - **`limite_tiempo`:** `JuegoLimiteServiceTest` esperaba que siguiera dormido.
 - **Comisiones/permisos:** catálogo 36 → 34; tests de comisiones retirados.
 
+## 7. Auditoría de cierre F3b (2026-12-10)
+
+La auditoría del diff completo detectó brechas que se corrigieron en la misma
+rama:
+
+- **A1:** clave operativa con motivo obligatorio y auditoría fail-closed
+  (`clave_operativa.updated/reset/deactivated/validated/validation_failed/blocked`).
+- **A2:** `CierreService` solo valida la clave propia de la taquilla; los tests
+  de cierre se migraron a `configurarClaveTaquilla()` y ya no usan
+  `users.clave_cierre`.
+- **A3:** la cascada B ajusta también los overrides legacy de banca/grupo/taquilla.
+- **A4:** anular una venta revierte el contador (`ContadorVentasService::revertir`).
+- **A5:** `TicketController::show` usa `withTrashed` y `Ticket::taquilla()`
+  incluye taquillas soft-deleted.
+- **A8/A9:** `limite_tiempo` y `limites_schema` se validan/cascada en backend.
+- **A10:** taquilla sin `agencia_id` hereda del grupo en configuración y
+  participación.
+- **A11:** tests nuevos `ClaveOperativaApiTest` (auditoría), `ContadorVentasTest`
+  (reversión), `TicketHistoricoSoftDeletedTest`, `TipoJuegoEsquemaTest`,
+  `ParticipacionTaquillaSinAgenciaTest`, cascada legacy y cascada de tiempo.
+
+Matriz completa: [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
+
 ## Estado final
 
 - Primer run: `1889 tests`, `9 errors`, `65 failures`.
 - Segundo run: `16 failures` (todas por el auto-link global de bancas
   huérfanas; se retiró y se usó `master_id` explícito solo en las fixtures
   que operan como super).
-- Run final: **`1889/1889 tests`, `12,153 assertions`, 0 fallos**.
+- Run final previo a la auditoría: **`1889/1889 tests`, `12,153 assertions`, 0 fallos**.
 - Kernel: **`113/113`**.
+- Run final con los fixes de auditoría: **`1898/1898 tests`, `12,216 assertions`,
+  0 fallos**; kernel **`113/113`**; panel build verde (28 páginas).
 
 ## Lección de fixture
 

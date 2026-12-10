@@ -10,6 +10,7 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Banca;
 use App\Models\User;
+use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -37,6 +38,7 @@ class BancaController extends Controller
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
+        private readonly ConfiguracionEntidadService $configuracion,
     ) {}
 
     public function index(Request $request)
@@ -236,6 +238,10 @@ class BancaController extends Controller
         // P1 best-effort: a failed audit write never blocks the update.
         DB::transaction(function () use ($banca, $data, $before, $reason, $reasonText): void {
             $banca->update($data);
+
+            $this->configuracion->cascadear('banca', $banca, array_intersect_key($data, array_flip([
+                'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
+            ])));
 
             $auditedKeys = array_values(array_intersect(
                 array_keys($banca->getChanges()),

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\AuditEvent;
 use App\Models\Banca;
-use App\Models\Grupo;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Services\CierreService;
@@ -21,8 +20,7 @@ use Tests\TestCase;
  * super_master|master|banca): el hash bcrypt de la clave nunca se serializa
  * ni se guarda en claro; el cambio exige la clave actual; el formato es un
  * PIN de 4 a 8 dígitos. CierreService::validarClaveCierre() valida la clave
- * contra la cadena jerárquica de la taquilla (banca del grupo, master de esa
- * banca y todos los super_master).
+ * propia de la taquilla; no hereda claves legacy de usuarios o ancestros.
  */
 class ClaveCierreTest extends TestCase
 {
@@ -412,7 +410,7 @@ class ClaveCierreTest extends TestCase
     }
 
     // ==================================================
-    // CierreService::validarClaveCierre — cadena de la taquilla
+    // CierreService::validarClaveCierre — clave propia de la taquilla
     // ==================================================
 
     private function servicio(): CierreService
@@ -420,92 +418,61 @@ class ClaveCierreTest extends TestCase
         return app(CierreService::class);
     }
 
-    public function test_validar_clave_acepta_clave_de_la_banca_de_la_taquilla()
+    public function test_validar_clave_acepta_clave_propia_de_la_taquilla()
     {
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClave($this->bancaUser(), '123456');
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
-        $this->servicio()->validarClaveCierre($taquilla->id, '123456');
-        $this->addToAssertionCount(1);
-    }
-
-    public function test_validar_clave_acepta_clave_del_master_de_la_banca()
-    {
-        $taquilla = $this->taquillaSeeded();
-        $this->configurarClave($this->masterUser(), '654321');
-
-        $this->servicio()->validarClaveCierre($taquilla->id, '654321');
-        $this->addToAssertionCount(1);
-    }
-
-    public function test_validar_clave_acepta_clave_de_super_master()
-    {
-        $taquilla = $this->taquillaSeeded();
-        $this->configurarClave($this->superUser(), '1111');
-
-        $this->servicio()->validarClaveCierre($taquilla->id, '1111');
+        $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
         $this->addToAssertionCount(1);
     }
 
     public function test_validar_clave_rechaza_clave_incorrecta()
     {
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClave($this->bancaUser(), '123456');
+        $this->configurarClaveTaquilla($taquilla, '123456');
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Clave de cierre incorrecta.');
 
-        $this->servicio()->validarClaveCierre($taquilla->id, '999999');
+        $this->servicio()->validarClaveCierre($taquilla->id, '999999', $this->superUser());
     }
 
-    public function test_validar_clave_sin_candidatos_con_clave_falla()
+    public function test_validar_clave_no_hereda_claves_legacy_de_usuarios()
     {
         $taquilla = $this->taquillaSeeded();
-        // Ningún usuario de la cadena (banca BT001, master, super_master)
-        // tiene clave configurada.
+
+        // Claves legacy en toda la cadena: no deben usarse para la taquilla.
+        $this->configurarClave($this->bancaUser(), '123456');
+        $this->configurarClave($this->masterUser(), '654321');
+        $this->configurarClave($this->superUser(), '1111');
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('No hay una clave de cierre configurada para esta taquilla.');
 
-        $this->servicio()->validarClaveCierre($taquilla->id, '123456');
+        $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
     }
 
-    public function test_validar_clave_rechaza_clave_de_otra_banca()
+    public function test_validar_clave_rechaza_clave_de_otra_taquilla()
     {
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClave($this->bancaUser(), '123456');
-
-        // Banca ajena: otra banca, otro grupo y una taquilla fuera de la cadena
-        $otraBanca = Banca::create(['name' => 'Banca Ajena', 'code' => 'BT099', 'created_by' => $this->superUser()->id]);
-        $otroGrupo = Grupo::create(['name' => 'Grupo Ajeno', 'code' => 'GT099', 'banca_id' => $otraBanca->id, 'created_by' => $this->superUser()->id]);
-        $taquillaAjena = Taquilla::create([
-            'name' => 'Taquilla Ajena',
-            'code' => 'TT099',
-            'grupo_id' => $otroGrupo->id,
-            'activation_code' => 'TT099-CODE',
+        $otra = Taquilla::create([
+            'name' => 'Taquilla Otra Clave',
+            'code' => 'TT098',
+            'grupo_id' => $taquilla->grupo_id,
             'active' => true,
-            'created_by' => $this->superUser()->id,
         ]);
 
-        $bancaAjena = User::factory()->create([
-            'banca_id' => $otraBanca->id,
-        ]);
-        $bancaAjena->assignRole('banca');
-        $this->configurarClave($bancaAjena, '555555');
+        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveTaquilla($otra, '555555');
 
-        // La clave de la banca ajena no pertenece a la cadena de la taquilla TT001
         try {
-            $this->servicio()->validarClaveCierre($taquilla->id, '555555');
-            $this->fail('La clave de otra banca no debe validar para esta taquilla.');
+            $this->servicio()->validarClaveCierre($taquilla->id, '555555', $this->superUser());
+            $this->fail('La clave de otra taquilla no debe validar.');
         } catch (RuntimeException $e) {
-            $this->assertSame('Clave de cierre incorrecta.', $e->getMessage());
+            $this->assertStringContainsString('Clave incorrecta', $e->getMessage());
         }
 
-        // Control: la clave de la banca propia sí valida (mismo llamado)
-        $this->servicio()->validarClaveCierre($taquilla->id, '123456');
+        $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
         $this->addToAssertionCount(1);
-
-        // Sanidad: la cadena de la taquilla ajena es distinta (banca BT099)
-        $this->assertSame($taquillaAjena->grupo->banca_id, $otraBanca->id);
     }
 }

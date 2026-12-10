@@ -55,6 +55,7 @@ final class ClaveOperativaApiTest extends TestCase
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa", [
                 'clave_nueva' => '1234',
+                'reason_code' => 'business_decision',
             ])
             ->assertOk()
             ->assertJsonPath('configurada', true)
@@ -74,6 +75,10 @@ final class ClaveOperativaApiTest extends TestCase
                 'clave' => '9999',
             ])
             ->assertStatus(422);
+
+        $this->assertDatabaseHas('audit_events', ['action' => 'clave_operativa.updated']);
+        $this->assertDatabaseHas('audit_events', ['action' => 'clave_operativa.validated']);
+        $this->assertDatabaseHas('audit_events', ['action' => 'clave_operativa.validation_failed']);
     }
 
     public function test_la_taquilla_no_puede_editar_su_propia_clave(): void
@@ -84,6 +89,7 @@ final class ClaveOperativaApiTest extends TestCase
             ->withHeaders($this->headersTaquilla())
             ->putJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa", [
                 'clave_nueva' => '1234',
+                'reason_code' => 'business_decision',
             ])
             ->assertStatus(403);
     }
@@ -95,11 +101,14 @@ final class ClaveOperativaApiTest extends TestCase
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa", [
                 'clave_nueva' => '1234',
+                'reason_code' => 'business_decision',
             ])
             ->assertOk();
 
         $this->actingAs($this->bancaUser(), 'sanctum')
-            ->patchJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/desactivar")
+            ->patchJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/desactivar", [
+                'reason_code' => 'business_decision',
+            ])
             ->assertOk()
             ->assertJsonPath('configurada', false);
 

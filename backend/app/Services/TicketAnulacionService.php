@@ -109,6 +109,7 @@ final class TicketAnulacionService
                 $totalUsd += (float) $apuesta->amount_usd;
 
                 $this->marcarAnulada($apuesta);
+                $this->apuestaService->revertirContadores($apuesta);
 
                 $this->recorder->critical(
                     AuditAction::BetVoided,
@@ -212,6 +213,7 @@ final class TicketAnulacionService
             $pago = $this->registrarDevolucion($bloqueada, $user, $venta, $opciones);
 
             $this->marcarAnulada($bloqueada);
+            $this->apuestaService->revertirContadores($bloqueada);
 
             // P0 fail-closed: la devolución y la evidencia se confirman juntas.
             $this->recorder->critical(

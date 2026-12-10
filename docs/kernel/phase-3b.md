@@ -1,6 +1,6 @@
 # Fase 3b — Módulos y ajustes de alcance
 
-**Estado:** abierta (planificación).
+**Estado:** en cierre (implementación completa; auditoría corregida).
 **Base:** #124 (F3 cerrada en la cadena; #125 mergeado).
 **Objetivo:** implementar las decisiones D-02 a D-13 en slices revisables, sin
 mezclar módulos nuevos con el cierre de F3.
@@ -85,9 +85,25 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 | **F3b-01b** | D-01: sin grants por `created_by`; tests de creador actualizados |
 | **F3b-06c** | Contador A integrado al flujo de venta dentro de la misma transacción |
 
-> Estado: implementación completa. La suite de F3b (Paratest + kernel) queda
-> pendiente de ejecución por el usuario; en esta sesión solo se correrá la
-> suite del kernel al cierre.
+> Estado: implementación completa y suite de cierre verde (Paratest
+> 1898/1898, kernel 113/113, panel build). Los fixes de auditoría se
+> registraron en [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
+
+## Auditoría de cierre (2026-12-10)
+
+Se auditó el diff completo `867232a...HEAD` (200 archivos). Los hallazgos
+altos y medios quedaron corregidos con tests:
+
+- **A1** clave operativa con auditoría fail-closed y motivo obligatorio;
+- **A2** `CierreService` sin fallback legacy: solo clave propia de la taquilla;
+- **A3** cascada B también ajusta overrides legacy;
+- **A4** anulación revierte el contador de ventas;
+- **A5** histórico con tickets/taquillas soft-deleted;
+- **A6/A7** permisos retirados y `created_by` sin efecto en autorización;
+- **A8/A9** `limite_tiempo` y `limites_schema` validados en backend;
+- **A10** taquilla sin agencia hereda del grupo.
+
+Matriz completa: [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 
 ## Orden recomendado
 

@@ -39,7 +39,9 @@ class Ticket extends Model
 
     public function taquilla()
     {
-        return $this->belongsTo(Taquilla::class);
+        // Histórico: el ticket debe seguir mostrando su máquina aunque la
+        // taquilla haya sido soft-deleted.
+        return $this->belongsTo(Taquilla::class)->withTrashed();
     }
 
     public function apuestas()

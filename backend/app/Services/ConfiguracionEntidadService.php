@@ -131,6 +131,23 @@ final class ConfiguracionEntidadService
     }
 
     /**
+     * Aplica la cascada B a los parámetros indicados. Lo usan también los
+     * controllers legacy que escriben columnas directas.
+     *
+     * @param  array<string, mixed>  $valores
+     */
+    public function cascadear(string $tipo, Model $entidad, array $valores): void
+    {
+        foreach ($valores as $clave => $valor) {
+            $parametro = ParametroConfiguracion::tryFrom($clave);
+
+            if ($parametro !== null && in_array($parametro, self::PARAMETROS_ENTIDAD, true)) {
+                $this->aplicarCascada($tipo, $entidad, $parametro, $valor);
+            }
+        }
+    }
+
+    /**
      * @return ConfiguracionNodo[]
      */
     private function nodos(string $tipo, Model $entidad): array
@@ -156,14 +173,7 @@ final class ConfiguracionEntidadService
                 $entidad->grupo,
                 $entidad,
             ],
-            $entidad instanceof Taquilla => [
-                $entidad->agencia?->grupo?->banca?->master?->superMaster,
-                $entidad->agencia?->grupo?->banca?->master,
-                $entidad->agencia?->grupo?->banca,
-                $entidad->agencia?->grupo,
-                $entidad->agencia,
-                $entidad,
-            ],
+            $entidad instanceof Taquilla => $this->cadenaTaquilla($entidad),
             default => [$entidad],
         };
 
@@ -177,6 +187,34 @@ final class ConfiguracionEntidadService
         }
 
         return $nodos;
+    }
+
+    /**
+     * Cadena de una taquilla. Si no tiene agencia (dato legacy), se usa el
+     * grupo como padre directo para no perder la herencia de configuración.
+     *
+     * @return array<int, Model|null>
+     */
+    private function cadenaTaquilla(Taquilla $taquilla): array
+    {
+        if ($taquilla->agencia !== null) {
+            return [
+                $taquilla->agencia->grupo?->banca?->master?->superMaster,
+                $taquilla->agencia->grupo?->banca?->master,
+                $taquilla->agencia->grupo?->banca,
+                $taquilla->agencia->grupo,
+                $taquilla->agencia,
+                $taquilla,
+            ];
+        }
+
+        return [
+            $taquilla->grupo?->banca?->master?->superMaster,
+            $taquilla->grupo?->banca?->master,
+            $taquilla->grupo?->banca,
+            $taquilla->grupo,
+            $taquilla,
+        ];
     }
 
     private function nivel(Model $modelo): Nivel
@@ -243,6 +281,35 @@ final class ConfiguracionEntidadService
 
             if ($ajuste->ajustado) {
                 $fila->update(['valor' => $ajuste->valor]);
+            }
+        }
+
+        // Los overrides legacy (columnas de banca/grupo/taquilla) también
+        // deben respetar el nuevo techo/piso del padre. No se migran: se
+        // ajustan en su columna para que la lectura legacy no quede obsoleta.
+        foreach ($descendientes as $ref) {
+            $modelo = $this->participaciones->entidad($ref);
+
+            if ($modelo === null) {
+                continue;
+            }
+
+            $valorLegacy = $this->legacy($modelo)[$parametro->value] ?? null;
+
+            if ($valorLegacy === null) {
+                continue;
+            }
+
+            $ajuste = $this->cascada->ajustar($parametro, $nuevoPadre, [$valorLegacy])[0];
+
+            if ($ajuste->ajustado) {
+                $campo = match ($parametro) {
+                    ParametroConfiguracion::MonedasPermitidas => 'monedas_permitidas',
+                    ParametroConfiguracion::VigenciaPremios => 'vigencia_premios',
+                    ParametroConfiguracion::TiempoEliminacion => 'tiempo_eliminacion',
+                };
+
+                $modelo->update([$campo => $ajuste->valor]);
             }
         }
     }
