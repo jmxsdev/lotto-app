@@ -508,6 +508,7 @@ class JuegoController extends Controller
             'banca_id' => 'required|exists:bancas,id',
             'grupo_id' => 'nullable|exists:grupos,id',
             'taquilla_id' => 'nullable|exists:taquillas,id',
+            'juego_id' => 'nullable|integer',
             'moneda' => ['required', Rule::in(['bs', 'usd'])],
             'limite_minimo' => 'nullable|numeric|min:0',
             'limite_maximo' => 'nullable|numeric|min:0',
@@ -516,8 +517,14 @@ class JuegoController extends Controller
             'reason_text' => 'nullable|string|max:500',
         ]);
 
+        // El juego de la ruta es la única fuente: un `juego_id` distinto en el
+        // cuerpo permitiría validar la restrictividad contra otro padre.
+        if ($request->filled('juego_id') && (int) $request->input('juego_id') !== (int) $juego->id) {
+            abort(422, 'El juego_id del cuerpo no coincide con el juego de la ruta.');
+        }
+
         // El schema del tipo de juego manda sobre las claves aceptadas.
-        $this->limites->validarClavesEsquema($request->all() + ['juego_id' => $juego->id]);
+        $this->limites->validarClavesEsquema(['juego_id' => $juego->id] + $request->all());
 
         // Verificar alcance de escritura ANTES de validar restrictividad:
         // un actor fuera de alcance recibe 403 y nunca 422 con datos del
@@ -533,7 +540,7 @@ class JuegoController extends Controller
         if ($request->grupo_id || $request->taquilla_id) {
             $this->limites->validarRestrictividadLimite(
                 $request->banca_id,
-                $request->juego_id ?? $juego->id,
+                (int) $juego->id,
                 $request->moneda,
                 $request->grupo_id,
                 $request->taquilla_id,

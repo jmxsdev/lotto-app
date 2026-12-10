@@ -22,9 +22,9 @@ final class PerfilLoteriaTest extends TestCase
 
         $this->assertCount(34, $perfil->matriz->capacidadesDe('master'));
         $this->assertCount(28, $perfil->matriz->capacidadesDe('banca'));
-        $this->assertCount(23, $perfil->matriz->capacidadesDe('grupo'));
-        $this->assertCount(19, $perfil->matriz->capacidadesDe('agencia'));
-        $this->assertCount(14, $perfil->matriz->capacidadesDe('taquilla'));
+        $this->assertCount(24, $perfil->matriz->capacidadesDe('grupo'));
+        $this->assertCount(20, $perfil->matriz->capacidadesDe('agencia'));
+        $this->assertCount(15, $perfil->matriz->capacidadesDe('taquilla'));
     }
 
     public function test_super_master_usa_bypass_y_no_esta_en_la_matriz(): void

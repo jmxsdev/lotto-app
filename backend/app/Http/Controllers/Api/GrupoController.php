@@ -280,12 +280,12 @@ class GrupoController extends Controller
         $bancaIdBefore = $grupo->banca_id !== null ? (int) $grupo->banca_id : null;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($grupo, $data, $before, $bancaIdBefore, $reason, $reasonText): void {
+        DB::transaction(function () use ($grupo, $data, $before, $bancaIdBefore, $reason, $reasonText, $user): void {
             $grupo->update($data);
 
-            $this->configuracion->cascadear('grupo', $grupo, array_intersect_key($data, array_flip([
+            $this->configuracion->guardarLegacy('grupo', $grupo, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])));
+            ])), $user);
 
             $auditedKeys = array_values(array_intersect(
                 array_keys($grupo->getChanges()),

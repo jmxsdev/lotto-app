@@ -19,7 +19,7 @@
 - El scoping de filas sigue viviendo en `App\Support\Scope\AlcanceService` y en
   las policies. La capa de permisos no lo reemplaza ni lo modifica (#85).
 
-## 2. Catálogo final (36 permisos, guard `api`)
+## 2. Catálogo final (34 permisos, guard `api`)
 
 | Dominio | Permisos |
 |---|---|
@@ -34,7 +34,6 @@
 | Pagos | `view_pagos` `create_pago` |
 | Cierres | `view_cierre` `create_cierre` |
 | Límites | `view_limites` `manage_limites` |
-| Comisiones | `view_comisiones` `manage_comisiones` |
 | Exchange rates | `view_exchange_rates` `manage_exchange_rates` |
 | Reportes | `view_reports` |
 | Logs | `view_logs` |
@@ -43,10 +42,9 @@
 | Clave de cierre | `manage_clave_cierre` |
 | Configuración | `manage_config` |
 
-Permisos retirados: `manage_users` y `manage_apuestas` (el seeder los elimina si
-existen). `manage_comisiones` permanece en el catálogo pero **sin rol asignado**:
-hoy solo `super_master` ejercita `PUT /comisiones/defaults` vía bypass. Se
-conserva por compatibilidad de nombre.
+Permisos retirados: `manage_users`, `manage_apuestas`, `view_comisiones` y
+`manage_comisiones` (el seeder los elimina si existen). El modelo de comisiones
+fue reemplazado por participación de ganancias (D-13).
 
 ## 3. Matriz capability × rol
 
@@ -56,7 +54,7 @@ siempre por bypass y no aparece en la matriz.
 | Dominio | master | banca | grupo | agencia | taquilla |
 |---|---|---|---|---|---|
 | Usuarios | v,c,e,d | v,c,e,d | v,c,e,d | v,c,e,d | v |
-| Bancas | v,m | — | — | — | — |
+| Bancas | v,m | v,m | — | — | — |
 | Grupos | v,m | v,m | — | — | — |
 | Agencias | v,m | v,m | v,m | v,m* | — |
 | Taquillas | v,m | v,m | v,m | v,m | — |
@@ -66,17 +64,18 @@ siempre por bypass y no aparece en la matriz.
 | Pagos | v,c | v,c | v,c | — | v,c |
 | Cierres | v,c | v,c | v,c | v,c | v,c |
 | Límites | v,m | v,m | v,m | v | — |
-| Comisiones | v | — | — | — | — |
 | Exchange rates | v,m | — | — | — | — |
 | Reportes | v | v | v | v | v |
 | Logs | v | — | — | — | — |
-| Auditoría | v,e | — | — | — | — |
+| Auditoría | v,e | v,e | v,e | v,e | v,e |
 | Releases | v | v | v | v | v |
-| Clave de cierre | m | m | — | — | — |
+| Clave operativa | m | m | m | m | m |
 | Configuración | m | — | — | — | — |
 
-Conteos por rol: master **35**, banca **24**, grupo **21**, agencia **17**,
-taquilla **12**, super_master **0**.
+Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **20**,
+taquilla **15**, super_master **0**.
+
+`e` en Auditoría representa `export_audit`.
 
 `*` `agencia` recibe `manage_agencias` para editar su propia ficha; el
 `AgenciaController` sigue bloqueando `store`, `toggle` y `destroy` para ese rol.
@@ -146,7 +145,7 @@ Reglas:
 
 ```
 forgetCachedPermissions()
-  → firstOrCreate de los 36 permisos (guard api)
+  → firstOrCreate de los 34 permisos (guard api)
   → delete de manage_users / manage_apuestas
   → syncPermissions(matriz) por rol
   → super_master.syncPermissions([])
@@ -171,13 +170,13 @@ sembrarlo con las rutas anteriores (`role:`) no cambia quién entra.
 Verificación post-seed:
 
 ```sql
-SELECT COUNT(*) FROM permissions WHERE guard_name = 'api';            -- 36
+SELECT COUNT(*) FROM permissions WHERE guard_name = 'api';            -- 34
 SELECT COUNT(*) FROM permissions
- WHERE name IN ('manage_users', 'manage_apuestas');                   -- 0
+ WHERE name IN ('manage_users', 'manage_apuestas', 'view_comisiones', 'manage_comisiones'); -- 0
 ```
 
-Conteos esperados por rol: master 35, banca 24, grupo 21, agencia 17,
-taquilla 12, super_master 0. En dev, `php artisan migrate:fresh --seed`
+Conteos esperados por rol: master 34, banca 28, grupo 24, agencia 20,
+taquilla 15, super_master 0. En dev, `php artisan migrate:fresh --seed`
 reconstruye el estado limpio.
 
 Ante un despliegue con caché viejo, `php artisan optimize:clear` (o
@@ -192,7 +191,8 @@ Ante un despliegue con caché viejo, `php artisan optimize:clear` (o
 
 | Rutas | Método | Middleware | Roles que pasan |
 |---|---|---|---|
-| `/usuarios/clave-cierre` | GET, PUT | `permission:manage_clave_cierre` | master, banca |
+| `/usuarios/clave-cierre` | GET, PUT | `permission:manage_clave_cierre` | master, banca, grupo, agencia, taquilla (cada uno sobre su entidad) |
+| `/entidades/{tipo}/{id}/clave-operativa` | GET / PUT, POST reset, PATCH desactivar | `view_users` / `manage_clave_cierre` | cada entidad sobre la propia; ancestro con `manage_clave_cierre` sobre descendientes |
 | `/users` (index/show) | GET | `permission:view_users` | master, banca, grupo, agencia, taquilla (taquilla solo self por policy) |
 | `/users` | POST | `permission:create_users` | master, banca, grupo, agencia |
 | `/users/{user}` | PUT/PATCH | `permission:edit_users` | master, banca, grupo, agencia |
@@ -217,8 +217,6 @@ Ante un despliegue con caché viejo, `php artisan optimize:clear` (o
 | `/logs` | GET | `permission:view_logs` | master |
 | `/audit-events` | GET | `permission:view_audit` | master (scope por banca) |
 | `/audit-events/export` | GET | `permission:export_audit` | master (scope por banca) |
-| `/comisiones/defaults` | GET, PUT | `permission:manage_comisiones` | solo bypass (`super_master`) |
-| `/comisiones/consulta` | GET | `permission:view_comisiones` | master |
 | `/reportes/*`, `/estadisticas/rendimiento` | GET | `permission:view_reports` | master, banca, grupo, agencia, taquilla |
 | `/exchange-rates*` | GET / POST/PUT | `view_exchange_rates` / `manage_exchange_rates` | master |
 | `/releases/latest`, `/releases/download` | GET | `permission:download_release` | master, banca, grupo, agencia, taquilla |

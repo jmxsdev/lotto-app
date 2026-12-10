@@ -5,12 +5,12 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 <AdminLayout>
   <div class="page">
     <div class="page-header">
-      <h2 class="page-title">Clave de Cierre</h2>
+      <h2 class="page-title">Clave operativa</h2>
       <span class="badge" id="status-badge">Cargando...</span>
     </div>
     <div id="content"><div class="loading">Cargando...</div></div>
     <div class="card" id="clave-card" style="display:none">
-      <p class="hint">La clave de cierre autoriza el re-cierre del día en las taquillas de tu cadena. Usa un PIN numérico de 4 a 8 dígitos.</p>
+      <p class="hint">La clave operativa pertenece a tu entidad. El re-cierre usa la clave propia de cada taquilla; si operas una taquilla, esta es la clave que se valida. Usa un PIN numérico de 4 a 8 dígitos.</p>
       <form id="clave-form" novalidate>
         <div class="field" id="actual-field" style="display:none">
           <label>Clave actual</label>
@@ -111,14 +111,14 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       const body = { clave_nueva: claveNueva };
       if (claveConfigurada) body.clave_actual = claveActual;
 
-      const reason = await openReasonModal({ title: 'Actualizar clave de cierre', action: 'clave_cierre.updated', required: false });
+      const reason = await openReasonModal({ title: 'Actualizar clave operativa', action: 'clave_operativa.updated', required: true });
       if (!reason) return;
 
       btnSave.disabled = true;
       btnSave.textContent = 'Guardando...';
       try {
         await apiFetch('PUT', '/usuarios/clave-cierre', mergeReason(body, reason));
-        await showModal({ message: 'Clave de cierre configurada correctamente.', type: 'success' });
+        await showModal({ message: 'Clave operativa configurada correctamente.', type: 'success' });
         f.reset();
         cargarEstado();
       } catch (err) {

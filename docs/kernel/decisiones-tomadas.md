@@ -1,6 +1,6 @@
 # Decisiones tomadas — Kernel
 
-**Actualizado:** 2026-12-07.
+**Actualizado:** 2026-12-10.
 **Regla de este archivo:** cada entrada registra la decisión, el contexto, las
 consecuencias y la implementación. Una propuesta en análisis se marca como tal
 y **no se implementa** hasta que pase a “Tomada”.
@@ -367,8 +367,9 @@ decisión propia” (marca o campo de origen) y auditar ambos casos.
 **Herencia:** ninguna. No se busca la clave de la agencia/grupo/banca.
 **Intentos:** 5 fallos / 15 min por usuario + entidad + tipo.
 **Formato:** PIN 4–8; hash bcrypt/Argon2.
-**Migración:** `users.clave_cierre` de usuarios de taquilla → clave de su
-taquilla; las claves de otros roles quedan legacy hasta F4.
+**Migración:** `users.clave_cierre` de cada usuario con operador activo → clave
+de su entidad (taquilla incluida). La fachada `/usuarios/clave-cierre` opera
+sobre esa clave; `users.clave_cierre` deja de leerse.
 
 **Diseño:** [`diseno-clave-operativa.md`](diseno-clave-operativa.md).
 **Implementación:** F3b-09 (aprobado 2026-12-09).

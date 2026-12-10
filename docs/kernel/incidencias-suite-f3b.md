@@ -107,6 +107,28 @@ rama:
 
 Matriz completa: [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 
+## 8. Segunda pasada de auditoría (2026-12-10)
+
+La verificación independiente del commit `bb29608` detectó brechas residuales
+que se corrigieron en el mismo lote:
+
+- **R1 fachada de clave:** `/usuarios/clave-cierre` ya no escribe
+  `users.clave_cierre`; opera sobre la clave de la entidad del operador
+  (con migración para claves legacy de master/banca/grupo/agencia/taquilla).
+  La taquilla configura su clave de cierre desde esa fachada y el re-cierre
+  HTTP la valida (`ClaveCierreTest`).
+- **R2 bypass de límites:** `PUT /limites/{juego}` rechaza un `juego_id`
+  distinto en el cuerpo; schema y restrictividad usan el juego de la ruta.
+- **R3 configuración legacy:** `guardarLegacy()` valida contra el padre
+  efectivo, sincroniza `configuraciones_entidad` y aplica cascada B; una
+  edición legacy ya no es una segunda fuente de verdad.
+- **R4 contador simétrico:** la reversión solo resta cuando el límite tenía
+  `limite_maximo`, igual que la venta.
+- **R5 permisos:** `manage_clave_cierre` es el gate de las mutaciones de clave
+  y la matriz se extendió a grupo, agencia y taquilla.
+- **R6 cobertura:** tests de reset/rollback, lockout, dominio puro de clave,
+  sync desde una BD con permisos viejos y target movido de subárbol.
+
 ## Estado final
 
 - Primer run: `1889 tests`, `9 errors`, `65 failures`.
@@ -117,6 +139,8 @@ Matriz completa: [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 - Kernel: **`113/113`**.
 - Run final con los fixes de auditoría: **`1898/1898 tests`, `12,216 assertions`,
   0 fallos**; kernel **`113/113`**; panel build verde (28 páginas).
+- Run final con la segunda pasada de auditoría: **`1912/1912 tests`,
+  `12,287 assertions`, 0 fallos**; kernel **`118/118`**; panel build verde.
 
 ## Lección de fixture
 

@@ -35,7 +35,7 @@ eso no aparece en nombres de clases, archivos, tablas ni columnas.
 | `Capacidad` | Código de una acción autorizable. El catálogo lo define cada producto. | `kernel/Autorizacion/Domain/Capacidad.php` |
 | `MatrizRolCapacidad` | Relación rol → capacidades. Es la fuente única del seeder de Spatie. | `kernel/Autorizacion/Domain/MatrizRolCapacidad.php` |
 | `PerfilProducto` | Configuración de un producto: niveles, capacidades, matriz y bypass de super_master. | `kernel/Autorizacion/Domain/PerfilProducto.php` |
-| `PerfilLoteria` | Perfil del producto lotería: 36 permisos y la matriz actual. | `app/Producto/PerfilLoteria.php` |
+| `PerfilLoteria` | Perfil del producto lotería: 34 permisos y la matriz actual. | `app/Producto/PerfilLoteria.php` |
 | `Alcance` | `Global`, `Subarbol(raices)` o `Vacio`. Solo `system_admin` recibe `Global`. | `kernel/Jerarquia/Domain` (destino) |
 | `Árbol` | Conjunto de entidades que cuelgan de un `super_master`. | Dominio |
 | `Raíz` | Entidad sin padre: `super_master`. | `super_masters` |

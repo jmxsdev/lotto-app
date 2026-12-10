@@ -10,7 +10,7 @@ use Lotto\Kernel\Jerarquia\Domain\CatalogoNiveles;
 /**
  * Perfil del producto lotería.
  *
- * Conserva exactamente los 36 permisos y la matriz actual del
+ * Conserva exactamente los 34 permisos y la matriz actual del
  * RolesAndPermissionsSeeder. La matriz es la fuente única del seeder; el
  * perfil solo la representa fuera del framework.
  */
@@ -88,6 +88,7 @@ final class PerfilLoteria
             'view_reports',
             'view_audit', 'export_audit',
             'download_release',
+            'manage_clave_cierre',
         ],
         'agencia' => [
             'view_users', 'create_users', 'edit_users', 'delete_users',
@@ -101,6 +102,7 @@ final class PerfilLoteria
             'view_reports',
             'view_audit', 'export_audit',
             'download_release',
+            'manage_clave_cierre',
         ],
         'taquilla' => [
             'view_users',
@@ -112,6 +114,7 @@ final class PerfilLoteria
             'view_reports',
             'view_audit', 'export_audit',
             'download_release',
+            'manage_clave_cierre',
         ],
     ];
 

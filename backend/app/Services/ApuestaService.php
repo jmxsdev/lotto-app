@@ -190,7 +190,10 @@ class ApuestaService
             foreach ($objetivos as [$tipo, $id, $query]) {
                 $limite = (clone $query)->where('moneda', $moneda)->first();
 
-                if ($limite === null) {
+                // Simetría con la venta: solo se incrementó si el límite tenía
+                // máximo. Un límite sin máximo (o al que se le quitó) nunca
+                // sumó, así que la anulación tampoco debe restar.
+                if ($limite === null || $limite->limite_maximo === null) {
                     continue;
                 }
 

@@ -212,6 +212,10 @@ final class ClaveOperativaController extends Controller
 
     private function autorizarLectura(Request $request, EntidadRef $entidad): void
     {
+        if ($this->esPropia($request, $entidad)) {
+            return;
+        }
+
         $modelo = $this->entidades->entidad($entidad);
 
         if ($modelo === null || ! $this->alcance->alcanceDeEntidad($request->user(), $entidad->tipo, $modelo)) {
@@ -221,11 +225,29 @@ final class ClaveOperativaController extends Controller
 
     private function autorizarGestion(Request $request, EntidadRef $entidad): void
     {
+        // D-12: cada entidad gestiona su propia clave; un ancestro con el
+        // permiso puede gestionar la de un descendiente.
+        if ($this->esPropia($request, $entidad)) {
+            return;
+        }
+
         $modelo = $this->entidades->entidad($entidad);
 
         if ($modelo === null || ! $this->alcance->puedeGestionar($request->user(), $entidad->tipo, $modelo)) {
             abort(403, 'No tienes permiso para gestionar la clave de esta entidad.');
         }
+    }
+
+    /**
+     * ¿La entidad objetivo es la entidad del operador activo del actor?
+     */
+    private function esPropia(Request $request, EntidadRef $entidad): bool
+    {
+        $operador = $request->user()->operador;
+
+        return $operador !== null
+            && (string) $operador->entidad_tipo === $entidad->tipo
+            && (int) $operador->entidad_id === (int) $entidad->id;
     }
 
     /**

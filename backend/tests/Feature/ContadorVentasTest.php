@@ -10,6 +10,7 @@ use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Taquilla;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Services\ApuestaService;
 use App\Services\ContadorVentasService;
@@ -156,6 +157,113 @@ final class ContadorVentasTest extends TestCase
             'amount_usd' => 0,
             'sorteo_hora' => $sorteo,
         ], (int) $taquilla->id, (int) $this->superUser()->id);
+    }
+
+    public function test_anular_ticket_revierte_los_contadores_de_sus_lineas(): void
+    {
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
+        $juego = $this->juego();
+        $service = app(ContadorVentasService::class);
+
+        JuegoLimite::updateOrCreate([
+            'juego_id' => $juego->id,
+            'banca_id' => $banca->id,
+            'grupo_id' => null,
+            'taquilla_id' => null,
+            'moneda' => 'bs',
+        ], ['limite_minimo' => 0, 'limite_maximo' => 1_000]);
+
+        $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 10_000, 100_000);
+        $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 20_000, 100_000);
+
+        $ticket = Ticket::create([
+            'taquilla_id' => $taquilla->id,
+            'ticket_code' => 'CNT-TICKET',
+            'total_bs' => 300,
+            'total_usd' => 0,
+            'estado' => 'pendiente',
+        ]);
+
+        foreach ([100, 200] as $monto) {
+            Apuesta::create([
+                'taquilla_id' => $taquilla->id,
+                'juego_id' => $juego->id,
+                'ticket_id' => $ticket->id,
+                'combinacion' => ['animal' => 'Tucán', 'numero' => 42],
+                'amount_bs' => $monto,
+                'amount_usd' => 0,
+                'exchange_rate_applied' => 36.50,
+                'total_bs_equivalent' => $monto,
+                'estado' => 'pendiente',
+                'fecha_hora' => now(),
+                'sorteo_hora' => now()->addHour(),
+            ]);
+        }
+
+        app(TicketAnulacionService::class)->anularTicket(
+            $ticket,
+            $this->superUser(),
+            ['motivo' => 'Error del operador'],
+        );
+
+        $this->assertSame(0, (int) ContadorVenta::where([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'juego_id' => $juego->id,
+            'moneda' => 'bs',
+        ])->value('acumulado_centavos'));
+    }
+
+    public function test_revertir_ignora_limites_sin_maximo(): void
+    {
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
+        $juego = $this->juego();
+        $service = app(ContadorVentasService::class);
+
+        // Venta anterior con máximo: acumuló 5.000 centavos.
+        JuegoLimite::updateOrCreate([
+            'juego_id' => $juego->id,
+            'banca_id' => $banca->id,
+            'grupo_id' => null,
+            'taquilla_id' => null,
+            'moneda' => 'bs',
+        ], ['limite_minimo' => 0, 'limite_maximo' => 1_000]);
+
+        $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 5_000, 100_000);
+
+        // Al límite se le quita el máximo: la venta siguiente no se acumula.
+        JuegoLimite::where([
+            'juego_id' => $juego->id,
+            'banca_id' => $banca->id,
+            'grupo_id' => null,
+            'taquilla_id' => null,
+            'moneda' => 'bs',
+        ])->update(['limite_maximo' => null]);
+
+        $apuesta = Apuesta::create([
+            'taquilla_id' => $taquilla->id,
+            'juego_id' => $juego->id,
+            'combinacion' => ['animal' => 'Tucán', 'numero' => 7],
+            'amount_bs' => 1_000,
+            'amount_usd' => 0,
+            'exchange_rate_applied' => 36.50,
+            'total_bs_equivalent' => 1_000,
+            'estado' => 'pendiente',
+            'fecha_hora' => now(),
+            'sorteo_hora' => now()->addHour(),
+        ]);
+
+        app(ApuestaService::class)->revertirContadores($apuesta);
+
+        // La anulación no debe restar un acumulado que esa venta nunca sumó.
+        $this->assertSame(5_000, (int) ContadorVenta::where([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'juego_id' => $juego->id,
+            'moneda' => 'bs',
+        ])->value('acumulado_centavos'));
     }
 
     public function test_la_venta_incrementa_el_contador_y_la_siguiente_se_rechaza_si_no_cabe(): void

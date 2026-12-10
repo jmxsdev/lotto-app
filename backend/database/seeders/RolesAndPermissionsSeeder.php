@@ -15,7 +15,7 @@ use Spatie\Permission\PermissionRegistrar;
 /**
  * Fuente única del catálogo de permisos por capability (BE-04).
  *
- * - 36 permisos con guard `api`, alineados con la matriz capability × rol de
+ * - 34 permisos con guard `api`, alineados con la matriz capability × rol de
  *   `docs/dev/permisos-capabilities.md`.
  * - `super_master` no recibe filas: su bypass vive en `Gate::before`.
  * - `syncPermissions` reemplaza la matriz de cada rol (contrato del seeder);

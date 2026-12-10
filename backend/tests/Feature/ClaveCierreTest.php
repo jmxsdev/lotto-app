@@ -2,8 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Apuesta;
 use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\ClaveOperativa;
+use App\Models\Juego;
+use App\Models\Pago;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Services\CierreService;
@@ -14,13 +18,12 @@ use RuntimeException;
 use Tests\TestCase;
 
 /**
- * PR 12 — clave de cierre (WU2).
+ * D-12 — clave operativa self-service.
  *
- * GET/PUT /api/v1/usuarios/clave-cierre son self-service (roles
- * super_master|master|banca): el hash bcrypt de la clave nunca se serializa
- * ni se guarda en claro; el cambio exige la clave actual; el formato es un
- * PIN de 4 a 8 dígitos. CierreService::validarClaveCierre() valida la clave
- * propia de la taquilla; no hereda claves legacy de usuarios o ancestros.
+ * GET/PUT /api/v1/usuarios/clave-cierre operan sobre la clave de la entidad
+ * del operador activo del usuario, nunca sobre `users.clave_cierre`. El
+ * re-cierre usa la clave propia de cada taquilla; la fachada permite a un
+ * operador de taquilla configurar esa clave.
  */
 class ClaveCierreTest extends TestCase
 {
@@ -48,7 +51,7 @@ class ClaveCierreTest extends TestCase
     }
 
     // ==================================================
-    // Helpers (mismos patrones que CierreCajaTest)
+    // Helpers
     // ==================================================
 
     private function superUser(): User
@@ -85,6 +88,14 @@ class ClaveCierreTest extends TestCase
         return $user;
     }
 
+    private function agenciaUser(): User
+    {
+        $user = User::where('email', 'agencia@lotto.com')->first();
+        $user->assignRole('agencia');
+
+        return $user;
+    }
+
     private function taquillaUser(): User
     {
         $user = User::where('email', 'taquilla@lotto.com')->first();
@@ -98,9 +109,33 @@ class ClaveCierreTest extends TestCase
         return Taquilla::where('code', 'TT001')->first();
     }
 
-    private function configurarClave(User $user, string $clave): void
+    private function configurarClaveEntidad(User $user, string $clave): ClaveOperativa
     {
-        $user->update(['clave_cierre' => Hash::make($clave)]);
+        $operador = $user->operador;
+        $this->assertNotNull($operador, 'El usuario de prueba debe tener un operador activo.');
+
+        return ClaveOperativa::updateOrCreate(
+            [
+                'entidad_tipo' => $operador->entidad_tipo,
+                'entidad_id' => (int) $operador->entidad_id,
+                'tipo' => 'cierre_caja',
+            ],
+            [
+                'hash' => Hash::make($clave),
+                'activa' => true,
+            ],
+        );
+    }
+
+    private function claveEntidad(User $user): ?ClaveOperativa
+    {
+        $operador = $user->operador;
+
+        return ClaveOperativa::query()
+            ->where('entidad_tipo', $operador->entidad_tipo)
+            ->where('entidad_id', (int) $operador->entidad_id)
+            ->where('tipo', 'cierre_caja')
+            ->first();
     }
 
     private function auditEvent(string $action): AuditEvent
@@ -112,27 +147,31 @@ class ClaveCierreTest extends TestCase
     // PUT — primera configuración (hash, nunca texto plano)
     // ==================================================
 
-    public function test_primera_configuracion_guarda_hash_y_nunca_texto_plano()
+    public function test_primera_configuracion_guarda_hash_en_la_entidad_y_nunca_texto_plano()
     {
         $user = $this->bancaUser();
 
         $response = $this->actingAs($user, 'sanctum')
-            ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => '123456']);
+            ->putJson('/api/v1/usuarios/clave-cierre', [
+                'clave_nueva' => '123456',
+                'reason_code' => 'business_decision',
+            ]);
 
         $response->assertStatus(200)
             ->assertExactJson(['clave_configurada' => true]);
 
-        $user->refresh();
+        $clave = $this->claveEntidad($user);
 
-        $this->assertNotNull($user->clave_cierre);
-        $this->assertNotSame('123456', $user->clave_cierre, 'La clave no debe persistir en texto plano.');
-        $this->assertTrue(Hash::check('123456', $user->clave_cierre), 'Debe persistir un hash bcrypt verificable.');
+        $this->assertNotNull($clave, 'La clave debe quedar guardada en la entidad del operador.');
+        $this->assertNotSame('123456', $clave->hash, 'La clave no debe persistir en texto plano.');
+        $this->assertTrue(Hash::check('123456', $clave->hash), 'Debe persistir un hash verificable.');
+        $this->assertNull($user->fresh()->clave_cierre, 'La fachada no debe escribir users.clave_cierre.');
     }
 
     public function test_hash_no_se_serializa_en_las_respuestas()
     {
         $user = $this->bancaUser();
-        $this->configurarClave($user, '123456');
+        $this->configurarClaveEntidad($user, '123456');
 
         // GET /user (auth:sanctum): el payload no incluye el hash
         $this->actingAs($user, 'sanctum')
@@ -161,69 +200,90 @@ class ClaveCierreTest extends TestCase
     public function test_cambio_con_clave_actual_correcta_actualiza_la_clave()
     {
         $user = $this->bancaUser();
-        $this->configurarClave($user, '123456');
+        $this->configurarClaveEntidad($user, '123456');
 
         $response = $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/usuarios/clave-cierre', [
                 'clave_actual' => '123456',
                 'clave_nueva' => '654321',
+                'reason_code' => 'security_incident',
             ]);
 
         $response->assertStatus(200)
             ->assertExactJson(['clave_configurada' => true]);
 
-        $user->refresh();
+        $clave = $this->claveEntidad($user);
 
-        $this->assertTrue(Hash::check('654321', $user->clave_cierre), 'La nueva clave debe quedar vigente.');
-        $this->assertFalse(Hash::check('123456', $user->clave_cierre), 'La clave anterior debe quedar invalidada.');
+        $this->assertTrue(Hash::check('654321', $clave->hash), 'La nueva clave debe quedar vigente.');
+        $this->assertFalse(Hash::check('123456', $clave->hash), 'La clave anterior debe quedar invalidada.');
     }
 
     public function test_cambio_con_clave_actual_incorrecta_responde_422_y_no_cambia()
     {
         $user = $this->bancaUser();
-        $this->configurarClave($user, '123456');
+        $this->configurarClaveEntidad($user, '123456');
 
         $response = $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/usuarios/clave-cierre', [
                 'clave_actual' => '999999',
                 'clave_nueva' => '654321',
+                'reason_code' => 'business_decision',
             ]);
 
         $response->assertStatus(422)
             ->assertJsonPath('message', 'La clave actual no coincide.');
 
-        $user->refresh();
+        $clave = $this->claveEntidad($user);
 
-        $this->assertTrue(Hash::check('123456', $user->clave_cierre), 'La clave debe permanecer intacta.');
-        $this->assertDatabaseMissing('audit_events', ['action' => 'clave_cierre.updated']);
+        $this->assertTrue(Hash::check('123456', $clave->hash), 'La clave debe permanecer intacta.');
+        $this->assertDatabaseMissing('audit_events', ['action' => 'clave_operativa.updated']);
     }
 
     public function test_cambio_sin_clave_actual_responde_422()
     {
         $user = $this->bancaUser();
-        $this->configurarClave($user, '123456');
+        $this->configurarClaveEntidad($user, '123456');
 
         $response = $this->actingAs($user, 'sanctum')
-            ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => '654321']);
+            ->putJson('/api/v1/usuarios/clave-cierre', [
+                'clave_nueva' => '654321',
+                'reason_code' => 'business_decision',
+            ]);
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors('clave_actual');
     }
 
+    public function test_el_motivo_es_obligatorio()
+    {
+        $user = $this->bancaUser();
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => '123456']);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('reason_code');
+
+        $this->assertNull($this->claveEntidad($user), 'Sin motivo no debe guardarse la clave.');
+    }
+
     // ==================================================
-    // Auditoría — clave_cierre.updated (WU-3b)
+    // Auditoría — clave_operativa.updated
     // ==================================================
 
-    public function test_primera_configuracion_emite_clave_cierre_updated_sin_exponer_la_clave()
+    public function test_primera_configuracion_emite_clave_operativa_updated_sin_exponer_la_clave()
     {
         $actor = $this->bancaUser();
+        $banca = Banca::where('code', 'BT001')->first();
 
         $this->actingAs($actor, 'sanctum')
-            ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => '123456'])
+            ->putJson('/api/v1/usuarios/clave-cierre', [
+                'clave_nueva' => '123456',
+                'reason_code' => 'business_decision',
+            ])
             ->assertStatus(200);
 
-        $actor->refresh();
-        $event = $this->auditEvent('clave_cierre.updated');
+        $event = $this->auditEvent('clave_operativa.updated');
         $attributes = (string) json_encode($event->getAttributes());
 
         $this->assertSame('user', $event->actor_type);
@@ -231,32 +291,30 @@ class ClaveCierreTest extends TestCase
         $this->assertSame('b***@lotto.com', $event->actor_label);
         $this->assertNotSame($actor->email, $event->actor_label);
         $this->assertSame(['banca'], $event->actor_roles);
-        $this->assertSame('configuracion', $event->entity_type);
-        $this->assertSame($actor->id, $event->entity_id);
+        $this->assertSame('clave_operativa', $event->entity_type);
+        $this->assertSame($banca->id, $event->entity_id);
 
-        // Scope derivado de la cadena del usuario objetivo.
-        $this->assertSame($actor->banca_id, $event->banca_id);
+        // Scope derivado de la entidad objetivo.
+        $this->assertSame($banca->id, $event->banca_id);
         $this->assertNull($event->grupo_id);
         $this->assertNull($event->agencia_id);
         $this->assertNull($event->taquilla_id);
 
-        // El evento solo declara que hubo cambio; sin before/after.
-        $this->assertTrue($event->context['changed']);
-        $this->assertNull($event->before);
-        $this->assertNull($event->after);
+        // Antes/después sin material de la clave.
+        $this->assertFalse($event->before['configurada']);
+        $this->assertTrue($event->after['configurada']);
 
-        // Nunca la clave, su hash ni los campos del formulario.
         $this->assertArrayNotHasKey('clave_cierre', $event->getAttributes());
         $this->assertStringNotContainsString('clave_nueva', $attributes);
         $this->assertStringNotContainsString('clave_actual', $attributes);
         $this->assertStringNotContainsString('123456', $attributes);
-        $this->assertStringNotContainsString($actor->clave_cierre, $attributes);
+        $this->assertStringNotContainsString($this->claveEntidad($actor)->hash, $attributes);
     }
 
-    public function test_cambio_emite_clave_cierre_updated_con_motivo_sin_exponer_la_clave()
+    public function test_cambio_emite_clave_operativa_updated_con_motivo_sin_exponer_la_clave()
     {
         $actor = $this->bancaUser();
-        $this->configurarClave($actor, '123456');
+        $this->configurarClaveEntidad($actor, '123456');
 
         $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/usuarios/clave-cierre', [
@@ -267,30 +325,27 @@ class ClaveCierreTest extends TestCase
             ])
             ->assertStatus(200);
 
-        $actor->refresh();
-        $event = $this->auditEvent('clave_cierre.updated');
+        $event = $this->auditEvent('clave_operativa.updated');
         $attributes = (string) json_encode($event->getAttributes());
 
         $this->assertSame($actor->id, $event->actor_id);
-        $this->assertSame('configuracion', $event->entity_type);
-        $this->assertSame($actor->id, $event->entity_id);
-        $this->assertTrue($event->context['changed']);
+        $this->assertSame('clave_operativa', $event->entity_type);
         $this->assertSame('security_incident', $event->reason_code);
         $this->assertSame('Rotación trimestral de la clave', $event->reason_text);
-        $this->assertNull($event->before);
-        $this->assertNull($event->after);
+        $this->assertTrue($event->before['configurada']);
+        $this->assertTrue($event->after['configurada']);
 
         $this->assertStringNotContainsString('123456', $attributes);
         $this->assertStringNotContainsString('654321', $attributes);
-        $this->assertStringNotContainsString($actor->clave_cierre, $attributes);
+        $this->assertStringNotContainsString($this->claveEntidad($actor)->hash, $attributes);
     }
 
     public function test_cambio_hace_rollback_si_falla_la_auditoria()
     {
         $actor = $this->bancaUser();
-        $this->configurarClave($actor, '123456');
+        $this->configurarClaveEntidad($actor, '123456');
 
-        $hashAnterior = $actor->fresh()->clave_cierre;
+        $hashAnterior = $this->claveEntidad($actor)->hash;
 
         self::$failAudit = true;
 
@@ -298,16 +353,17 @@ class ClaveCierreTest extends TestCase
             ->putJson('/api/v1/usuarios/clave-cierre', [
                 'clave_actual' => '123456',
                 'clave_nueva' => '654321',
+                'reason_code' => 'business_decision',
             ]);
 
         $response->assertStatus(500);
 
-        $actor->refresh();
+        $clave = $this->claveEntidad($actor);
 
-        $this->assertSame($hashAnterior, $actor->clave_cierre, 'El fallo de auditoría debe revertir la clave.');
-        $this->assertTrue(Hash::check('123456', $actor->clave_cierre));
-        $this->assertFalse(Hash::check('654321', $actor->clave_cierre));
-        $this->assertDatabaseMissing('audit_events', ['action' => 'clave_cierre.updated']);
+        $this->assertSame($hashAnterior, $clave->hash, 'El fallo de auditoría debe revertir la clave.');
+        $this->assertTrue(Hash::check('123456', $clave->hash));
+        $this->assertFalse(Hash::check('654321', $clave->hash));
+        $this->assertDatabaseMissing('audit_events', ['action' => 'clave_operativa.updated']);
     }
 
     // ==================================================
@@ -320,21 +376,26 @@ class ClaveCierreTest extends TestCase
 
         foreach (['123', '123456789', 'abcdef', '12ab56'] as $claveInvalida) {
             $response = $this->actingAs($user, 'sanctum')
-                ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => $claveInvalida]);
+                ->putJson('/api/v1/usuarios/clave-cierre', [
+                    'clave_nueva' => $claveInvalida,
+                    'reason_code' => 'business_decision',
+                ]);
 
             $response->assertStatus(422)
                 ->assertJsonValidationErrors('clave_nueva');
         }
 
-        $user->refresh();
-        $this->assertNull($user->clave_cierre, 'Ninguna clave inválida debe persistirse.');
+        $this->assertNull($this->claveEntidad($user), 'Ninguna clave inválida debe persistirse.');
     }
 
     public function test_pin_de_4_y_8_digitos_se_acepta()
     {
         // 4 dígitos (límite inferior) con un usuario
         $this->actingAs($this->bancaUser(), 'sanctum')
-            ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => '1111'])
+            ->putJson('/api/v1/usuarios/clave-cierre', [
+                'clave_nueva' => '1111',
+                'reason_code' => 'business_decision',
+            ])
             ->assertStatus(200)
             ->assertExactJson(['clave_configurada' => true]);
 
@@ -342,12 +403,14 @@ class ClaveCierreTest extends TestCase
         $master = $this->masterUser();
 
         $this->actingAs($master, 'sanctum')
-            ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => '12345678'])
+            ->putJson('/api/v1/usuarios/clave-cierre', [
+                'clave_nueva' => '12345678',
+                'reason_code' => 'business_decision',
+            ])
             ->assertStatus(200)
             ->assertExactJson(['clave_configurada' => true]);
 
-        $master->refresh();
-        $this->assertTrue(Hash::check('12345678', $master->clave_cierre));
+        $this->assertTrue(Hash::check('12345678', $this->claveEntidad($master)->hash));
     }
 
     // ==================================================
@@ -363,7 +426,7 @@ class ClaveCierreTest extends TestCase
             ->assertStatus(200)
             ->assertExactJson(['clave_configurada' => false]);
 
-        $this->configurarClave($user, '123456');
+        $this->configurarClaveEntidad($user, '123456');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/usuarios/clave-cierre')
@@ -373,20 +436,34 @@ class ClaveCierreTest extends TestCase
     }
 
     // ==================================================
-    // Roles no elegibles → 403 (middleware de rol)
+    // Roles: cada entidad gestiona su propia clave
     // ==================================================
 
-    public function test_endpoint_restringe_roles_no_elegibles()
+    public function test_todos_los_roles_con_entidad_pueden_gestionar_su_clave()
     {
-        foreach ([$this->taquillaUser(), $this->grupoUser()] as $rolNoElegible) {
-            $this->actingAs($rolNoElegible, 'sanctum')
-                ->getJson('/api/v1/usuarios/clave-cierre')
-                ->assertStatus(403);
+        $actores = [
+            $this->superUser(),
+            $this->masterUser(),
+            $this->bancaUser(),
+            $this->grupoUser(),
+            $this->agenciaUser(),
+            $this->taquillaUser(),
+        ];
 
-            $this->actingAs($rolNoElegible, 'sanctum')
-                ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => '123456'])
-                ->assertStatus(403);
+        foreach ($actores as $actor) {
+            $this->actingAs($actor, 'sanctum')
+                ->getJson('/api/v1/usuarios/clave-cierre')
+                ->assertStatus(200);
         }
+    }
+
+    public function test_usuario_sin_permiso_ni_entidad_recibe_403()
+    {
+        $sinRol = User::factory()->create();
+
+        $this->actingAs($sinRol, 'sanctum')
+            ->getJson('/api/v1/usuarios/clave-cierre')
+            ->assertStatus(403);
     }
 
     // ==================================================
@@ -399,14 +476,88 @@ class ClaveCierreTest extends TestCase
         $master = $this->masterUser();
 
         $this->actingAs($banca, 'sanctum')
-            ->putJson('/api/v1/usuarios/clave-cierre', ['clave_nueva' => '111111'])
+            ->putJson('/api/v1/usuarios/clave-cierre', [
+                'clave_nueva' => '111111',
+                'reason_code' => 'business_decision',
+            ])
             ->assertStatus(200);
 
-        $banca->refresh();
-        $master->refresh();
+        $this->assertTrue(Hash::check('111111', $this->claveEntidad($banca)->hash));
+        $this->assertNull($this->claveEntidad($master), 'El PUT de un usuario no debe alterar la clave de otro.');
+    }
 
-        $this->assertTrue(Hash::check('111111', $banca->clave_cierre));
-        $this->assertNull($master->clave_cierre, 'El PUT de un usuario no debe alterar la clave de otro.');
+    // ==================================================
+    // Re-cierre usando el endpoint que usa el panel
+    // ==================================================
+
+    public function test_la_taquilla_configura_su_clave_en_la_fachada_y_re_cierra_con_ella()
+    {
+        // DEMO01 está activa y tiene MAC/fingerprint para verify.mac.
+        $actor = User::where('email', 'demo@lotto.com')->firstOrFail();
+        $taquilla = Taquilla::where('code', 'DEMO01')->firstOrFail();
+
+        $headers = [
+            'X-Device-MAC' => '00:1A:2B:3C:4D:5E',
+            'X-Device-Fingerprint' => 'demo-device-001',
+        ];
+
+        $juego = Juego::where('slug', 'lotto-activo')->firstOrFail();
+
+        $apuesta = Apuesta::create([
+            'taquilla_id' => $taquilla->id,
+            'juego_id' => $juego->id,
+            'combinacion' => ['animal' => 'Perro'],
+            'amount_bs' => 100,
+            'amount_usd' => 0,
+            'exchange_rate_applied' => 36.50,
+            'total_bs_equivalent' => 100,
+            'estado' => 'pendiente',
+            'fecha_hora' => now()->subHour(),
+            'sorteo_hora' => now()->addHour(),
+        ]);
+
+        Pago::create([
+            'taquilla_id' => $taquilla->id,
+            'apuesta_id' => $apuesta->id,
+            'amount_bs' => 100,
+            'amount_usd' => 0,
+            'exchange_rate_applied' => 36.50,
+            'tipo' => 'ingreso',
+            'moneda' => 'bs',
+            'metodo_pago' => 'efectivo',
+            'concepto' => 'Compra de apuesta',
+            'created_by' => $this->superUser()->id,
+        ]);
+
+        // La fachada del panel configura la clave de la entidad del operador
+        // (la taquilla) y queda auditada.
+        $this->actingAs($actor, 'sanctum')
+            ->putJson('/api/v1/usuarios/clave-cierre', [
+                'clave_nueva' => '4321',
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(200);
+
+        $this->assertTrue(Hash::check('4321', $this->claveEntidad($actor)->hash));
+
+        // Primer cierre del día: no pide clave.
+        $primero = $this->actingAs($actor, 'sanctum')
+            ->withHeaders($headers)
+            ->postJson('/api/v1/cierre');
+
+        $primero->assertStatus(201)
+            ->assertJsonPath('reclosed', false);
+
+        // Re-cierre: valida la clave propia de la taquilla configurada en la fachada.
+        $segundo = $this->actingAs($actor, 'sanctum')
+            ->withHeaders($headers)
+            ->postJson('/api/v1/cierre', [
+                'clave_cierre' => '4321',
+                'reason_code' => 'data_correction',
+            ]);
+
+        $segundo->assertStatus(200)
+            ->assertJsonPath('reclosed', true);
     }
 
     // ==================================================
@@ -442,9 +593,9 @@ class ClaveCierreTest extends TestCase
         $taquilla = $this->taquillaSeeded();
 
         // Claves legacy en toda la cadena: no deben usarse para la taquilla.
-        $this->configurarClave($this->bancaUser(), '123456');
-        $this->configurarClave($this->masterUser(), '654321');
-        $this->configurarClave($this->superUser(), '1111');
+        $this->configurarClaveEntidad($this->bancaUser(), '123456');
+        $this->configurarClaveEntidad($this->masterUser(), '654321');
+        $this->configurarClaveEntidad($this->superUser(), '1111');
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('No hay una clave de cierre configurada para esta taquilla.');

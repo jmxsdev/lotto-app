@@ -319,8 +319,8 @@ const name = user?.name || '';
     // Usuarios — todos los roles (el backend limita los datos según jerarquía)
     sidebarNav.appendChild(addLink('Usuarios', '/usuarios', 'user'));
 
-    // Clave de Cierre — solo roles elegibles (la clave autoriza el re-cierre)
-    if (['super_master','master','banca'].includes(role)) sidebarNav.appendChild(addLink('Clave de Cierre', '/clave-cierre', 'key'));
+    // Clave operativa — cada entidad gestiona la suya; la taquilla usa la del re-cierre
+    if (['super_master','master','banca','grupo','agencia','taquilla'].includes(role)) sidebarNav.appendChild(addLink('Clave operativa', '/clave-cierre', 'key'));
 
     // Logs
     if (['super_master','master'].includes(role)) sidebarNav.appendChild(addLink('Logs', '/logs', 'clipboard-list'));

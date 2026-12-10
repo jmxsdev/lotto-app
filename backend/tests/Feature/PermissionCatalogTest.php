@@ -49,9 +49,9 @@ class PermissionCatalogTest extends TestCase
         'super_master' => 0,
         'master' => 34,
         'banca' => 28,
-        'grupo' => 23,
-        'agencia' => 19,
-        'taquilla' => 14,
+        'grupo' => 24,
+        'agencia' => 20,
+        'taquilla' => 15,
     ];
 
     protected function setUp(): void
@@ -98,9 +98,9 @@ class PermissionCatalogTest extends TestCase
         $this->assertEquals([
             'master' => 34,
             'banca' => 28,
-            'grupo' => 23,
-            'agencia' => 19,
-            'taquilla' => 14,
+            'grupo' => 24,
+            'agencia' => 20,
+            'taquilla' => 15,
             'super_master' => 0,
         ], $event->context['roles']);
         $this->assertSame('unspecified', $event->reason_code);
@@ -152,26 +152,26 @@ class PermissionCatalogTest extends TestCase
                 'manage_limites', 'view_reports', 'view_audit', 'export_audit',
                 'download_release', 'manage_clave_cierre',
             ]],
-            'grupo' => ['grupo', 23, [
+            'grupo' => ['grupo', 24, [
                 'view_users', 'create_users', 'edit_users', 'delete_users',
                 'view_agencias', 'manage_agencias', 'view_taquillas', 'manage_taquillas',
                 'view_juegos', 'view_resultados', 'view_apuestas', 'create_apuesta',
                 'delete_apuesta', 'view_pagos', 'create_pago', 'view_cierre',
                 'create_cierre', 'view_limites', 'manage_limites', 'view_reports',
-                'view_audit', 'export_audit', 'download_release',
+                'view_audit', 'export_audit', 'download_release', 'manage_clave_cierre',
             ]],
-            'agencia' => ['agencia', 19, [
+            'agencia' => ['agencia', 20, [
                 'view_users', 'create_users', 'edit_users', 'delete_users',
                 'view_agencias', 'manage_agencias', 'view_taquillas', 'manage_taquillas',
                 'view_juegos', 'view_resultados', 'view_apuestas', 'delete_apuesta',
                 'view_cierre', 'create_cierre', 'view_limites', 'view_reports',
-                'view_audit', 'export_audit', 'download_release',
+                'view_audit', 'export_audit', 'download_release', 'manage_clave_cierre',
             ]],
-            'taquilla' => ['taquilla', 14, [
+            'taquilla' => ['taquilla', 15, [
                 'view_users', 'view_juegos', 'view_resultados', 'view_apuestas',
                 'create_apuesta', 'delete_apuesta', 'view_pagos', 'create_pago',
                 'view_cierre', 'create_cierre', 'view_reports', 'view_audit',
-                'export_audit', 'download_release',
+                'export_audit', 'download_release', 'manage_clave_cierre',
             ]],
         ];
     }

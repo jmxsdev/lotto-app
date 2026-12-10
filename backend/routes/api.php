@@ -145,13 +145,13 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         Route::get('/entidades/{tipo}/{id}/clave-operativa', [ClaveOperativaController::class, 'show'])
             ->middleware('permission:view_users');
         Route::put('/entidades/{tipo}/{id}/clave-operativa', [ClaveOperativaController::class, 'update'])
-            ->middleware('permission:edit_users');
+            ->middleware('permission:manage_clave_cierre');
         Route::post('/entidades/{tipo}/{id}/clave-operativa/validar', [ClaveOperativaController::class, 'validar'])
             ->middleware('permission:view_users');
         Route::post('/entidades/{tipo}/{id}/clave-operativa/reset', [ClaveOperativaController::class, 'reset'])
-            ->middleware('permission:edit_users');
+            ->middleware('permission:manage_clave_cierre');
         Route::patch('/entidades/{tipo}/{id}/clave-operativa/desactivar', [ClaveOperativaController::class, 'desactivar'])
-            ->middleware('permission:edit_users');
+            ->middleware('permission:manage_clave_cierre');
         Route::get('/participaciones/{hijo_tipo}/{hijo_id}/historial', [ParticipacionController::class, 'historial'])
             ->middleware('permission:view_reports');
 

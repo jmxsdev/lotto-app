@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Banca;
+use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\TipoJuego;
@@ -88,6 +89,56 @@ final class TipoJuegoEsquemaTest extends TestCase
             'taquilla_id' => null,
             'moneda' => 'bs',
         ])->value('limite_maximo'));
+    }
+
+    public function test_juego_id_del_cuerpo_no_puede_desviar_la_restrictividad(): void
+    {
+        $juego = $this->juegoConEsquema([
+            ['key' => 'limite_minimo', 'label' => 'Mínimo', 'type' => 'decimal'],
+            ['key' => 'limite_maximo', 'label' => 'Máximo', 'type' => 'decimal'],
+        ]);
+        $otro = $this->juegoConEsquema([
+            ['key' => 'limite_minimo', 'label' => 'Mínimo', 'type' => 'decimal'],
+            ['key' => 'limite_maximo', 'label' => 'Máximo', 'type' => 'decimal'],
+        ]);
+
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $grupo = Grupo::where('code', 'GT001')->firstOrFail();
+
+        JuegoLimite::create([
+            'juego_id' => $juego->id,
+            'banca_id' => $banca->id,
+            'grupo_id' => null,
+            'taquilla_id' => null,
+            'moneda' => 'bs',
+            'limite_maximo' => 100,
+        ]);
+
+        JuegoLimite::create([
+            'juego_id' => $otro->id,
+            'banca_id' => $banca->id,
+            'grupo_id' => null,
+            'taquilla_id' => null,
+            'moneda' => 'bs',
+            'limite_maximo' => 1000,
+        ]);
+
+        // El cuerpo apunta a `$otro` (más permisivo) mientras la ruta es `$juego`.
+        $this->actingAs($this->superUser(), 'sanctum')
+            ->putJson('/api/v1/limites/'.$juego->id, [
+                'banca_id' => $banca->id,
+                'grupo_id' => $grupo->id,
+                'moneda' => 'bs',
+                'juego_id' => $otro->id,
+                'limite_maximo' => 500,
+            ])
+            ->assertStatus(422);
+
+        $this->assertDatabaseMissing('juego_limites', [
+            'juego_id' => $juego->id,
+            'grupo_id' => $grupo->id,
+            'moneda' => 'bs',
+        ]);
     }
 
     public function test_schema_rechaza_campo_no_soportado(): void

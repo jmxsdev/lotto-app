@@ -412,6 +412,42 @@ class SuperBancaScopeTest extends TestCase
     // REGRESIÓN: BANCA SOLO VE SU PROPIA BANCA
     // ==================================================
 
+    public function test_banca_movida_de_master_cambia_de_dueno_sin_created_by()
+    {
+        $masterA = $this->masterUser();
+        $masterAEntity = $this->masterEntityFor($masterA);
+
+        $masterB = User::factory()->withRole('master')->create();
+        $masterBEntity = $this->masterEntityFor($masterB);
+
+        $jerarquia = $this->crearJerarquia('Movida', $masterAEntity->id);
+        $jerarquia['banca']->update(['created_by' => $masterA->id]);
+
+        // A la ve.
+        $response = $this->actingAs($masterA, 'sanctum')->getJson('/api/v1/bancas');
+        $this->assertContains(
+            $jerarquia['banca']->id,
+            collect($response->json())->pluck('id')->all(),
+        );
+
+        // Se mueve al árbol de B; `created_by` sigue apuntando a A.
+        $jerarquia['banca']->update(['master_id' => $masterBEntity->id]);
+
+        $response = $this->actingAs($masterA, 'sanctum')->getJson('/api/v1/bancas');
+        $this->assertNotContains(
+            $jerarquia['banca']->id,
+            collect($response->json())->pluck('id')->all(),
+            'D-01: created_by no conserva acceso tras mover la entidad.',
+        );
+
+        $response = $this->actingAs($masterB, 'sanctum')->getJson('/api/v1/bancas');
+        $this->assertContains(
+            $jerarquia['banca']->id,
+            collect($response->json())->pluck('id')->all(),
+            'El nuevo árbol es la única fuente de acceso.',
+        );
+    }
+
     public function test_banca_solo_ve_su_propia_banca()
     {
         $banca = $this->bancaUser();

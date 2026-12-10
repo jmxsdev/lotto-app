@@ -1,4 +1,4 @@
-# Diseño — Clave operativa heredada (clave de cierre)
+# Diseño — Clave operativa por entidad (clave de cierre)
 
 **Estado:** implementado en F3b-09 (2026-12-09), con la corrección de no herencia.
 **Objetivo:** abstraer la clave de cierre para que cualquier entidad padre/hijo
@@ -12,8 +12,9 @@ producto puede necesitar:
 
 - un PIN por grupo administrado por la banca;
 - una clave por taquilla;
-- herencia: el hijo usa la clave del padre más cercano si no define la suya;
-- eventualmente, una regla “hacia arriba” (a definir).
+- sin herencia: cada entidad usa solo su propia clave activa;
+- un ancestro con `manage_clave_cierre` puede definir, resetear o desactivar
+  la clave de un descendiente.
 
 No queremos atar la clave a una entidad o a un `parent_id` específico. Debe
 resolverse por la cadena actual, igual que D-01/D-04.
@@ -34,22 +35,17 @@ ClaveOperativa
   - timestamps
 ```
 
-### 2.2 Herencia
+### 2.2 Resolución (sin herencia)
 
 `ClaveEfectiva::para(entidad, tipo)`:
 
-1. busca una clave activa propia de la entidad;
-2. si no existe, sube por la cadena actual hasta el primer ancestro con clave
-   activa del mismo tipo;
-3. si no hay ninguna, no hay clave efectiva (la operación que la requiera
-   falla o usa el default del producto).
+1. busca una clave activa **propia** de la entidad;
+2. si no existe, no hay clave efectiva y la operación falla;
+3. no se sube a la cadena: la clave de banca/master no sirve para una taquilla.
 
-Un hijo puede definir su propia clave y reemplazar la heredada. Un ancestro
-puede resetear la clave de un descendiente con auditoría.
-
-**Hacia arriba:** la herencia natural es hacia abajo (padre → hijo). Si el padre
-debe validar con la clave del hijo, o el hijo administrar la clave del padre,
-eso requiere una regla explícita; queda abierto.
+Cada entidad puede gestionar su propia clave. Un ancestro con
+`manage_clave_cierre` puede definir, resetear o desactivar la de un
+descendiente con auditoría.
 
 ### 2.3 Validación
 
@@ -78,10 +74,10 @@ ancestro puede resetear la de un descendiente; un hijo no edita al padre.
 
 ## 3. Casos de uso
 
-- **Cierre de caja:** la taquilla valida la clave efectiva antes de cerrar.
-- **PIN por grupo:** la banca define una clave para su grupo; el grupo puede
-  definir la suya; las taquillas heredan la más cercana.
-- **Clave por banca:** el master define/resetea; la banca usa.
+- **Cierre de caja:** la taquilla valida su propia clave antes de cerrar.
+- **PIN por grupo:** la banca define la clave de su grupo; el grupo puede
+  definir la suya; cada taquilla usa únicamente su propia clave.
+- **Clave por banca:** el master define/resetea la de la banca.
 - **Futuras claves operativas:** el mismo módulo sirve para otras operaciones
   sensibles.
 
@@ -128,12 +124,12 @@ taquilla → agencia → grupo → banca → master → super_master
 descarta porque D-12 pide que cualquier entidad padre/hijo pueda tenerla y
 porque master/super también operan.
 
-## B. Herencia y administración
+## B. Administración (sin herencia)
 
-- Herencia **solo hacia abajo**. No hay herencia hijo → padre.
-- El hijo puede definir su propia clave y reemplaza la heredada.
+- Cada entidad usa solo su propia clave activa; no hay herencia padre → hijo.
+- Cada entidad puede gestionar su propia clave.
 - Un ancestro dentro del árbol puede **resetear** la clave de un descendiente;
-  el reset elimina la clave propia y el descendiente vuelve a heredar.
+  el reset elimina la clave propia y el descendiente queda sin clave.
 - El hijo no edita ni resetea la clave del padre.
 - La autorización usa `PoliticaAlcance`/`AlcanceService`; no se guarda un
   `parent_id` de clave.
@@ -193,12 +189,11 @@ puede resetear la clave de un descendiente. El reset:
 
 1. valida que el descendiente está en el subárbol del actor;
 2. elimina la clave propia del descendiente (no crea una temporal);
-3. deja que el descendiente herede la clave del ancestro más cercano;
+3. el descendiente queda sin clave hasta que se configure otra;
 4. exige `reason_code`/`reason_text`;
 5. audita P0 `clave_operativa.reset` con antes/después (sin hash).
 
-El reset del **propio** nivel también se permite (equivale a “volver a
-heredar”).
+El reset del **propio** nivel también se permite.
 
 ## F. Formato y hash
 
@@ -261,9 +256,9 @@ intentos_clave_operativa
 ```
 
 - El hash nunca se serializa.
-- La clave efectiva no se materializa: se resuelve por la cadena actual, igual
-  que D-04. Si una entidad se mueve, la herencia se recalcula.
-- Si la clave propia se desactiva (`activa=false`), se salta al ancestro.
+- La clave efectiva no se materializa: se consulta la fila de la entidad.
+- Si la clave propia se desactiva (`activa=false`) o se resetea, no hay clave:
+  no se hereda la de un ancestro.
 
 ## I. API propuesta
 
@@ -274,7 +269,7 @@ POST   /api/v1/entidades/{tipo}/{id}/clave-operativa/validar
 POST   /api/v1/entidades/{tipo}/{id}/clave-operativa/reset
 ```
 
-- `GET`: `{tipo, entidad, configurada, origen: "propia"|"heredada:{tipo}:{id}"|null, bloqueada_hasta}`.
+- `GET`: `{tipo, entidad, configurada, origen: "propia"|null, bloqueada_hasta}`.
 - `PUT`: `{clave_actual?, clave_nueva, confirmacion (UI-only), reason_code?, reason_text?}`.
   - Si la entidad ya tiene clave propia, `clave_actual` es obligatoria.
   - `confirmacion` no se envía al servidor (igual que la clave actual).

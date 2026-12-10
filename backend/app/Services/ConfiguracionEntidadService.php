@@ -131,20 +131,86 @@ final class ConfiguracionEntidadService
     }
 
     /**
-     * Aplica la cascada B a los parámetros indicados. Lo usan también los
-     * controllers legacy que escriben columnas directas.
+     * Sincroniza una escritura legacy (columnas directas de banca/grupo/
+     * taquilla) con la tabla nueva, validando contra el padre efectivo.
+     *
+     * Los controllers legacy ya actualizaron las columnas; este método
+     * completa la escritura: upsert en `configuraciones_entidad`, validación
+     * de techo/piso/subconjunto contra la cadena y cascada B a los hijos.
      *
      * @param  array<string, mixed>  $valores
      */
-    public function cascadear(string $tipo, Model $entidad, array $valores): void
+    public function guardarLegacy(string $tipo, Model $entidad, array $valores, User $actor): void
     {
+        $filtrados = [];
+
         foreach ($valores as $clave => $valor) {
             $parametro = ParametroConfiguracion::tryFrom($clave);
 
             if ($parametro !== null && in_array($parametro, self::PARAMETROS_ENTIDAD, true)) {
-                $this->aplicarCascada($tipo, $entidad, $parametro, $valor);
+                $filtrados[$clave] = $valor;
             }
         }
+
+        if ($filtrados === []) {
+            return;
+        }
+
+        $errores = [];
+
+        foreach ($filtrados as $clave => $valor) {
+            $resultado = $this->resolutor->validarOverride(
+                $this->nodos($tipo, $entidad),
+                ParametroConfiguracion::from($clave),
+                $valor,
+            );
+
+            if (! $resultado->esPermitido()) {
+                $errores[$clave] = $resultado->errores['valor'] ?? 'Valor inválido.';
+            }
+        }
+
+        if ($errores !== []) {
+            throw ValidationException::withMessages($errores);
+        }
+
+        DB::transaction(function () use ($tipo, $entidad, $filtrados, $actor): void {
+            foreach ($filtrados as $clave => $valor) {
+                if ($valor === null) {
+                    ConfiguracionEntidad::query()
+                        ->where('entidad_tipo', $tipo)
+                        ->where('entidad_id', (int) $entidad->getKey())
+                        ->where('clave', $clave)
+                        ->delete();
+
+                    continue;
+                }
+
+                ConfiguracionEntidad::updateOrCreate(
+                    [
+                        'entidad_tipo' => $tipo,
+                        'entidad_id' => (int) $entidad->getKey(),
+                        'clave' => $clave,
+                    ],
+                    [
+                        'valor' => $valor,
+                        'created_by' => $actor->id,
+                        'updated_by' => $actor->id,
+                    ],
+                );
+            }
+
+            $this->sincronizarLegacy($tipo, $entidad, $filtrados);
+
+            foreach ($filtrados as $clave => $valor) {
+                $parametro = ParametroConfiguracion::from($clave);
+                $nuevoPadre = $this->resolutor
+                    ->resolver($this->nodos($tipo, $entidad), $parametro)
+                    ->valor;
+
+                $this->aplicarCascada($tipo, $entidad, $parametro, $nuevoPadre);
+            }
+        });
     }
 
     /**

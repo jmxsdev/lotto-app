@@ -86,7 +86,7 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 | **F3b-06c** | Contador A integrado al flujo de venta dentro de la misma transacción |
 
 > Estado: implementación completa y suite de cierre verde (Paratest
-> 1898/1898, kernel 113/113, panel build). Los fixes de auditoría se
+> 1912/1912, kernel 118/118, panel build). Los fixes de auditoría se
 > registraron en [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 
 ## Auditoría de cierre (2026-12-10)
@@ -102,6 +102,11 @@ altos y medios quedaron corregidos con tests:
 - **A6/A7** permisos retirados y `created_by` sin efecto en autorización;
 - **A8/A9** `limite_tiempo` y `limites_schema` validados en backend;
 - **A10** taquilla sin agencia hereda del grupo.
+
+Segunda pasada (2026-12-10): fachada de clave reencauzada a la entidad del
+operador, `juego_id` del cuerpo rechazado en límites, escritura legacy de
+configuración validada/sincronizada, reversión de contador simétrica y
+`manage_clave_cierre` como gate (extendido a grupo/agencia/taquilla).
 
 Matriz completa: [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 

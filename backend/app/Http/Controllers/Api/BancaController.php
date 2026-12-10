@@ -236,12 +236,12 @@ class BancaController extends Controller
         [$reason, $reasonText] = $this->auditReason($request);
 
         // P1 best-effort: a failed audit write never blocks the update.
-        DB::transaction(function () use ($banca, $data, $before, $reason, $reasonText): void {
+        DB::transaction(function () use ($banca, $data, $before, $reason, $reasonText, $user): void {
             $banca->update($data);
 
-            $this->configuracion->cascadear('banca', $banca, array_intersect_key($data, array_flip([
+            $this->configuracion->guardarLegacy('banca', $banca, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])));
+            ])), $user);
 
             $auditedKeys = array_values(array_intersect(
                 array_keys($banca->getChanges()),

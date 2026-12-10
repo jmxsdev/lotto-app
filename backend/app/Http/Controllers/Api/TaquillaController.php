@@ -317,12 +317,12 @@ class TaquillaController extends Controller
         $agenciaIdBefore = $taquilla->agencia_id !== null ? (int) $taquilla->agencia_id : null;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($taquilla, $data, $before, $grupoIdBefore, $agenciaIdBefore, $reason, $reasonText): void {
+        DB::transaction(function () use ($taquilla, $data, $before, $grupoIdBefore, $agenciaIdBefore, $reason, $reasonText, $user): void {
             $taquilla->update($data);
 
-            $this->configuracion->cascadear('taquilla', $taquilla, array_intersect_key($data, array_flip([
+            $this->configuracion->guardarLegacy('taquilla', $taquilla, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])));
+            ])), $user);
             $taquilla->unsetRelation('grupo');
 
             // P1 best-effort: a failed audit write never blocks the update.

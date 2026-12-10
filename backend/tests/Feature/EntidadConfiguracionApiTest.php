@@ -6,6 +6,7 @@ use App\Models\Banca;
 use App\Models\ConfiguracionEntidad;
 use App\Models\Grupo;
 use App\Models\User;
+use App\Services\ConfiguracionEntidadService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -81,6 +82,74 @@ final class EntidadConfiguracionApiTest extends TestCase
             ->assertOk();
 
         $this->assertSame(20, (int) $banca->fresh()->vigencia_premios);
+    }
+
+    public function test_edicion_legacy_actualiza_la_fila_nueva_y_la_lectura_efectiva(): void
+    {
+        $bancaUser = User::where('email', 'banca@lotto.com')->firstOrFail();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+
+        ConfiguracionEntidad::create([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'clave' => 'vigencia_premios',
+            'valor' => 20,
+        ]);
+
+        $this->actingAs($bancaUser, 'sanctum')
+            ->putJson('/api/v1/bancas/'.$banca->id, [
+                'vigencia_premios' => 10,
+                'reason_code' => 'business_decision',
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('configuraciones_entidad', [
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'clave' => 'vigencia_premios',
+        ]);
+        $this->assertSame(10, (int) ConfiguracionEntidad::where([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'clave' => 'vigencia_premios',
+        ])->value('valor'));
+
+        $config = app(ConfiguracionEntidadService::class)->obtener('banca', $banca->fresh());
+
+        $this->assertSame(10, (int) $config['efectiva']['vigencia_premios']['valor']);
+        $this->assertSame('propio', $config['efectiva']['vigencia_premios']['origen']);
+    }
+
+    public function test_banca_no_puede_superar_la_vigencia_efectiva_del_master(): void
+    {
+        $bancaUser = User::where('email', 'banca@lotto.com')->firstOrFail();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $master = User::where('email', 'master@lotto.com')->firstOrFail();
+        $masterEntity = $master->operador->entidad;
+
+        ConfiguracionEntidad::create([
+            'entidad_tipo' => 'master',
+            'entidad_id' => $masterEntity->id,
+            'clave' => 'vigencia_premios',
+            'valor' => 20,
+        ]);
+
+        $original = $banca->vigencia_premios;
+
+        $this->actingAs($bancaUser, 'sanctum')
+            ->putJson('/api/v1/bancas/'.$banca->id, [
+                'vigencia_premios' => 30,
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('vigencia_premios');
+
+        $this->assertSame($original, $banca->fresh()->vigencia_premios);
+        $this->assertDatabaseMissing('configuraciones_entidad', [
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'clave' => 'vigencia_premios',
+        ]);
     }
 
     public function test_grupo_no_puede_habilitar_una_moneda_que_la_banca_no_permite(): void
