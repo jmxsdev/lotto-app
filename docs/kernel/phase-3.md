@@ -1,7 +1,8 @@
 # Fase 3 — Alcance puro
 
-**Estado:** cierre verificado (suite completa verde); pendiente merge de la cadena #119–#125.
+**Estado:** cerrada en la cadena F3 (parche #125 mergeado en #124); pendiente merge de la cadena a main.
 **Fecha:** 2026-12-08.
+**F3b:** [`phase-3b.md`](phase-3b.md).
 **Rama actual:** `feat/phase-3-auditoria-fixes`.
 **Auditoría:** [`auditoria-fase-3.md`](auditoria-fase-3.md).
 

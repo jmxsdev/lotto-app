@@ -108,3 +108,12 @@ necesita una regla ya, opción 1 (techo simple) es la más barata.
 3. ¿El contador se cachea o se consulta en cada apuesta?
 4. ¿Cómo se manejan las ventas concurrentes que superan el límite?
 5. ¿El contador se audita por cada venta o solo por corte?
+
+---
+
+## Corrección 2026-12-09 — el máximo es por juego
+
+El contador acumulado se valida contra `juego_limites.limite_maximo` para el
+juego y la moneda, no contra un `max_ventas_totales` de entidad. La acción
+masiva “aplicar a todos los juegos” escribe una fila por juego; el contador
+sigue leyendo el límite del juego correspondiente.
