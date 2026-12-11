@@ -3,6 +3,7 @@
 namespace Tests\Feature\Contract;
 
 use App\Models\Banca;
+use App\Models\Master;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,7 +30,9 @@ final class UserContractTest extends TestCase
     public function test_store_banca_user_devuelve_201_y_vinculo(): void
     {
         $super = User::factory()->withRole('super_master')->create();
-        $banca = Banca::factory()->create();
+        $superEntity = $this->superEntityFor($super);
+        $master = Master::factory()->create(['super_master_id' => $superEntity->id]);
+        $banca = Banca::factory()->create(['master_id' => $master->id]);
 
         $response = $this->actingAs($super, 'sanctum')->postJson('/api/v1/users', [
             'user_name' => 'Banca Contrato',
@@ -53,7 +56,11 @@ final class UserContractTest extends TestCase
     public function test_index_filtra_por_rol_y_no_amplia_el_alcance(): void
     {
         $super = User::factory()->withRole('super_master')->create();
+        $this->superEntityFor($super);
+
         $master = User::factory()->withRole('master')->create(['email' => 'master-contrato@test.com']);
+        $this->masterEntityFor($master);
+
         $taquilla = User::factory()->withRole('taquilla')->create(['email' => 'taquilla-contrato@test.com']);
 
         $response = $this->actingAs($super, 'sanctum')

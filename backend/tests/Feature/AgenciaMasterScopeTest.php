@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Master;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,7 +18,8 @@ use Tests\TestCase;
  * el master veía TODAS las agencias y podía crear/editar/borrar agencias
  * ajenas. Ahora el master aplica el mismo alcance que en el resto de
  * entidades (F2): solo locales de sus bancas; sin bancas ve NADA
- * (whereRaw('1=0'), nunca global). super_master sigue global.
+ * (whereRaw('1=0'), nunca global). Desde D-02, super_master también se acota
+ * a su árbol.
  */
 class AgenciaMasterScopeTest extends TestCase
 {
@@ -207,21 +209,34 @@ class AgenciaMasterScopeTest extends TestCase
     }
 
     // ==================================================
-    // REGRESIÓN: SUPER MASTER SIGUE GLOBAL
+    // D-02: SUPER MASTER ACOTADO A SU ÁRBOL
     // ==================================================
 
-    public function test_super_master_sigue_gestionando_cualquier_agencia()
+    public function test_super_master_solo_gestiona_agencias_de_su_arbol()
     {
         $super = $this->superUser();
-        [, $grupoAjeno] = $this->crearJerarquia('Ajena');
+        [, $grupoPropio] = $this->crearJerarquia('Propia', $this->masterEntityFor($this->masterUser())->id);
 
-        $response = $this->actingAs($super, 'sanctum')
+        $otroSuper = $this->superEntityFor(
+            User::factory()->withRole('super_master')->create(),
+        );
+        $masterAjeno = Master::factory()->create(['super_master_id' => $otroSuper->id]);
+        [, $grupoAjeno] = $this->crearJerarquia('Ajena', $masterAjeno->id);
+
+        $this->actingAs($super, 'sanctum')
             ->postJson('/api/v1/agencias', [
-                'name' => 'Local Super',
+                'name' => 'Local Propio',
                 'code' => 'ALSUP01',
-                'grupo_id' => $grupoAjeno->id,
-            ]);
+                'grupo_id' => $grupoPropio->id,
+            ])
+            ->assertStatus(201);
 
-        $response->assertStatus(201);
+        $this->actingAs($super, 'sanctum')
+            ->postJson('/api/v1/agencias', [
+                'name' => 'Local Ajeno',
+                'code' => 'ALSUP02',
+                'grupo_id' => $grupoAjeno->id,
+            ])
+            ->assertForbidden();
     }
 }

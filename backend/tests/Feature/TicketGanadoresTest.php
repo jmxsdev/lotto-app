@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Apuesta;
+use App\Models\Banca;
+use App\Models\Grupo;
 use App\Models\Juego;
+use App\Models\Master;
 use App\Models\Resultado;
 use App\Models\Taquilla;
 use App\Models\User;
@@ -40,9 +43,21 @@ class TicketGanadoresTest extends TestCase
     /**
      * Apuesta al sorteo 13:00 con animal "Delfín" (acento) por 10 Bs.
      */
+    private function taquillaDelSuper(): Taquilla
+    {
+        $super = $this->superUser();
+        $master = Master::factory()->create([
+            'super_master_id' => $super->operador->entidad->id,
+        ]);
+        $banca = Banca::factory()->create(['master_id' => $master->id]);
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
+
+        return Taquilla::factory()->create(['grupo_id' => $grupo->id]);
+    }
+
     private function apuestaAlSorteo(Juego $juego, string $fecha, string $hora, string $estado = 'pendiente'): Apuesta
     {
-        $taquilla = Taquilla::factory()->create();
+        $taquilla = $this->taquillaDelSuper();
 
         return Apuesta::create([
             'taquilla_id' => $taquilla->id,
@@ -119,7 +134,7 @@ class TicketGanadoresTest extends TestCase
         $juego = Juego::where('slug', 'mega-animal-40')->first();
         $fecha = '2026-09-21';
 
-        $taquilla = Taquilla::factory()->create();
+        $taquilla = $this->taquillaDelSuper();
         Apuesta::create([
             'taquilla_id' => $taquilla->id,
             'juego_id' => $juego->id,

@@ -26,7 +26,7 @@ use Tests\TestCase;
  *
  * Se construyen DOS árboles independientes (banca A y banca B) para comprobar
  * que cada método devuelve los IDs del árbol del actor y nunca los del árbol
- * ajeno. `super_master` conserva el alcance global.
+ * ajeno. Desde D-02, `super_master` también se acota a su árbol.
  */
 class AlcanceServiceScopeTest extends TestCase
 {
@@ -98,7 +98,8 @@ class AlcanceServiceScopeTest extends TestCase
         $this->service = app(AlcanceService::class);
         $this->juego = Juego::where('slug', 'lotto-activo')->firstOrFail();
 
-        $this->super = User::factory()->withRole('super_master')->create();
+        // El super sembrado es dueño del árbol que usan los maestros A/B.
+        $this->super = User::where('email', 'super@lotto.com')->firstOrFail();
         $this->masterA = User::factory()->withRole('master')->create();
         $this->masterB = User::factory()->withRole('master')->create();
         $this->masterSinBancas = User::factory()->withRole('master')->create();
@@ -167,7 +168,7 @@ class AlcanceServiceScopeTest extends TestCase
             AlcanceService::APUESTAS
         );
         $this->assertSame(
-            ['taquilla', 'grupo', 'banca', 'master'],
+            ['taquilla', 'agencia', 'grupo', 'banca', 'master', 'super_master'],
             AlcanceService::TICKETS
         );
         $this->assertSame(
@@ -233,10 +234,16 @@ class AlcanceServiceScopeTest extends TestCase
 
         $this->assertCount(Ticket::count(), $this->ticketsDe($this->super));
 
-        // Paridad: `agencia` queda fuera del contrato de filas de tickets.
+        // D-03: `agencia` filtra por su agencia, no queda fuera del contrato.
         $agencia = $this->ticketsDe($this->agenciaAUser);
         $this->assertContains((int) $this->ticketA->id, $agencia);
-        $this->assertContains((int) $this->ticketB->id, $agencia);
+        $this->assertNotContains((int) $this->ticketB->id, $agencia);
+
+        // `sinRol` no tiene árbol: fail-closed.
+        $this->assertDeniega(
+            fn () => $this->service->applyToTickets(Ticket::query(), $this->sinRol),
+            'No autorizado.'
+        );
     }
 
     public function test_apply_to_cierres_por_rol(): void

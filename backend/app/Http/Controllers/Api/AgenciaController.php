@@ -405,6 +405,10 @@ class AgenciaController extends Controller
         }
 
         if ($user->hasRole('super_master')) {
+            if (! $this->alcance->puedeGestionar($user, 'grupo', $grupo)) {
+                abort(403, 'No tienes acceso a este grupo.');
+            }
+
             return;
         }
 

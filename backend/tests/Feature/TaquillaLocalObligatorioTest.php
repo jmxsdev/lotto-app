@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -43,7 +44,14 @@ class TaquillaLocalObligatorioTest extends TestCase
      */
     private function jerarquia(): array
     {
-        $banca = Banca::factory()->create(['active' => true]);
+        $super = $this->superUser();
+        $master = Master::factory()->create([
+            'super_master_id' => $super->operador->entidad->id,
+        ]);
+        $banca = Banca::factory()->create([
+            'master_id' => $master->id,
+            'active' => true,
+        ]);
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 

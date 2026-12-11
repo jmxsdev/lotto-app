@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\Master;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -34,7 +35,13 @@ class AuditoriaLecturaTest extends TestCase
 
     private function userWithRole(string $role, array $attributes = []): User
     {
-        return User::factory()->withRole($role)->create($attributes);
+        $user = User::factory()->withRole($role)->create($attributes);
+
+        if ($role === 'super_master') {
+            $this->superEntityFor($user);
+        }
+
+        return $user;
     }
 
     /**
@@ -70,14 +77,19 @@ class AuditoriaLecturaTest extends TestCase
         return collect($response->json('data'))->pluck('id')->all();
     }
 
-    public function test_super_master_ve_todas_las_bancas_y_los_eventos_globales(): void
+    public function test_super_master_ve_su_arbol_y_los_eventos_globales(): void
     {
         $super = $this->userWithRole('super_master');
-        $bancaA = Banca::factory()->create();
-        $bancaB = Banca::factory()->create();
+        $superId = $super->operador->entidad->id;
+        $masterA = Master::factory()->create(['super_master_id' => $superId]);
+        $masterB = Master::factory()->create(['super_master_id' => $superId]);
+        $bancaA = Banca::factory()->create(['master_id' => $masterA->id]);
+        $bancaB = Banca::factory()->create(['master_id' => $masterB->id]);
+        $bancaAjena = Banca::factory()->create();
 
         $eventA = $this->event(['banca_id' => $bancaA->id]);
         $eventB = $this->event(['banca_id' => $bancaB->id]);
+        $eventoAjeno = $this->event(['banca_id' => $bancaAjena->id]);
         $global = $this->event(['action' => 'exchange_rate.updated', 'banca_id' => null]);
 
         $response = $this->actingAs($super, 'sanctum')->getJson('/api/v1/audit-events');

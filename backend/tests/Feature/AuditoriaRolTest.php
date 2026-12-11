@@ -6,6 +6,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditPriority;
 use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\Master;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -31,7 +32,19 @@ class AuditoriaRolTest extends TestCase
 
     private function superUser(): User
     {
-        return User::factory()->withRole('super_master')->create();
+        $super = User::factory()->withRole('super_master')->create();
+        $this->superEntityFor($super);
+
+        return $super;
+    }
+
+    private function bancaDelSuper(User $super): Banca
+    {
+        $master = Master::factory()->create([
+            'super_master_id' => $super->operador->entidad->id,
+        ]);
+
+        return Banca::factory()->create(['master_id' => $master->id]);
     }
 
     private function auditEvent(string $action): AuditEvent
@@ -42,7 +55,10 @@ class AuditoriaRolTest extends TestCase
     public function test_cambio_de_rol_registra_user_role_changed(): void
     {
         $actor = $this->superUser();
-        $target = User::factory()->withRole('taquilla')->create();
+        $banca = $this->bancaDelSuper($actor);
+        $target = User::factory()->withRole('taquilla')->create([
+            'banca_id' => $banca->id,
+        ]);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, [
@@ -96,6 +112,7 @@ class AuditoriaRolTest extends TestCase
     {
         $actor = $this->superUser();
         $target = User::factory()->withRole('master')->create();
+        $this->masterEntityFor($target);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, ['role' => 'master']);
@@ -116,7 +133,7 @@ class AuditoriaRolTest extends TestCase
     public function test_role_event_incluye_actor_target_before_after_y_scope(): void
     {
         $actor = $this->superUser();
-        $banca = Banca::factory()->create();
+        $banca = $this->bancaDelSuper($actor);
         $target = User::factory()->withRole('banca')->create([
             'banca_id' => $banca->id,
             'email' => 'target-auditado@test.com',

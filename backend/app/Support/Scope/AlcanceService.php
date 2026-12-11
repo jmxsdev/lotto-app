@@ -8,6 +8,7 @@ use App\Models\Banca;
 use App\Models\CierreCaja;
 use App\Models\Grupo;
 use App\Models\JuegoLimite;
+use App\Models\Master;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -66,9 +67,11 @@ final class AlcanceService
      */
     public const TICKETS = [
         Rol::Taquilla->value,
+        Rol::Agencia->value,
         Rol::Grupo->value,
         Rol::Banca->value,
         Rol::Master->value,
+        Rol::SuperMaster->value,
     ];
 
     /**
@@ -190,7 +193,7 @@ final class AlcanceService
                 fn (Builder $b) => $b->where('banca_id', $actor->banca_id)
             ),
             'master' => $this->aplicarMasterChainScope($q, $actor),
-            'super_master' => $q,
+            'super_master' => $this->aplicarSuperScope($q, $actor, 'taquilla.grupo.banca.master', true),
         };
     }
 
@@ -207,6 +210,10 @@ final class AlcanceService
 
         return match ($rol) {
             'taquilla' => $q->where('taquilla_id', $actor->taquilla_id),
+            'agencia' => $q->whereHas(
+                'taquilla',
+                fn (Builder $t) => $t->where('agencia_id', $actor->agencia_id)
+            ),
             'grupo' => $q->whereHas(
                 'taquilla.grupo',
                 fn (Builder $g) => $g->where('grupo_id', $actor->grupo_id)
@@ -216,7 +223,8 @@ final class AlcanceService
                 fn (Builder $b) => $b->where('banca_id', $actor->banca_id)
             ),
             'master' => $this->aplicarMasterChainScope($q, $actor),
-            default => $q,
+            'super_master' => $this->aplicarSuperScope($q, $actor, 'taquilla.grupo.banca.master', true),
+            default => $this->denegar('No autorizado.'),
         };
     }
 
@@ -236,9 +244,24 @@ final class AlcanceService
             $this->denegar('No autorizado.');
         }
 
-        // El histórico global (banca_id nulo) queda reservado a super_master.
+        // El histórico global (banca_id nulo) queda reservado a super_master;
+        // el resto se acota a las bancas de su árbol (D-02).
         if ($rol === 'super_master') {
-            return $q;
+            $superId = $this->superId($actor);
+
+            if ($superId === null) {
+                return $q->whereRaw('1=0');
+            }
+
+            return $q->where(function (Builder $query) use ($superId): void {
+                $query->whereNull('banca_id')
+                    ->orWhereIn(
+                        'banca_id',
+                        Banca::query()
+                            ->select('id')
+                            ->whereHas('master', fn (Builder $m) => $m->where('super_master_id', $superId)),
+                    );
+            });
         }
 
         $actorModel = $this->actorPuro($actor);
@@ -283,7 +306,7 @@ final class AlcanceService
         }
 
         if ($rol === 'super_master') {
-            return $q;
+            return $this->aplicarSuperScope($q, $actor, 'taquilla.grupo.banca.master', true);
         }
 
         if ($rol === 'master') {
@@ -359,7 +382,7 @@ final class AlcanceService
     private function aplicarRaizUsuario(Builder $q, User $actor, NodoId $raiz): Builder
     {
         return match ($raiz->nivel) {
-            Nivel::SuperMaster => $q->whereRaw('1=1'),
+            Nivel::SuperMaster => $this->aplicarUsuariosDeSuper($q, $actor),
             Nivel::Master => $this->aplicarUsuariosDeMaster($q, $actor),
             Nivel::Banca => $this->aplicarUsuariosDeBanca($q, $actor, $raiz->id),
             Nivel::Grupo => $this->aplicarUsuariosDeGrupo($q, $actor, $raiz->id),
@@ -423,6 +446,42 @@ final class AlcanceService
         });
     }
 
+    /**
+     * Usuarios del árbol del super: vínculos de entidad, operadores master y
+     * el propio super. Nunca `1=1`: sin operador el alcance es vacío.
+     */
+    private function aplicarUsuariosDeSuper(Builder $q, User $actor): Builder
+    {
+        $superId = $this->superId($actor);
+
+        if ($superId === null) {
+            return $q->whereRaw('1=0');
+        }
+
+        $bancas = Banca::query()->select('id')
+            ->whereHas('master', fn (Builder $m) => $m->where('super_master_id', $superId));
+        $grupos = Grupo::query()->select('id')
+            ->whereHas('banca.master', fn (Builder $m) => $m->where('super_master_id', $superId));
+        $agencias = Agencia::query()->select('id')
+            ->whereHas('grupo.banca.master', fn (Builder $m) => $m->where('super_master_id', $superId));
+        $taquillas = Taquilla::query()->select('id')
+            ->whereHas('grupo.banca.master', fn (Builder $m) => $m->where('super_master_id', $superId));
+        $masters = Master::query()->select('id')
+            ->where('super_master_id', $superId);
+
+        return $q->where(function (Builder $query) use ($actor, $bancas, $grupos, $agencias, $taquillas, $masters): void {
+            $query->whereKey($actor->id)
+                ->orWhereIn('banca_id', $bancas)
+                ->orWhereIn('grupo_id', $grupos)
+                ->orWhereIn('agencia_id', $agencias)
+                ->orWhereIn('taquilla_id', $taquillas)
+                ->orWhereHas(
+                    'operador',
+                    fn (Builder $o) => $o->where('entidad_tipo', 'master')->whereIn('entidad_id', $masters),
+                );
+        });
+    }
+
     private function alcanceDelActor(User $actor): ?Alcance
     {
         try {
@@ -445,7 +504,7 @@ final class AlcanceService
         }
 
         if ($rol === 'super_master') {
-            return $q;
+            return $this->aplicarUsuariosDeSuper($q, $actor);
         }
 
         if ($rol === 'master') {
@@ -626,6 +685,59 @@ final class AlcanceService
     }
 
     /**
+     * Id del nodo `SuperMaster` del actor, o null si no es super o no tiene
+     * operador activo. Sin raíz no hay árbol: el alcance es vacío.
+     */
+    private function superId(User $actor): ?int
+    {
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
+            return null;
+        }
+
+        foreach ($actorModel->raices() as $raiz) {
+            if ($raiz->nivel === Nivel::SuperMaster) {
+                return (int) $raiz->id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Acota una consulta al árbol del super usando la relación que termina en
+     * el nodo `Master` (por ejemplo `banca.master` o
+     * `taquilla.grupo.banca.master`).
+     */
+    private function aplicarSuperScope(
+        Builder $q,
+        User $actor,
+        string $relacion,
+        bool $incluirTaquillaEliminada = false,
+    ): Builder {
+        $superId = $this->superId($actor);
+
+        if ($superId === null) {
+            return $q->whereRaw('1=0');
+        }
+
+        if ($incluirTaquillaEliminada && str_starts_with($relacion, 'taquilla.')) {
+            $resto = substr($relacion, strlen('taquilla.'));
+
+            return $q->whereHas('taquilla', function (Builder $t) use ($superId, $resto): void {
+                $t->withTrashed()
+                    ->whereHas($resto, fn (Builder $m) => $m->where('super_master_id', $superId));
+            });
+        }
+
+        return $q->whereHas(
+            $relacion,
+            fn (Builder $m) => $m->where('super_master_id', $superId),
+        );
+    }
+
+    /**
      * Actor puro con raíces efectivas, o null si no se puede resolver.
      */
     private function actorPuro(User $actor): ?Actor
@@ -733,7 +845,10 @@ final class AlcanceService
         }
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $taquilla->grupo?->banca?->master?->super_master_id === $superId;
         }
 
         $bancaId = $taquilla->grupo?->banca_id;
@@ -828,9 +943,17 @@ final class AlcanceService
                 $query->where('agencia_id', $actor->agencia_id);
             }
         } elseif ($actor->hasRole('super_master')) {
-            // Sin filtro: super_master ve todas las entidades del tipo.
-            // Es una rama explícita para que ningún rol desconocido herede
-            // "todas".
+            $superId = $this->superId($actor);
+
+            if ($superId === null) {
+                $query->whereRaw('1=0');
+            } elseif ($tipo === 'banca') {
+                $query->whereHas('master', fn ($q) => $q->where('super_master_id', $superId));
+            } elseif ($tipo === 'grupo') {
+                $query->whereHas('banca.master', fn ($q) => $q->where('super_master_id', $superId));
+            } else {
+                $query->whereHas('grupo.banca.master', fn ($q) => $q->where('super_master_id', $superId));
+            }
         } else {
             // Rol ausente o fuera de catálogo: fail-closed.
             return collect();
@@ -881,7 +1004,13 @@ final class AlcanceService
             }
 
             if ($actor->hasRole('super_master')) {
-                return Banca::pluck('id');
+                $superId = $this->superId($actor);
+
+                return $superId === null
+                    ? collect()
+                    : Banca::query()
+                        ->whereHas('master', fn ($q) => $q->where('super_master_id', $superId))
+                        ->pluck('id');
             }
 
             // Rol ausente o fuera de catálogo: fail-closed (REQ-4).
@@ -890,7 +1019,13 @@ final class AlcanceService
 
         if ($singular === 'grupo') {
             if ($actor->hasRole('super_master')) {
-                return Grupo::pluck('id');
+                $superId = $this->superId($actor);
+
+                return $superId === null
+                    ? collect()
+                    : Grupo::query()
+                        ->whereHas('banca.master', fn ($q) => $q->where('super_master_id', $superId))
+                        ->pluck('id');
             }
 
             if ($actor->hasRole('master')) {
@@ -917,7 +1052,13 @@ final class AlcanceService
 
         // taquilla
         if ($actor->hasRole('super_master')) {
-            return Taquilla::pluck('id');
+            $superId = $this->superId($actor);
+
+            return $superId === null
+                ? collect()
+                : Taquilla::query()
+                    ->whereHas('grupo.banca.master', fn ($q) => $q->where('super_master_id', $superId))
+                    ->pluck('id');
         }
 
         if ($actor->hasRole('master')) {
@@ -967,8 +1108,13 @@ final class AlcanceService
 
             foreach ($actorModel->raices() as $raiz) {
                 if ($raiz->nivel === Nivel::SuperMaster) {
-                    // Contrato de comisiones: super_master no lleva filtro.
-                    return null;
+                    $ids = $ids->merge(
+                        Banca::query()
+                            ->whereHas('master', fn ($q) => $q->where('super_master_id', $raiz->id))
+                            ->pluck('id'),
+                    );
+
+                    continue;
                 }
 
                 if ($raiz->nivel === Nivel::Master) {
@@ -998,7 +1144,14 @@ final class AlcanceService
         }
 
         if ($actor->hasRole('super_master')) {
-            return null;
+            $superId = $this->superId($actor);
+
+            return $superId === null
+                ? []
+                : Banca::query()
+                    ->whereHas('master', fn ($q) => $q->where('super_master_id', $superId))
+                    ->pluck('id')
+                    ->all();
         }
 
         $this->denegar('No autorizado: rol sin alcance de comisiones.');
@@ -1031,7 +1184,7 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return $q;
+            return $this->aplicarSuperScope($q, $actor, 'master');
         }
 
         if ($rol === 'master') {
@@ -1054,7 +1207,7 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return $q;
+            return $this->aplicarSuperScope($q, $actor, 'banca.master');
         }
 
         if ($rol === 'master') {
@@ -1085,7 +1238,7 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return $q;
+            return $this->aplicarSuperScope($q, $actor, 'grupo.banca.master');
         }
 
         if ($rol === 'master') {
@@ -1127,7 +1280,7 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return $q;
+            return $this->aplicarSuperScope($q, $actor, 'grupo.banca.master');
         }
 
         if ($rol === 'master') {
@@ -1169,7 +1322,7 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::LIMITES);
 
         if ($rol === 'super_master') {
-            return $q;
+            return $this->aplicarSuperScope($q, $actor, 'banca.master');
         }
 
         if ($rol === 'master') {
@@ -1224,7 +1377,10 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->master?->super_master_id === $superId;
         }
 
         if ($rol === 'master') {
@@ -1246,7 +1402,10 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->banca?->master?->super_master_id === $superId;
         }
 
         if ($rol === 'master') {
@@ -1276,7 +1435,10 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->grupo?->banca?->master?->super_master_id === $superId;
         }
 
         if ($rol === 'master') {
@@ -1312,7 +1474,10 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->grupo?->banca?->master?->super_master_id === $superId;
         }
 
         $bancaId = $modelo->grupo?->banca_id;
@@ -1375,7 +1540,10 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::LIMITES);
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->banca?->master?->super_master_id === $superId;
         }
 
         if ($rol === 'master') {
@@ -1433,7 +1601,10 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::POLICY);
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->taquilla?->grupo?->banca?->master?->super_master_id === $superId;
         }
 
         $taquilla = $modelo->taquilla;
@@ -1482,10 +1653,9 @@ final class AlcanceService
 
         $rol = $this->primerRol($actor, self::TICKETS);
 
-        // Paridad con TicketController::show: agencia y super_master no tienen
-        // rama de restricción y conservan acceso.
+        // Sin rol no hay árbol: fail-closed (D-03).
         if ($rol === null) {
-            return true;
+            return false;
         }
 
         return $this->visibilidadDeRecurso($actor, $modelo)
@@ -1501,7 +1671,14 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::TICKETS);
 
         if ($rol === null) {
-            return true;
+            return false;
+        }
+
+        if ($rol === 'super_master') {
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->taquilla?->grupo?->banca?->master?->super_master_id === $superId;
         }
 
         $taquilla = $modelo->taquilla;
@@ -1512,6 +1689,11 @@ final class AlcanceService
 
         if (! $taquilla) {
             return false;
+        }
+
+        if ($rol === 'agencia') {
+            return $actor->agencia_id !== null
+                && (int) $taquilla->agencia_id === (int) $actor->agencia_id;
         }
 
         if ($rol === 'grupo') {
@@ -1548,7 +1730,10 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->taquilla?->grupo?->banca?->master?->super_master_id === $superId;
         }
 
         $taquilla = $modelo->taquilla;
@@ -1597,7 +1782,10 @@ final class AlcanceService
         }
 
         if ($actor->hasRole('super_master')) {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->master?->super_master_id === $superId;
         }
 
         // La banca sin operador conserva la autogestión de su propia ficha
@@ -1617,9 +1805,11 @@ final class AlcanceService
         }
 
         $rol = $this->primerRol($actor, self::ENTIDADES);
+        $superId = $this->superId($actor);
 
         return match ($rol) {
-            'super_master' => true,
+            'super_master' => $superId !== null
+                && (int) $modelo->banca?->master?->super_master_id === $superId,
             'master' => $modelo->banca_id !== null
                 && $actor->masterCanAccessBanca((int) $modelo->banca_id),
             'banca' => $actor->banca_id !== null
@@ -1638,9 +1828,11 @@ final class AlcanceService
 
         $rol = $this->primerRol($actor, self::ENTIDADES);
         $bancaId = $modelo->grupo?->banca_id;
+        $superId = $this->superId($actor);
 
         return match ($rol) {
-            'super_master' => true,
+            'super_master' => $superId !== null
+                && (int) $modelo->grupo?->banca?->master?->super_master_id === $superId,
             'master' => $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId),
             'banca' => $actor->banca_id !== null
                 && (int) $actor->banca_id === (int) $bancaId,
@@ -1662,7 +1854,10 @@ final class AlcanceService
         $bancaId = $modelo->grupo?->banca_id;
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->grupo?->banca?->master?->super_master_id === $superId;
         }
 
         if ($rol === 'master') {
@@ -1702,7 +1897,10 @@ final class AlcanceService
         $rol = $this->primerRol($actor, self::LIMITES);
 
         if ($rol === 'super_master') {
-            return true;
+            $superId = $this->superId($actor);
+
+            return $superId !== null
+                && (int) $modelo->banca?->master?->super_master_id === $superId;
         }
 
         if ($rol === 'master') {
