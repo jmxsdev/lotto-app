@@ -120,6 +120,14 @@ class BancaController extends Controller
                 'municipio' => $request->municipio,
             ]);
 
+            // La configuración inicial también se sincroniza y valida contra
+            // el padre efectivo; si supera el techo, la transacción revierte.
+            $this->configuracion->guardarLegacy('banca', $banca, array_filter([
+                'monedas_permitidas' => $request->input('monedas_permitidas'),
+                'vigencia_premios' => $request->input('vigencia_premios'),
+                'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
+            ], static fn (mixed $valor): bool => $valor !== null), $authUser);
+
             // P1 best-effort: creation evidence never blocks the entity.
             $this->audit->record(AuditAction::BancaCreated, (new AuditEventData(
                 action: AuditAction::BancaCreated,

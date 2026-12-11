@@ -120,8 +120,9 @@ que se corrigieron en el mismo lote:
 - **R2 bypass de límites:** `PUT /limites/{juego}` rechaza un `juego_id`
   distinto en el cuerpo; schema y restrictividad usan el juego de la ruta.
 - **R3 configuración legacy:** `guardarLegacy()` valida contra el padre
-  efectivo, sincroniza `configuraciones_entidad` y aplica cascada B; una
-  edición legacy ya no es una segunda fuente de verdad.
+  efectivo, sincroniza `configuraciones_entidad` y aplica cascada B tanto en
+  altas como en ediciones; los stores dejaron de validar contra columnas
+  legacy. Una escritura legacy ya no es una segunda fuente de verdad.
 - **R4 contador simétrico:** la reversión solo resta cuando el límite tenía
   `limite_maximo`, igual que la venta.
 - **R5 permisos:** `manage_clave_cierre` es el gate de las mutaciones de clave
@@ -141,6 +142,8 @@ que se corrigieron en el mismo lote:
   0 fallos**; kernel **`113/113`**; panel build verde (28 páginas).
 - Run final con la segunda pasada de auditoría: **`1912/1912 tests`,
   `12,287 assertions`, 0 fallos**; kernel **`118/118`**; panel build verde.
+- Run final con R3 en altas: **`1916/1916 tests`, `12,310 assertions`, 0 fallos**;
+  kernel **`118/118`**; panel build verde.
 
 ## Lección de fixture
 

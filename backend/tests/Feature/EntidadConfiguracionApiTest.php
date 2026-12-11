@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\ConfiguracionEntidad;
 use App\Models\Grupo;
@@ -150,6 +151,132 @@ final class EntidadConfiguracionApiTest extends TestCase
             'entidad_id' => $banca->id,
             'clave' => 'vigencia_premios',
         ]);
+    }
+
+    public function test_alta_de_banca_sincroniza_configuracion_y_la_lectura_efectiva(): void
+    {
+        $master = User::where('email', 'master@lotto.com')->firstOrFail();
+
+        $this->actingAs($master, 'sanctum')
+            ->postJson('/api/v1/bancas', [
+                'name' => 'Banca Alta Config',
+                'code' => 'BAC01',
+                'monedas_permitidas' => ['bs' => true, 'usd' => false],
+                'vigencia_premios' => 10,
+                'tiempo_eliminacion' => 5,
+                'user_name' => 'Banca Alta',
+                'user_email' => 'banca-alta@lotto.com',
+                'user_password' => 'password123',
+                'reason_code' => 'business_decision',
+            ])
+            ->assertCreated();
+
+        $banca = Banca::where('code', 'BAC01')->firstOrFail();
+
+        $this->assertDatabaseHas('configuraciones_entidad', [
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'clave' => 'vigencia_premios',
+        ]);
+
+        $config = app(ConfiguracionEntidadService::class)->obtener('banca', $banca);
+
+        $this->assertSame(10, (int) $config['efectiva']['vigencia_premios']['valor']);
+        $this->assertSame('propio', $config['efectiva']['vigencia_premios']['origen']);
+        $this->assertSame(5, (int) $config['efectiva']['tiempo_eliminacion']['valor']);
+        $this->assertSame(['bs' => true, 'usd' => false], $config['efectiva']['monedas_permitidas']['valor']);
+    }
+
+    public function test_alta_de_banca_no_puede_superar_la_vigencia_efectiva_del_master(): void
+    {
+        $master = User::where('email', 'master@lotto.com')->firstOrFail();
+        $masterEntity = $master->operador->entidad;
+
+        ConfiguracionEntidad::create([
+            'entidad_tipo' => 'master',
+            'entidad_id' => $masterEntity->id,
+            'clave' => 'vigencia_premios',
+            'valor' => 20,
+        ]);
+
+        $this->actingAs($master, 'sanctum')
+            ->postJson('/api/v1/bancas', [
+                'name' => 'Banca Alta Exceso',
+                'code' => 'BAC02',
+                'vigencia_premios' => 30,
+                'user_name' => 'Banca Exceso',
+                'user_email' => 'banca-exceso@lotto.com',
+                'user_password' => 'password123',
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('vigencia_premios');
+
+        $this->assertDatabaseMissing('bancas', ['code' => 'BAC02']);
+        $this->assertDatabaseMissing('configuraciones_entidad', [
+            'entidad_tipo' => 'banca',
+            'clave' => 'vigencia_premios',
+        ]);
+    }
+
+    public function test_alta_de_grupo_no_puede_superar_la_vigencia_efectiva_de_la_banca(): void
+    {
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $bancaUser = User::where('email', 'banca@lotto.com')->firstOrFail();
+
+        ConfiguracionEntidad::create([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'clave' => 'vigencia_premios',
+            'valor' => 20,
+        ]);
+
+        $this->actingAs($bancaUser, 'sanctum')
+            ->postJson('/api/v1/grupos', [
+                'name' => 'Grupo Alta Exceso',
+                'code' => 'GAC02',
+                'banca_id' => $banca->id,
+                'vigencia_premios' => 30,
+                'user_name' => 'Grupo Exceso',
+                'user_email' => 'grupo-exceso-alta@lotto.com',
+                'user_password' => 'password123',
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('vigencia_premios');
+
+        $this->assertDatabaseMissing('grupos', ['code' => 'GAC02']);
+    }
+
+    public function test_alta_de_taquilla_no_puede_superar_el_tiempo_efectivo_del_grupo(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $grupo = Grupo::where('code', 'GT001')->firstOrFail();
+        $agencia = Agencia::where('code', 'LT001')->firstOrFail();
+
+        ConfiguracionEntidad::create([
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
+            'clave' => 'tiempo_eliminacion',
+            'valor' => 10,
+        ]);
+
+        $this->actingAs($super, 'sanctum')
+            ->postJson('/api/v1/taquillas', [
+                'name' => 'Taquilla Alta Exceso',
+                'code' => 'TAC02',
+                'grupo_id' => $grupo->id,
+                'agencia_id' => $agencia->id,
+                'tiempo_eliminacion' => 15,
+                'user_name' => 'Taquilla Exceso',
+                'user_email' => 'taquilla-exceso-alta@lotto.com',
+                'user_password' => 'password123',
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tiempo_eliminacion');
+
+        $this->assertDatabaseMissing('taquillas', ['code' => 'TAC02']);
     }
 
     public function test_grupo_no_puede_habilitar_una_moneda_que_la_banca_no_permite(): void

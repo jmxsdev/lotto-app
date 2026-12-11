@@ -17,6 +17,7 @@ use Lotto\Kernel\Configuracion\Domain\CascadaConfiguracion;
 use Lotto\Kernel\Configuracion\Domain\ConfiguracionNodo;
 use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
 use Lotto\Kernel\Configuracion\Domain\ResolutorConfiguracion;
+use Lotto\Kernel\Configuracion\Domain\ResultadoConfiguracion;
 use Lotto\Kernel\Identidad\Domain\Nivel;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
@@ -166,7 +167,7 @@ final class ConfiguracionEntidadService
             );
 
             if (! $resultado->esPermitido()) {
-                $errores[$clave] = $resultado->errores['valor'] ?? 'Valor inválido.';
+                $errores[$clave] = $this->mensajeValidacion($tipo, $clave, $valor, $resultado);
             }
         }
 
@@ -391,6 +392,34 @@ final class ConfiguracionEntidadService
             ))
             ->pluck('valor', 'clave')
             ->all();
+    }
+
+    private function mensajeValidacion(
+        string $tipo,
+        string $clave,
+        mixed $valor,
+        ResultadoConfiguracion $resultado,
+    ): string {
+        $sujeto = match ($tipo) {
+            'banca' => 'La banca',
+            'grupo' => 'El grupo',
+            'taquilla' => 'La taquilla',
+            default => ucfirst($tipo),
+        };
+
+        $de = match ($tipo) {
+            'banca' => 'de la banca',
+            'grupo' => 'del grupo',
+            'taquilla' => 'de la taquilla',
+            default => "de {$tipo}",
+        };
+
+        return match ($clave) {
+            ParametroConfiguracion::VigenciaPremios->value => "La vigencia de premios {$de} ({$valor} días) no puede ser mayor que la del nivel superior ({$resultado->valorPadre} días). La jerarquía inferior solo puede acortar el plazo.",
+            ParametroConfiguracion::TiempoEliminacion->value => "El tiempo máximo {$de} ({$valor} minutos) no puede ser mayor que el del nivel superior ({$resultado->valorPadre} minutos). La jerarquía inferior solo puede acortar el plazo.",
+            ParametroConfiguracion::MonedasPermitidas->value => "{$sujeto} no puede habilitar una moneda que el nivel superior ha deshabilitado. La jerarquía inferior solo puede restringir, no expandir.",
+            default => $resultado->errores['valor'] ?? 'Valor inválido.',
+        };
     }
 
     /**

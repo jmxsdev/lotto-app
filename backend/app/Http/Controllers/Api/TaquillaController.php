@@ -146,12 +146,6 @@ class TaquillaController extends Controller
             abort(422, 'El grupo no tiene una banca válida.');
         }
 
-        // Validar vigencia_premios contra el grupo (más restrictivo)
-        $this->validarVigenciaContraParent($grupo, $request);
-
-        // Validar tiempo_eliminacion contra el grupo/banca (más restrictivo: no puede alargar la ventana)
-        $this->validarTiempoEliminacionContraParent($grupo, $request);
-
         // La API genera SIEMPRE el código de activación en servidor (P7):
         // cualquier valor enviado por el cliente se ignora. El panel enviaba
         // códigos hardcodeados que ya existían en prod → colisión de unique
@@ -183,6 +177,13 @@ class TaquillaController extends Controller
                 'estado' => $request->estado,
                 'municipio' => $request->municipio,
             ]);
+
+            // La configuración inicial también se sincroniza y valida contra
+            // el padre efectivo; si supera el techo, la transacción revierte.
+            $this->configuracion->guardarLegacy('taquilla', $taquilla, array_filter([
+                'vigencia_premios' => $request->input('vigencia_premios'),
+                'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
+            ], static fn (mixed $valor): bool => $valor !== null), $user);
 
             $userCreado = User::create([
                 'created_by' => $user->id,
@@ -288,18 +289,6 @@ class TaquillaController extends Controller
             // El local debe pertenecer al grupo efectivo (el indicado o el actual)
             $grupoEfectivo = $request->filled('grupo_id') ? (int) $request->grupo_id : (int) $taquilla->grupo_id;
             $this->validarLocalPerteneceAlGrupo($request->input('agencia_id'), $grupoEfectivo);
-        }
-
-        // Validar vigencia_premios contra el grupo padre
-        if ($request->has('vigencia_premios')) {
-            $grupo = $taquilla->grupo;
-            $this->validarVigenciaContraParent($grupo, $request);
-        }
-
-        // Validar tiempo_eliminacion contra el grupo padre
-        if ($request->has('tiempo_eliminacion')) {
-            $grupo = $taquilla->grupo;
-            $this->validarTiempoEliminacionContraParent($grupo, $request);
         }
 
         $data = $request->only(['name', 'code', 'grupo_id', 'mac_address', 'activation_code', 'active', 'vigencia_premios', 'tiempo_eliminacion', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
@@ -533,66 +522,11 @@ class TaquillaController extends Controller
      * Validar que la vigencia_premios de la taquilla no exceda la del grupo.
      * El nivel hijo solo puede ser más restrictivo (menor o igual).
      */
-    private function validarVigenciaContraParent(?Grupo $grupo, Request $request): void
-    {
-        // El grupo padre puede resolver null si fue soft-deleted (update).
-        // Sin grupo no hay contra qué validar: error HTTP limpio, no TypeError.
-        if ($grupo === null) {
-            abort(422, 'El grupo asociado a la taquilla no existe o fue eliminado.');
-        }
-
-        if ($request->vigencia_premios === null) {
-            return;
-        }
-
-        $grupoVigencia = $grupo->vigencia_premios;
-        if ($grupoVigencia !== null && $request->vigencia_premios > $grupoVigencia) {
-            abort(422, json_encode([
-                'message' => "La vigencia de premios de la taquilla ({$request->vigencia_premios} días) no puede ser mayor que la del grupo ({$grupoVigencia} días). La jerarquía inferior solo puede acortar el plazo.",
-            ]));
-        }
-
-        // También validar contra banca (si el grupo no tiene vigencia configurada)
-        if ($grupoVigencia === null) {
-            $bancaVigencia = $grupo->banca?->vigencia_premios;
-            if ($bancaVigencia !== null && $request->vigencia_premios > $bancaVigencia) {
-                abort(422, json_encode([
-                    'message' => "La vigencia de premios de la taquilla ({$request->vigencia_premios} días) no puede ser mayor que la de la banca ({$bancaVigencia} días). La jerarquía inferior solo puede acortar el plazo.",
-                ]));
-            }
-        }
-    }
 
     /**
      * Validar que el tiempo_eliminacion de la taquilla no exceda el efectivo del grupo/banca.
      * El nivel hijo solo puede acortar la ventana (más restrictivo).
      */
-    private function validarTiempoEliminacionContraParent(?Grupo $grupo, Request $request): void
-    {
-        // El grupo padre puede resolver null si fue soft-deleted (update).
-        // Sin grupo no hay contra qué validar: error HTTP limpio, no TypeError.
-        if ($grupo === null) {
-            abort(422, 'El grupo asociado a la taquilla no existe o fue eliminado.');
-        }
-
-        if ($request->tiempo_eliminacion === null) {
-            return;
-        }
-
-        $grupoTiempo = $grupo->tiempo_eliminacion;
-        if ($grupoTiempo !== null && $request->tiempo_eliminacion > $grupoTiempo) {
-            abort(422, "El tiempo máximo de la taquilla ({$request->tiempo_eliminacion} minutos) no puede ser mayor que el del grupo ({$grupoTiempo} minutos). La jerarquía inferior solo puede acortar el plazo.");
-        }
-
-        // También validar contra banca (si el grupo no tiene tiempo configurado)
-        if ($grupoTiempo === null) {
-            $bancaTiempo = $grupo->banca?->tiempo_eliminacion ?? 5;
-            if ($request->tiempo_eliminacion > $bancaTiempo) {
-                abort(422, "El tiempo máximo de la taquilla ({$request->tiempo_eliminacion} minutos) no puede ser mayor que el de la banca ({$bancaTiempo} minutos). La jerarquía inferior solo puede acortar el plazo.");
-            }
-        }
-    }
-
     private function authorizeGrupoAccess($user, $grupoId)
     {
         $grupo = Grupo::find($grupoId);

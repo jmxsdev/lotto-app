@@ -96,39 +96,6 @@ class GrupoController extends Controller
         // Verificar que el usuario tenga acceso a la banca
         $this->authorizeBancaAccess($user, $request->banca_id);
 
-        // Validar monedas_permitidas contra la banca
-        if ($request->has('monedas_permitidas')) {
-            $banca = Banca::find($request->banca_id);
-            $bancaMonedas = $banca?->monedas_permitidas;
-            if (! $this->validarMonedasContraParent($bancaMonedas, $request->monedas_permitidas)) {
-                return response()->json([
-                    'message' => 'El grupo no puede habilitar una moneda que la banca ha deshabilitado. La jerarquía inferior solo puede restringir, no expandir.',
-                ], 422);
-            }
-        }
-
-        // Validar vigencia_premios contra la banca (más restrictivo)
-        if ($request->has('vigencia_premios') && $request->vigencia_premios !== null) {
-            $banca = Banca::find($request->banca_id);
-            $bancaVigencia = $banca?->vigencia_premios;
-            if ($bancaVigencia !== null && $request->vigencia_premios > $bancaVigencia) {
-                return response()->json([
-                    'message' => 'La vigencia de premios del grupo no puede ser mayor que la de la banca ('.$bancaVigencia.' días).',
-                ], 422);
-            }
-        }
-
-        // Validar tiempo_eliminacion contra la banca (más restrictivo: no puede alargar la ventana)
-        if ($request->has('tiempo_eliminacion') && $request->tiempo_eliminacion !== null) {
-            $banca = Banca::find($request->banca_id);
-            $bancaTiempo = $banca?->tiempo_eliminacion ?? 5;
-            if ($request->tiempo_eliminacion > $bancaTiempo) {
-                return response()->json([
-                    'message' => "El tiempo máximo del grupo no puede ser mayor que el de la banca ({$bancaTiempo} minutos). La jerarquía inferior solo puede acortar el plazo.",
-                ], 422);
-            }
-        }
-
         $grupo = null;
         $userCreado = null;
         [$reason, $reasonText] = $this->auditReason($request);
@@ -150,6 +117,14 @@ class GrupoController extends Controller
                 'estado' => $request->estado,
                 'municipio' => $request->municipio,
             ]);
+
+            // La configuración inicial también se sincroniza y valida contra
+            // el padre efectivo; si supera el techo, la transacción revierte.
+            $this->configuracion->guardarLegacy('grupo', $grupo, array_filter([
+                'monedas_permitidas' => $request->input('monedas_permitidas'),
+                'vigencia_premios' => $request->input('vigencia_premios'),
+                'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
+            ], static fn (mixed $valor): bool => $valor !== null), $user);
 
             // P1 best-effort: creation evidence never blocks the entity.
             $this->audit->record(AuditAction::GrupoCreated, (new AuditEventData(
@@ -241,38 +216,6 @@ class GrupoController extends Controller
 
         if ($request->has('banca_id')) {
             $this->authorizeBancaAccess($user, $request->banca_id);
-        }
-
-        // Validar monedas_permitidas contra la banca
-        if ($request->has('monedas_permitidas')) {
-            $bancaMonedas = $grupo->banca?->monedas_permitidas;
-            if (! $this->validarMonedasContraParent($bancaMonedas, $request->monedas_permitidas)) {
-                return response()->json([
-                    'message' => 'El grupo no puede habilitar una moneda que la banca ha deshabilitado. La jerarquía inferior solo puede restringir, no expandir.',
-                ], 422);
-            }
-        }
-
-        // Validar vigencia_premios contra la banca (más restrictivo)
-        if ($request->has('vigencia_premios')) {
-            $bancaVigencia = $grupo->banca?->vigencia_premios;
-            if ($bancaVigencia !== null && $request->vigencia_premios !== null) {
-                if ($request->vigencia_premios > $bancaVigencia) {
-                    return response()->json([
-                        'message' => 'La vigencia de premios del grupo no puede ser mayor que la de la banca ('.$bancaVigencia.' días).',
-                    ], 422);
-                }
-            }
-        }
-
-        // Validar tiempo_eliminacion contra la banca (más restrictivo: no puede alargar la ventana)
-        if ($request->has('tiempo_eliminacion') && $request->tiempo_eliminacion !== null) {
-            $bancaTiempo = $grupo->banca?->tiempo_eliminacion ?? 5;
-            if ($request->tiempo_eliminacion > $bancaTiempo) {
-                return response()->json([
-                    'message' => "El tiempo máximo del grupo no puede ser mayor que el de la banca ({$bancaTiempo} minutos). La jerarquía inferior solo puede acortar el plazo.",
-                ], 422);
-            }
         }
 
         $data = $request->only(['name', 'code', 'banca_id', 'active', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
@@ -458,25 +401,6 @@ class GrupoController extends Controller
      * Validar que las monedas del grupo no habiliten una moneda
      * que la banca tiene deshabilitada.
      */
-    private function validarMonedasContraParent(?array $bancaMonedas, array $grupoMonedas): bool
-    {
-        $bancaBs = $bancaMonedas['bs'] ?? true;
-        $bancaUsd = $bancaMonedas['usd'] ?? true;
-        $grupoBs = $grupoMonedas['bs'] ?? true;
-        $grupoUsd = $grupoMonedas['usd'] ?? true;
-
-        // Si la banca tiene BS explícitamente deshabilitado, el grupo no puede habilitarlo
-        if (! $bancaBs && $grupoBs) {
-            return false;
-        }
-
-        // Si la banca tiene USD explícitamente deshabilitado, el grupo no puede habilitarlo
-        if (! $bancaUsd && $grupoUsd) {
-            return false;
-        }
-
-        return true;
-    }
 
     // --- Métodos de autorización ---
 

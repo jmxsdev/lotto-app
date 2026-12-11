@@ -155,8 +155,12 @@ class EliminacionApuestasTest extends TestCase
                 'user_password' => 'password123',
             ]);
 
-        $response->assertStatus(422);
-        $this->assertStringContainsString('no puede ser mayor', $response->json('message'));
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('tiempo_eliminacion');
+        $this->assertStringContainsString(
+            'no puede ser mayor',
+            (string) $response->json('errors.tiempo_eliminacion.0'),
+        );
     }
 
     public function test_taquilla_no_puede_exceder_tiempo_del_grupo()
@@ -177,8 +181,12 @@ class EliminacionApuestasTest extends TestCase
                 'user_password' => 'password123',
             ]);
 
-        $response->assertStatus(422);
-        $this->assertStringContainsString('no puede ser mayor', $response->json('message'));
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('tiempo_eliminacion');
+        $this->assertStringContainsString(
+            'no puede ser mayor',
+            (string) $response->json('errors.tiempo_eliminacion.0'),
+        );
     }
 
     public function test_apuesta_dentro_ventana_se_puede_eliminar()

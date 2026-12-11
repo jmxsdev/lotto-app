@@ -86,7 +86,7 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 | **F3b-06c** | Contador A integrado al flujo de venta dentro de la misma transacción |
 
 > Estado: implementación completa y suite de cierre verde (Paratest
-> 1912/1912, kernel 118/118, panel build). Los fixes de auditoría se
+> 1916/1916, kernel 118/118, panel build). Los fixes de auditoría se
 > registraron en [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 
 ## Auditoría de cierre (2026-12-10)
