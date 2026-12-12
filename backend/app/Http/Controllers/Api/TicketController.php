@@ -16,7 +16,6 @@ use App\Services\TicketAnulacionService;
 use App\Support\Scope\AlcanceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Lotto\Kernel\Identidad\Domain\Rol;
 
@@ -176,38 +175,45 @@ class TicketController extends Controller
         }
 
         try {
-            $ticket = DB::transaction(function () use ($request, $user) {
-                $ticket = Ticket::create([
-                    'taquilla_id' => $user->taquilla_id,
-                    'total_bs' => 0,
-                    'total_usd' => 0,
-                    'estado' => 'pendiente',
-                ]);
+            // La transacción del ticket comienza con el lock puro de la banca
+            // de la taquilla (helper con reintento): las líneas usan
+            // createApuesta dentro de esta misma transacción y verificarán el
+            // lock en su savepoint, sin volver a resolver la cadena antes.
+            $ticket = $this->apuestaService->conBancaDeVentaBloqueada(
+                (int) $user->taquilla_id,
+                function () use ($request, $user) {
+                    $ticket = Ticket::create([
+                        'taquilla_id' => $user->taquilla_id,
+                        'total_bs' => 0,
+                        'total_usd' => 0,
+                        'estado' => 'pendiente',
+                    ]);
 
-                $totalBs = 0;
-                $totalUsd = 0;
+                    $totalBs = 0;
+                    $totalUsd = 0;
 
-                foreach ($request->lines as $line) {
-                    $line['metodo_pago'] = $request->input('metodo_pago');
+                    foreach ($request->lines as $line) {
+                        $line['metodo_pago'] = $request->input('metodo_pago');
 
-                    $apuesta = $this->apuestaService->createApuesta(
-                        $line,
-                        $user->taquilla_id,
-                        $user->id,
-                        $ticket->id
-                    );
+                        $apuesta = $this->apuestaService->createApuesta(
+                            $line,
+                            $user->taquilla_id,
+                            $user->id,
+                            $ticket->id
+                        );
 
-                    $totalBs += (float) ($line['amount_bs'] ?? 0);
-                    $totalUsd += (float) ($line['amount_usd'] ?? 0);
-                }
+                        $totalBs += (float) ($line['amount_bs'] ?? 0);
+                        $totalUsd += (float) ($line['amount_usd'] ?? 0);
+                    }
 
-                $ticket->update([
-                    'total_bs' => $totalBs,
-                    'total_usd' => $totalUsd,
-                ]);
+                    $ticket->update([
+                        'total_bs' => $totalBs,
+                        'total_usd' => $totalUsd,
+                    ]);
 
-                return $ticket;
-            });
+                    return $ticket;
+                },
+            );
 
             return response()->json([
                 'message' => 'Ticket creado exitosamente.',

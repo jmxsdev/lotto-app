@@ -215,6 +215,50 @@ final class ConfiguracionEntidadService
     }
 
     /**
+     * Validación de solo lectura: ¿los overrides propios de la entidad caben
+     * dentro de la configuración efectiva de su NUEVO padre?
+     *
+     * Se usa en el movimiento de entidades (S7/S12). La cadena se arma con
+     * una copia en memoria de la entidad con los padres destino ya aplicados,
+     * de modo que no se muta nada antes de validar.
+     *
+     * @param  array<string, mixed>  $cambios
+     *
+     * @throws ValidationException
+     */
+    public function validarTraslado(string $tipo, Model $entidad, array $cambios): void
+    {
+        if ($cambios === []) {
+            return;
+        }
+
+        $copia = clone $entidad;
+        $copia->forceFill($cambios);
+        $copia->unsetRelations();
+
+        $nodos = $this->nodos($tipo, $copia);
+        $errores = [];
+
+        foreach ($this->valoresDe($copia) as $clave => $valor) {
+            $parametro = ParametroConfiguracion::tryFrom($clave);
+
+            if ($parametro === null || ! in_array($parametro, self::PARAMETROS_ENTIDAD, true)) {
+                continue;
+            }
+
+            $resultado = $this->resolutor->validarOverride($nodos, $parametro, $valor);
+
+            if (! $resultado->esPermitido()) {
+                $errores[$clave] = $this->mensajeValidacion($tipo, $clave, $valor, $resultado);
+            }
+        }
+
+        if ($errores !== []) {
+            throw ValidationException::withMessages($errores);
+        }
+    }
+
+    /**
      * @return ConfiguracionNodo[]
      */
     private function nodos(string $tipo, Model $entidad): array

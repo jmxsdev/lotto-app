@@ -166,6 +166,10 @@ class ApuestaService
      */
     public function revertirContadores(Apuesta $apuesta): void
     {
+        // Misma mantención que la venta: la anulación se serializa contra un
+        // move del subárbol y decrementa la cadena vigente al commitear.
+        $this->bloquearBancaDeVenta((int) $apuesta->taquilla_id);
+
         $objetivos = $this->objetivosContadores((int) $apuesta->taquilla_id);
 
         if ($objetivos === []) {
@@ -268,6 +272,96 @@ class ApuestaService
         usort($objetivos, fn (array $a, array $b): int => [$a['tipo'], $a['id']] <=> [$b['tipo'], $b['id']]);
 
         return $objetivos;
+    }
+
+    /**
+     * Banca actual de una taquilla (taquilla → grupo → banca), con una
+     * lectura NORMAL. Debe invocarse FUERA de la transacción de la venta:
+     * resuelve qué fila bloquear sin fijar antes el snapshot consistente.
+     */
+    public function bancaDeTaquilla(int $taquillaId): ?int
+    {
+        if ($taquillaId <= 0) {
+            return null;
+        }
+
+        $bancaId = DB::table('taquillas')
+            ->join('grupos', 'grupos.id', '=', 'taquillas.grupo_id')
+            ->where('taquillas.id', $taquillaId)
+            ->value('grupos.banca_id');
+
+        return $bancaId !== null ? (int) $bancaId : null;
+    }
+
+    /**
+     * Lock de mantenimiento COMPARTIDO de la banca de una taquilla.
+     *
+     * La PRIMERA sentencia de la transacción debe ser el lock PURO
+     * (`select id from bancas where id = ? for share`, sin joins): un join
+     * leería grupos/taquillas bajo el snapshot pre-move y la venta
+     * commitearía a ancestros viejos aunque espere el lock.
+     *
+     * Después del lock se recalcula `bancaDeTaquilla()`: es la primera
+     * lectura consistente, ya post-lock/post-move. Si la cadena cambió, se
+     * lanza una excepción reintentable que maneja el wrapper de venta.
+     *
+     * @throws BancaDeVentaCambiadaException
+     */
+    public function bloquearBancaDeVenta(int $taquillaId, ?int $bancaEsperada = null): void
+    {
+        $esperada = $bancaEsperada ?? $this->bancaDeTaquilla($taquillaId);
+
+        if ($esperada === null) {
+            $actual = $this->bancaDeTaquilla($taquillaId);
+
+            if ($actual !== null) {
+                throw new BancaDeVentaCambiadaException($taquillaId, null, $actual);
+            }
+
+            return;
+        }
+
+        $this->bloquearBanca($esperada);
+
+        $actual = $this->bancaDeTaquilla($taquillaId);
+
+        if ($actual !== $esperada) {
+            throw new BancaDeVentaCambiadaException($taquillaId, $esperada, $actual);
+        }
+    }
+
+    /**
+     * Ejecuta una operación dentro de una transacción que comienza con el
+     * lock puro de la banca de la taquilla y verifica la cadena. Si un move
+     * cambió la banca mientras se esperaba el lock, reintenta la transacción
+     * completa hasta 3 veces.
+     */
+    public function conBancaDeVentaBloqueada(int $taquillaId, callable $operacion, int $intentos = 3): mixed
+    {
+        $intentos = max(1, $intentos);
+
+        for ($intento = 1; ; $intento++) {
+            // Lectura normal FUERA de la transacción: en el reintento vuelve
+            // a resolver la cadena ya movida.
+            $banca = $this->bancaDeTaquilla($taquillaId);
+
+            try {
+                return DB::transaction(function () use ($taquillaId, $banca, $operacion): mixed {
+                    $this->bloquearBancaDeVenta($taquillaId, $banca);
+
+                    return $operacion();
+                });
+            } catch (BancaDeVentaCambiadaException $e) {
+                if ($intento >= $intentos) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    private function bloquearBanca(int $bancaId): void
+    {
+        DB::selectOne('select `id` from `bancas` where `id` = ? for share', [$bancaId]);
     }
 
     private function limiteDe(string $tipo, int $entidadId, int $juegoId, string $moneda): ?JuegoLimite
@@ -579,7 +673,7 @@ class ApuestaService
 
         // El contador y la venta comparten transacción: si la apuesta no se
         // persiste, el acumulado tampoco se incrementa.
-        return DB::transaction(function () use (
+        $operacion = function () use (
             $taquillaId,
             $data,
             $amountBs,
@@ -647,7 +741,24 @@ class ApuestaService
             ]);
 
             return $apuesta;
-        });
+        };
+
+        // Dentro de una transacción externa (p. ej. el ticket) el dueño ya
+        // tomó el lock de la banca al inicio: se repite/verifica dentro del
+        // savepoint, sin wrapper de reintentos.
+        if (DB::transactionLevel() > 0) {
+            // La banca se resuelve ANTES de abrir el savepoint para que el
+            // lock puro sea la primera sentencia de la transacción de venta.
+            $banca = $this->bancaDeTaquilla($taquillaId);
+
+            return DB::transaction(function () use ($taquillaId, $banca, $operacion): Apuesta {
+                $this->bloquearBancaDeVenta($taquillaId, $banca);
+
+                return $operacion();
+            });
+        }
+
+        return $this->conBancaDeVentaBloqueada($taquillaId, $operacion);
     }
 
     /**
@@ -1502,5 +1613,22 @@ class ApuestaService
         }
 
         return $ganadoras + $this->verificarMultiSorteo($resultado);
+    }
+}
+
+/**
+ * Señal interna reintentable: un movimiento de entidad cambió la banca de la
+ * taquilla mientras la transacción de venta/anulación esperaba su lock de
+ * mantenimiento. El wrapper `conBancaDeVentaBloqueada()` reintenta la
+ * transacción completa con la cadena ya movida.
+ */
+final class BancaDeVentaCambiadaException extends \RuntimeException
+{
+    public function __construct(
+        public readonly int $taquillaId,
+        public readonly ?int $bancaEsperada,
+        public readonly ?int $bancaActual,
+    ) {
+        parent::__construct('La banca de la taquilla cambió durante la operación. Reintente.');
     }
 }
