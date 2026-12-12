@@ -351,6 +351,24 @@ final class ParticipacionService
     }
 
     /**
+     * Ancestros de una entidad, del padre directo hacia la raíz.
+     *
+     * @return EntidadRef[]
+     */
+    public function ancestros(EntidadRef $entidad): array
+    {
+        $ancestros = [];
+        $actual = $entidad;
+
+        while (($padre = $this->padreDe($actual)) !== null) {
+            $ancestros[] = $padre;
+            $actual = $padre;
+        }
+
+        return $ancestros;
+    }
+
+    /**
      * @return EntidadRef[]
      */
     public function descendientes(EntidadRef $raiz): array

@@ -491,11 +491,13 @@ class AlcanceServiceScopeTest extends TestCase
 
     private function crearLimite(Banca $banca, ?Grupo $grupo = null, ?Taquilla $taquilla = null): JuegoLimite
     {
+        $tipo = $taquilla !== null ? 'taquilla' : ($grupo !== null ? 'grupo' : 'banca');
+        $entidadId = $taquilla?->id ?? $grupo?->id ?? $banca->id;
+
         return JuegoLimite::create([
             'juego_id' => $this->juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo?->id,
-            'taquilla_id' => $taquilla?->id,
+            'entidad_tipo' => $tipo,
+            'entidad_id' => $entidadId,
             'moneda' => 'bs',
             'limite_minimo' => 1,
         ]);

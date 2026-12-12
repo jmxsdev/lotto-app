@@ -84,9 +84,8 @@ class LimitesEscrituraScopeTest extends TestCase
         JuegoLimite::updateOrCreate(
             [
                 'juego_id' => $this->juego()->id,
-                'banca_id' => $banca->id,
-                'grupo_id' => null,
-                'taquilla_id' => null,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
             ],
             ['limite_maximo' => $maximo]
@@ -116,9 +115,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseHas('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
             'moneda' => 'bs',
             'limite_maximo' => 1000,
         ]);
@@ -135,9 +133,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseHas('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
             'limite_maximo' => 900,
         ]);
@@ -159,9 +156,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseHas('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_maximo' => 5000,
         ]);
@@ -190,9 +186,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseHas('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
             'moneda' => 'bs',
             'limite_maximo' => 1000,
         ]);
@@ -209,9 +204,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseHas('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
             'limite_maximo' => 900,
         ]);
@@ -232,7 +226,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $this->juego()->id,
-            'grupo_id' => $otroGrupo->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $otroGrupo->id,
             'moneda' => 'bs',
             'limite_maximo' => 1234,
         ]);
@@ -253,7 +248,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $this->juego()->id,
-            'taquilla_id' => $taquillaAjena->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquillaAjena->id,
             'moneda' => 'bs',
             'limite_maximo' => 1234,
         ]);
@@ -291,9 +287,8 @@ class LimitesEscrituraScopeTest extends TestCase
         // 403 antes de la transacción: ni siquiera el ítem propio se escribe.
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_maximo' => 321,
         ]);
@@ -318,7 +313,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $this->juego()->id,
-            'grupo_id' => $otroGrupo->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $otroGrupo->id,
             'moneda' => 'bs',
             'limite_maximo' => 900,
         ]);
@@ -343,7 +339,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $this->juego()->id,
-            'grupo_id' => $otroGrupo->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $otroGrupo->id,
             'moneda' => 'bs',
             'limite_maximo' => 1234,
         ]);
@@ -429,9 +426,8 @@ class LimitesEscrituraScopeTest extends TestCase
         // 403 antes de la transacción: ni siquiera el ítem propio se escribe.
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_maximo' => 321,
         ]);
@@ -456,7 +452,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $this->juego()->id,
-            'grupo_id' => $otroGrupo->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $otroGrupo->id,
             'moneda' => 'bs',
             'limite_maximo' => 900,
         ]);
@@ -480,7 +477,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $this->juego()->id,
-            'grupo_id' => $grupo->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
             'moneda' => 'bs',
             'limite_maximo' => 900,
         ]);

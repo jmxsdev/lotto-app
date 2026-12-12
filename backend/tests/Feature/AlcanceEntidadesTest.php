@@ -253,7 +253,8 @@ class AlcanceEntidadesTest extends TestCase
             ]),
             'limite' => JuegoLimite::create([
                 'juego_id' => $juego->id,
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_minimo' => 1,
             ]),

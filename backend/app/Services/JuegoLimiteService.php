@@ -2,18 +2,18 @@
 
 namespace App\Services;
 
-use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
-use App\Models\Taquilla;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
+use Lotto\Kernel\Identidad\Domain\Nivel;
 use Lotto\Kernel\Juegos\Domain\TipoJuego;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 /**
- * Lógica compartida de persistencia de límites (juego × moneda) para la
- * jerarquía banca → grupo → taquilla.
+ * Lógica compartida de persistencia de límites (juego × entidad × moneda)
+ * para los seis niveles de la jerarquía:
+ * super_master → master → banca → grupo → agencia → taquilla.
  *
  * - JuegoController (updateLimites/batchLimites) la usa para los upserts
  *   individuales y masivos.
@@ -29,6 +29,10 @@ class JuegoLimiteService
 {
     private const CAMPOS = ['limite_minimo', 'limite_maximo', 'limite_tiempo'];
 
+    public function __construct(
+        private readonly ParticipacionService $participaciones = new ParticipacionService,
+    ) {}
+
     /**
      * Validar los ítems de límites recibidos (lanza ValidationException → 422).
      * Mismas reglas que POST /api/limites/batch.
@@ -41,6 +45,11 @@ class JuegoLimiteService
                 'limites' => ['required', 'array', 'min:1'],
                 'limites.*.juego_id' => ['required', 'exists:juegos,id'],
                 'limites.*.moneda' => ['required', Rule::in(['bs', 'usd'])],
+                'limites.*.entidad_tipo' => ['nullable', 'string'],
+                'limites.*.entidad_id' => ['nullable', 'integer', 'min:1'],
+                'limites.*.banca_id' => ['nullable', 'integer', 'exists:bancas,id'],
+                'limites.*.grupo_id' => ['nullable', 'integer', 'exists:grupos,id'],
+                'limites.*.taquilla_id' => ['nullable', 'integer', 'exists:taquillas,id'],
                 'limites.*.limite_minimo' => ['nullable', 'numeric', 'min:0'],
                 'limites.*.limite_maximo' => ['nullable', 'numeric', 'min:0'],
                 'limites.*.limite_tiempo' => ['nullable', 'integer', 'min:0'],
@@ -48,6 +57,14 @@ class JuegoLimiteService
         )->validate();
 
         foreach ($items as $item) {
+            if (isset($item['entidad_tipo']) xor isset($item['entidad_id'])) {
+                abort(422, 'Los campos entidad_tipo y entidad_id deben enviarse juntos.');
+            }
+
+            if (isset($item['entidad_tipo']) && ! in_array($item['entidad_tipo'], JuegoLimite::TIPOS, true)) {
+                abort(422, "El tipo de entidad {$item['entidad_tipo']} no es válido.");
+            }
+
             $this->validarClavesEsquema($item);
         }
     }
@@ -56,18 +73,20 @@ class JuegoLimiteService
      * Persistir los límites iniciales de una entidad recién creada, en la
      * misma transacción del store que la invoca.
      *
-     * Los ítems NO traen entidades explícitas (banca_id/grupo_id/taquilla_id):
-     * la cadena se resuelve desde la entidad (`$tipo` + `$entidadId`) y la
-     * restrictividad contra el padre se valida igual que en batchLimites.
+     * Los ítems NO traen entidades explícitas (ni columnas legacy ni
+     * entidad_tipo/entidad_id): la entidad se recibe como argumento.
      *
-     * @param  string  $tipo  'banca' | 'grupo' | 'taquilla'
      * @return array<int, JuegoLimite>
      */
     public function persistirParaEntidad(array $items, string $tipo, int $entidadId): array
     {
+        if (! in_array($tipo, JuegoLimite::TIPOS, true)) {
+            abort(422, "El tipo de entidad {$tipo} no es válido.");
+        }
+
         foreach ($items as $item) {
-            if (isset($item['banca_id']) || isset($item['grupo_id']) || isset($item['taquilla_id'])) {
-                abort(422, 'Al crear con límites, los ítems no deben incluir banca_id, grupo_id ni taquilla_id.');
+            if (isset($item['banca_id']) || isset($item['grupo_id']) || isset($item['taquilla_id']) || isset($item['entidad_tipo']) || isset($item['entidad_id'])) {
+                abort(422, 'Al crear con límites, los ítems no deben incluir la entidad.');
             }
         }
 
@@ -83,8 +102,7 @@ class JuegoLimiteService
     }
 
     /**
-     * Aplicar un ítem de límite a una entidad objetivo (o a la entidad
-     * explícita del ítem en modo legacy).
+     * Aplicar un ítem de límite a una entidad objetivo.
      *
      * Semántica present-fields-only: solo se escriben los campos presentes
      * en el payload. Si algún campo de límite llega explícitamente null,
@@ -94,8 +112,9 @@ class JuegoLimiteService
     {
         $this->validarClavesEsquema($item);
 
-        // Resolver la cadena de la entidad objetivo
-        [$bancaId, $grupoId, $taquillaId] = $this->resolverCadenaObjetivo($objetivo, $item);
+        [$tipo, $entidadId] = $this->resolverEntidadObjetivo($objetivo, $item);
+        $juegoId = (int) $item['juego_id'];
+        $moneda = (string) $item['moneda'];
 
         $presentes = [];
 
@@ -106,11 +125,10 @@ class JuegoLimiteService
         }
 
         $clave = [
-            'juego_id' => $item['juego_id'],
-            'banca_id' => $bancaId,
-            'grupo_id' => $grupoId,
-            'taquilla_id' => $taquillaId,
-            'moneda' => $item['moneda'],
+            'juego_id' => $juegoId,
+            'entidad_tipo' => $tipo,
+            'entidad_id' => $entidadId,
+            'moneda' => $moneda,
         ];
 
         // Null explícito en cualquier campo de límite → eliminar fila (heredar)
@@ -133,22 +151,19 @@ class JuegoLimiteService
         }
 
         // Validar jerarquía (hijo ≤ padre) antes de escribir
-        if ($grupoId !== null || $taquillaId !== null) {
-            $this->validarRestrictividadLimite(
-                $bancaId,
-                $item['juego_id'],
-                $item['moneda'],
-                $grupoId,
-                $taquillaId,
-                $presentes['limite_minimo'] ?? null,
-                $presentes['limite_maximo'] ?? null,
-                $presentes['limite_tiempo'] ?? null,
-            );
-        }
+        $this->validarRestrictividad(
+            $tipo,
+            $entidadId,
+            $juegoId,
+            $moneda,
+            $presentes['limite_minimo'] ?? null,
+            $presentes['limite_maximo'] ?? null,
+            $presentes['limite_tiempo'] ?? null,
+        );
 
         $resultados[] = JuegoLimite::updateOrCreate($clave, $presentes);
 
-        $this->cascadaHijos($bancaId, $grupoId, $taquillaId, (int) $item['juego_id'], (string) $item['moneda']);
+        $this->cascadaHijos($tipo, $entidadId, $juegoId, $moneda);
     }
 
     /**
@@ -176,7 +191,7 @@ class JuegoLimiteService
         $permitidas = array_values(array_intersect($tipo->esquema->claves(), self::CAMPOS));
 
         $estructurales = [
-            'juego_id', 'banca_id', 'grupo_id', 'taquilla_id', 'moneda',
+            'juego_id', 'entidad_tipo', 'entidad_id', 'banca_id', 'grupo_id', 'taquilla_id', 'moneda',
             'fraccion', 'reason_code', 'reason_text', 'scope', 'tipo', 'id',
         ];
 
@@ -192,43 +207,50 @@ class JuegoLimiteService
     }
 
     /**
-     * Cascada B: si un padre baja su máximo o sube su mínimo, ajusta los
-     * overrides de sus descendientes para que no queden fuera del nuevo techo
-     * o piso. Los hijos sin override heredan solos y no se tocan.
+     * Cascada B: si un padre baja su máximo, sube su mínimo o baja su tiempo,
+     * ajusta los overrides de sus descendientes para que no queden fuera del
+     * nuevo techo/piso. Los hijos sin override heredan solos y no se tocan.
      */
     private function cascadaHijos(
-        int $bancaId,
-        ?int $grupoId,
-        ?int $taquillaId,
+        string $tipo,
+        int $entidadId,
         int $juegoId,
         string $moneda,
     ): void {
-        if ($taquillaId !== null) {
-            return; // la taquilla no tiene descendientes de límites
+        $descendientes = $this->participaciones->descendientes(new EntidadRef($tipo, $entidadId));
+
+        if ($descendientes === []) {
+            return;
         }
 
         $padre = JuegoLimite::query()
             ->where('juego_id', $juegoId)
-            ->where('banca_id', $bancaId)
+            ->where('entidad_tipo', $tipo)
+            ->where('entidad_id', $entidadId)
             ->where('moneda', $moneda)
-            ->where('grupo_id', $grupoId)
-            ->where('taquilla_id', null)
             ->first();
 
         if ($padre === null || ($padre->limite_maximo === null && $padre->limite_minimo === null && $padre->limite_tiempo === null)) {
             return;
         }
 
+        $idsPorTipo = [];
+        foreach ($descendientes as $descendiente) {
+            $idsPorTipo[$descendiente->tipo][] = $descendiente->id;
+        }
+
         $hijos = JuegoLimite::query()
             ->where('juego_id', $juegoId)
-            ->where('banca_id', $bancaId)
             ->where('moneda', $moneda)
-            ->when($grupoId !== null, fn ($q) => $q->where('grupo_id', $grupoId))
-            ->where(function ($q) use ($grupoId): void {
-                if ($grupoId === null) {
-                    $q->whereNotNull('grupo_id')->orWhereNotNull('taquilla_id');
-                } else {
-                    $q->whereNotNull('taquilla_id');
+            ->where(function ($query) use ($idsPorTipo): void {
+                $primero = true;
+
+                foreach ($idsPorTipo as $tipoHijo => $ids) {
+                    $metodo = $primero ? 'where' : 'orWhere';
+                    $query->{$metodo}(function ($sub) use ($tipoHijo, $ids): void {
+                        $sub->where('entidad_tipo', $tipoHijo)->whereIn('entidad_id', $ids);
+                    });
+                    $primero = false;
                 }
             })
             ->get();
@@ -261,49 +283,22 @@ class JuegoLimiteService
     }
 
     /**
-     * Validar que un límite hijo no sea más permisivo que el padre.
-     * Aplica cuando se configura un límite a nivel grupo o taquilla.
+     * Validar que un límite hijo no sea más permisivo que el límite más
+     * cercano de su cadena de ancestros.
      */
-    public function validarRestrictividadLimite(
-        int $bancaId,
+    public function validarRestrictividad(
+        string $tipo,
+        int $entidadId,
         int $juegoId,
         string $moneda,
-        ?int $grupoId,
-        ?int $taquillaId,
         $limiteMinimo,
         $limiteMaximo,
         $limiteTiempo = null,
     ): void {
-        // Determinar el nivel padre
-        $parentQuery = JuegoLimite::where('juego_id', $juegoId)
-            ->where('banca_id', $bancaId)
-            ->where('moneda', $moneda);
+        $parent = $this->padreConLimite($tipo, $entidadId, $juegoId, $moneda);
 
-        if ($taquillaId) {
-            // Padre es el límite del grupo (o banca si no hay grupo)
-            $parentQuery->where(function ($q) use ($grupoId) {
-                $q->where('grupo_id', $grupoId)->whereNull('taquilla_id');
-            });
-            if (! $parentQuery->exists()) {
-                // Fallback a banca
-                $parentQuery = JuegoLimite::where('juego_id', $juegoId)
-                    ->where('banca_id', $bancaId)
-                    ->where('moneda', $moneda)
-                    ->whereNull('grupo_id')
-                    ->whereNull('taquilla_id');
-            }
-        } elseif ($grupoId) {
-            // Padre es el límite de la banca
-            $parentQuery->whereNull('grupo_id')->whereNull('taquilla_id');
-        } else {
-            // Es nivel banca, no hay padre que validar
-            return;
-        }
-
-        $parent = $parentQuery->first();
-
-        if (! $parent) {
-            return; // Sin límite padre, no hay restricción que validar
+        if ($parent === null) {
+            return; // Sin límite ancestro, no hay restricción que validar
         }
 
         // validar limite_maximo: hijo ≤ padre
@@ -329,37 +324,93 @@ class JuegoLimiteService
     }
 
     /**
-     * Resolver la cadena banca→grupo→taquilla de un objetivo de alcance.
-     * En modo legacy el ítem ya trae su banca_id (y opcional grupo/taquilla).
-     *
-     * @return array{0: int, 1: int|null, 2: int|null}
+     * Compatibilidad con la firma legacy (banca/grupo/taquilla). El nivel
+     * efectivo es el más específico presente en el payload.
      */
-    private function resolverCadenaObjetivo(?array $objetivo, array $item): array
+    public function validarRestrictividadLimite(
+        int $bancaId,
+        int $juegoId,
+        string $moneda,
+        ?int $grupoId,
+        ?int $taquillaId,
+        $limiteMinimo,
+        $limiteMaximo,
+        $limiteTiempo = null,
+    ): void {
+        $tipo = $taquillaId !== null ? 'taquilla' : ($grupoId !== null ? 'grupo' : 'banca');
+        $entidadId = $taquillaId ?? $grupoId ?? $bancaId;
+
+        $this->validarRestrictividad(
+            $tipo,
+            $entidadId,
+            $juegoId,
+            $moneda,
+            $limiteMinimo,
+            $limiteMaximo,
+            $limiteTiempo,
+        );
+    }
+
+    /**
+     * Primer ancestro con una fila de límite para el juego/moneda.
+     */
+    private function padreConLimite(string $tipo, int $entidadId, int $juegoId, string $moneda): ?JuegoLimite
     {
-        if ($objetivo === null) {
-            return [
-                (int) $item['banca_id'],
-                ! empty($item['grupo_id']) ? (int) $item['grupo_id'] : null,
-                ! empty($item['taquilla_id']) ? (int) $item['taquilla_id'] : null,
-            ];
+        $actual = new EntidadRef($tipo, $entidadId);
+
+        while (($padre = $this->participaciones->padreDe($actual)) !== null) {
+            $limite = JuegoLimite::query()
+                ->where('juego_id', $juegoId)
+                ->where('entidad_tipo', $padre->tipo)
+                ->where('entidad_id', $padre->id)
+                ->where('moneda', $moneda)
+                ->first();
+
+            if ($limite !== null) {
+                return $limite;
+            }
+
+            $actual = $padre;
         }
 
-        if ($objetivo['nivel'] === 'banca') {
-            return [$objetivo['id'], null, null];
+        return null;
+    }
+
+    /**
+     * Resolver la entidad objetivo del ítem: explícita (genérica), legacy
+     * (banca/grupo/taquilla) o el objetivo de alcance recibido.
+     *
+     * @return array{0: string, 1: int}
+     */
+    private function resolverEntidadObjetivo(?array $objetivo, array $item): array
+    {
+        if ($objetivo !== null) {
+            $tipo = (string) $objetivo['nivel'];
+            $entidadId = (int) $objetivo['id'];
+        } elseif (isset($item['entidad_tipo'], $item['entidad_id'])) {
+            $tipo = (string) $item['entidad_tipo'];
+            $entidadId = (int) $item['entidad_id'];
+        } elseif (! empty($item['taquilla_id'])) {
+            $tipo = 'taquilla';
+            $entidadId = (int) $item['taquilla_id'];
+        } elseif (! empty($item['grupo_id'])) {
+            $tipo = 'grupo';
+            $entidadId = (int) $item['grupo_id'];
+        } elseif (! empty($item['banca_id'])) {
+            $tipo = 'banca';
+            $entidadId = (int) $item['banca_id'];
+        } else {
+            abort(422, 'Cada ítem de límite debe indicar la entidad objetivo.');
         }
 
-        if ($objetivo['nivel'] === 'grupo') {
-            $grupo = Grupo::find($objetivo['id']);
-
-            return [$grupo ? (int) $grupo->banca_id : 0, $objetivo['id'], null];
+        if (! in_array($tipo, JuegoLimite::TIPOS, true) || $entidadId <= 0) {
+            abort(422, 'La entidad objetivo del límite no es válida.');
         }
 
-        $taquilla = Taquilla::with('grupo')->find($objetivo['id']);
+        if ($this->participaciones->entidad(new EntidadRef($tipo, $entidadId)) === null) {
+            abort(422, "La entidad {$tipo} indicada no existe.");
+        }
 
-        return [
-            $taquilla?->grupo?->banca_id ?? 0,
-            $taquilla?->grupo_id,
-            $objetivo['id'],
-        ];
+        return [$tipo, $entidadId];
     }
 }

@@ -73,9 +73,8 @@ class AuditoriaLimitesConfigTest extends TestCase
     {
         return JuegoLimite::create(array_merge([
             'juego_id' => $juego->id,
-            'banca_id' => $this->banca()->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $this->banca()->id,
             'moneda' => 'bs',
             'limite_maximo' => 100,
         ], $overrides));
@@ -264,7 +263,7 @@ class AuditoriaLimitesConfigTest extends TestCase
         $user = $this->superUser();
         $juego = $this->juego();
         $grupo = $this->grupo();
-        $limite = $this->crearLimite($juego, ['grupo_id' => $grupo->id, 'limite_maximo' => 50]);
+        $limite = $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id, 'limite_maximo' => 50]);
 
         $this->actingAs($user, 'sanctum')
             ->deleteJson("/api/v1/limites/{$limite->id}", [

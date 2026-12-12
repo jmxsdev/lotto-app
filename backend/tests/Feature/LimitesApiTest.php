@@ -96,9 +96,8 @@ class LimitesApiTest extends TestCase
     {
         return JuegoLimite::create(array_merge([
             'juego_id' => $juego->id,
-            'banca_id' => $this->bancaSeeded()->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $this->bancaSeeded()->id,
             'moneda' => 'bs',
             'limite_maximo' => 100,
         ], $overrides));
@@ -117,11 +116,11 @@ class LimitesApiTest extends TestCase
         $this->crearLimite($juego);
 
         // Límite del grupo X
-        $this->crearLimite($juego, ['grupo_id' => $grupo->id, 'limite_maximo' => 50]);
+        $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id, 'limite_maximo' => 50]);
 
         // Límite de otro grupo de la misma banca (no debe aparecer)
         $otroGrupo = Grupo::create(['name' => 'Otro Grupo', 'code' => 'OGF01', 'banca_id' => $grupo->banca_id, 'created_by' => $this->superUser()->id]);
-        $this->crearLimite($juego, ['grupo_id' => $otroGrupo->id, 'limite_maximo' => 25]);
+        $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $otroGrupo->id, 'limite_maximo' => 25]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
             ->getJson('/api/v1/limites/'.$juego->id.'?grupo_id='.$grupo->id);
@@ -140,12 +139,12 @@ class LimitesApiTest extends TestCase
         $taquilla = $this->taquillaSeeded();
 
         // Límite a nivel grupo (no debe aparecer)
-        $this->crearLimite($juego, ['grupo_id' => $grupo->id, 'limite_maximo' => 50]);
+        $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id, 'limite_maximo' => 50]);
 
         // Límite de la taquilla Y
         $this->crearLimite($juego, [
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'limite_maximo' => 10,
         ]);
 
@@ -158,7 +157,7 @@ class LimitesApiTest extends TestCase
             'active' => true,
             'created_by' => $this->superUser()->id,
         ]);
-        $this->crearLimite($juego, ['grupo_id' => $grupo->id, 'taquilla_id' => $otraTaquilla->id, 'limite_maximo' => 5]);
+        $this->crearLimite($juego, ['entidad_tipo' => 'taquilla', 'entidad_id' => $otraTaquilla->id, 'limite_maximo' => 5]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
             ->getJson('/api/v1/limites/'.$juego->id.'?taquilla_id='.$taquilla->id);
@@ -180,7 +179,7 @@ class LimitesApiTest extends TestCase
 
         // Límite de otra banca (no debe aparecer)
         $otraBanca = Banca::create(['name' => 'Banca Ajena F', 'code' => 'BAF01', 'created_by' => $this->superUser()->id]);
-        $this->crearLimite($juego, ['banca_id' => $otraBanca->id, 'limite_maximo' => 25]);
+        $this->crearLimite($juego, ['entidad_tipo' => 'banca', 'entidad_id' => $otraBanca->id, 'limite_maximo' => 25]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->getJson('/api/v1/limites/'.$juego->id.'?banca_id='.$banca->id);
@@ -198,7 +197,7 @@ class LimitesApiTest extends TestCase
 
         // Límite de una banca ajena (la del usuario banca@lotto.com es BT001)
         $otraBanca = Banca::create(['name' => 'Banca Ajena G', 'code' => 'BAG01', 'created_by' => $this->superUser()->id]);
-        $this->crearLimite($juego, ['banca_id' => $otraBanca->id, 'limite_maximo' => 25]);
+        $this->crearLimite($juego, ['entidad_tipo' => 'banca', 'entidad_id' => $otraBanca->id, 'limite_maximo' => 25]);
 
         // El filtro no puede ampliar el alcance: un usuario banca no ve límites de otra banca
         $response = $this->actingAs($this->bancaUser(), 'sanctum')
@@ -225,11 +224,11 @@ class LimitesApiTest extends TestCase
         $grupo = $this->grupoSeeded();
 
         // Límite del grupo del usuario grupo@lotto.com
-        $this->crearLimite($juego, ['grupo_id' => $grupo->id, 'limite_maximo' => 50]);
+        $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id, 'limite_maximo' => 50]);
 
         // Otro grupo de la misma banca
         $otroGrupo = Grupo::create(['name' => 'Grupo Ajeno', 'code' => 'OGF02', 'banca_id' => $grupo->banca_id, 'created_by' => $this->superUser()->id]);
-        $this->crearLimite($juego, ['grupo_id' => $otroGrupo->id, 'limite_maximo' => 25]);
+        $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $otroGrupo->id, 'limite_maximo' => 25]);
 
         // El filtro no puede ampliar el alcance: un grupo no ve límites de otro grupo
         $response = $this->actingAs($this->grupoUser(), 'sanctum')
@@ -311,7 +310,8 @@ class LimitesApiTest extends TestCase
         $this->assertSame(30, (int) $response->json('limite_tiempo'));
 
         $limite = JuegoLimite::where('juego_id', $juego->id)
-            ->where('banca_id', $banca->id)
+            ->where('entidad_tipo', 'banca')
+            ->where('entidad_id', $banca->id)
             ->where('moneda', 'bs')
             ->first();
 
@@ -343,7 +343,7 @@ class LimitesApiTest extends TestCase
     public function test_delete_elimina_el_limite()
     {
         $juego = $this->juegoNuevo();
-        $limite = $this->crearLimite($juego, ['grupo_id' => $this->grupoSeeded()->id]);
+        $limite = $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $this->grupoSeeded()->id]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
             ->deleteJson('/api/v1/limites/'.$limite->id, ['reason_code' => 'business_decision']);
@@ -357,7 +357,7 @@ class LimitesApiTest extends TestCase
     public function test_delete_sin_motivo_responde_422_y_conserva_el_limite()
     {
         $juego = $this->juegoNuevo();
-        $limite = $this->crearLimite($juego, ['grupo_id' => $this->grupoSeeded()->id]);
+        $limite = $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $this->grupoSeeded()->id]);
 
         $this->actingAs($this->masterUser(), 'sanctum')
             ->deleteJson('/api/v1/limites/'.$limite->id)
@@ -370,7 +370,7 @@ class LimitesApiTest extends TestCase
     public function test_delete_con_motivo_invalido_responde_422_y_conserva_el_limite()
     {
         $juego = $this->juegoNuevo();
-        $limite = $this->crearLimite($juego, ['grupo_id' => $this->grupoSeeded()->id]);
+        $limite = $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $this->grupoSeeded()->id]);
 
         $this->actingAs($this->masterUser(), 'sanctum')
             ->deleteJson('/api/v1/limites/'.$limite->id, ['reason_code' => 'not_a_reason'])
@@ -405,7 +405,7 @@ class LimitesApiTest extends TestCase
     {
         $juego = $this->juegoNuevo();
         $otraBanca = Banca::create(['name' => 'Banca Ajena', 'code' => 'BAL01', 'created_by' => $this->superUser()->id]);
-        $limite = $this->crearLimite($juego, ['banca_id' => $otraBanca->id]);
+        $limite = $this->crearLimite($juego, ['entidad_tipo' => 'banca', 'entidad_id' => $otraBanca->id]);
 
         $response = $this->actingAs($this->bancaUser(), 'sanctum')
             ->deleteJson('/api/v1/limites/'.$limite->id);
@@ -420,7 +420,7 @@ class LimitesApiTest extends TestCase
         $juego = $this->juegoNuevo();
         $grupo = $this->grupoSeeded();
         $otroGrupo = Grupo::create(['name' => 'Grupo Ajeno D', 'code' => 'OGD01', 'banca_id' => $grupo->banca_id, 'created_by' => $this->superUser()->id]);
-        $limite = $this->crearLimite($juego, ['grupo_id' => $otroGrupo->id]);
+        $limite = $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $otroGrupo->id]);
 
         $response = $this->actingAs($this->grupoUser(), 'sanctum')
             ->deleteJson('/api/v1/limites/'.$limite->id);

@@ -146,9 +146,8 @@ final class ResolverNodoTest extends TestCase
         ]);
         $limite = new JuegoLimite([
             'juego_id' => $juego->id,
-            'banca_id' => Banca::where('code', 'BT001')->value('id'),
-            'grupo_id' => Grupo::where('code', 'GT001')->value('id'),
-            'taquilla_id' => $taquilla->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
             'limite_minimo' => 1,
         ]);

@@ -212,10 +212,9 @@ class RoleAuthorizationTest extends TestCase
         // Configurar límite a nivel banca: max 100 BS
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
-            'grupo_id' => null,
-            'taquilla_id' => null,
             'limite_maximo' => 100,
         ]);
 
@@ -332,9 +331,8 @@ class RoleAuthorizationTest extends TestCase
 
         $this->assertDatabaseHas('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
         ]);
     }

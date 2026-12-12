@@ -56,13 +56,20 @@ final class ContadorVentasService
         });
     }
 
+    /**
+     * Evaluar y acumular la venta en el contador de la entidad.
+     *
+     * El máximo es opcional: sin máximo no hay validación, pero el acumulado
+     * SIEMPRE se incrementa (semántica R4: el contador no depende de que
+     * exista un límite configurado).
+     */
     public function evaluarYRegistrar(
         string $entidadTipo,
         int $entidadId,
         int $juegoId,
         string $moneda,
         int $montoCentavos,
-        int $maximoCentavos,
+        ?int $maximoCentavos = null,
     ): ResultadoVenta {
         $monedaEnum = Moneda::tryFrom($moneda);
 
@@ -70,7 +77,9 @@ final class ContadorVentasService
             return ResultadoVenta::denegado('La moneda no es válida.');
         }
 
-        $limite = new LimiteVentas($monedaEnum, $maximoCentavos);
+        $limite = $maximoCentavos !== null
+            ? new LimiteVentas($monedaEnum, $maximoCentavos)
+            : null;
 
         return DB::transaction(function () use (
             $entidadTipo,
@@ -90,13 +99,35 @@ final class ContadorVentasService
                 ->first();
 
             if ($contador === null) {
-                $contador = ContadorModelo::create([
-                    'entidad_tipo' => $entidadTipo,
-                    'entidad_id' => $entidadId,
-                    'juego_id' => $juegoId,
-                    'moneda' => $moneda,
-                    'acumulado_centavos' => 0,
-                ]);
+                // Creación on demand segura ante carreras: createOrFirst
+                // absorbe la violación de unique y luego se bloquea la fila.
+                ContadorModelo::query()->firstOrCreate(
+                    [
+                        'entidad_tipo' => $entidadTipo,
+                        'entidad_id' => $entidadId,
+                        'juego_id' => $juegoId,
+                        'moneda' => $moneda,
+                    ],
+                    ['acumulado_centavos' => 0],
+                );
+
+                $contador = ContadorModelo::query()
+                    ->where('entidad_tipo', $entidadTipo)
+                    ->where('entidad_id', $entidadId)
+                    ->where('juego_id', $juegoId)
+                    ->where('moneda', $moneda)
+                    ->lockForUpdate()
+                    ->first();
+            }
+
+            if ($contador === null) {
+                return ResultadoVenta::denegado('No se pudo crear el contador de ventas.');
+            }
+
+            if ($limite === null) {
+                $contador->increment('acumulado_centavos', $montoCentavos);
+
+                return ResultadoVenta::permitido(0);
             }
 
             $kernel = new ContadorKernel(

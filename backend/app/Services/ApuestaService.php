@@ -22,11 +22,13 @@ use Carbon\CarbonPeriod;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 class ApuestaService
 {
     public function __construct(
         private readonly ContadorVentasService $contadores,
+        private readonly ParticipacionService $jerarquia = new ParticipacionService,
     ) {}
 
     /**
@@ -159,26 +161,18 @@ class ApuestaService
      * Single query usando COALESCE en orden de precedencia.
      */
     /**
-     * Revierte los contadores de una apuesta anulada, por la misma cadena
-     * banca/grupo/taquilla y moneda usada al vender.
+     * Revierte los contadores de una apuesta anulada sobre la cadena completa
+     * de la taquilla. No depende de que exista un límite ni de su máximo.
      */
     public function revertirContadores(Apuesta $apuesta): void
     {
-        $taquilla = Taquilla::with('grupo.banca')->find($apuesta->taquilla_id);
+        $objetivos = $this->objetivosContadores((int) $apuesta->taquilla_id);
 
-        if ($taquilla === null || $taquilla->grupo === null || $taquilla->grupo->banca === null) {
+        if ($objetivos === []) {
             return;
         }
 
-        $banca = $taquilla->grupo->banca;
-        $grupo = $taquilla->grupo;
         $juegoId = (int) $apuesta->juego_id;
-
-        $objetivos = [
-            ['banca', (int) $banca->id, JuegoLimite::where('juego_id', $juegoId)->where('banca_id', $banca->id)->whereNull('grupo_id')->whereNull('taquilla_id')],
-            ['grupo', (int) $grupo->id, JuegoLimite::where('juego_id', $juegoId)->where('grupo_id', $grupo->id)->whereNull('taquilla_id')],
-            ['taquilla', (int) $taquilla->id, JuegoLimite::where('juego_id', $juegoId)->where('taquilla_id', $taquilla->id)],
-        ];
 
         foreach (['bs' => (float) $apuesta->amount_bs, 'usd' => (float) $apuesta->amount_usd] as $moneda => $monto) {
             if ($monto <= 0) {
@@ -187,25 +181,21 @@ class ApuestaService
 
             $montoCentavos = (int) round($monto * 100);
 
-            foreach ($objetivos as [$tipo, $id, $query]) {
-                $limite = (clone $query)->where('moneda', $moneda)->first();
-
-                // Simetría con la venta: solo se incrementó si el límite tenía
-                // máximo. Un límite sin máximo (o al que se le quitó) nunca
-                // sumó, así que la anulación tampoco debe restar.
-                if ($limite === null || $limite->limite_maximo === null) {
-                    continue;
-                }
-
-                $this->contadores->revertir($tipo, $id, $juegoId, $moneda, $montoCentavos);
+            foreach ($objetivos as $objetivo) {
+                $this->contadores->revertir(
+                    $objetivo['tipo'],
+                    $objetivo['id'],
+                    $juegoId,
+                    $moneda,
+                    $montoCentavos,
+                );
             }
         }
     }
 
     /**
-     * Opción A de contadores: incrementa el acumulado de la entidad y de los
-     * ancestros que tengan un límite propio para el juego/moneda. Una venta
-     * se rechaza si supera cualquiera de los límites efectivos.
+     * R4: la venta valida contra TODOS los niveles con máximo y acumula
+     * SIEMPRE en todos los niveles aplicables (haya o no límite).
      */
     private function validarYRegistrarContadores(
         int $taquillaId,
@@ -213,20 +203,11 @@ class ApuestaService
         float $amountBs,
         float $amountUsd,
     ): void {
-        $taquilla = Taquilla::with('grupo.banca')->find($taquillaId);
+        $objetivos = $this->objetivosContadores($taquillaId);
 
-        if ($taquilla === null || $taquilla->grupo === null || $taquilla->grupo->banca === null) {
+        if ($objetivos === []) {
             return;
         }
-
-        $banca = $taquilla->grupo->banca;
-        $grupo = $taquilla->grupo;
-
-        $objetivos = [
-            ['banca', (int) $banca->id, JuegoLimite::where('juego_id', $juegoId)->where('banca_id', $banca->id)->whereNull('grupo_id')->whereNull('taquilla_id')],
-            ['grupo', (int) $grupo->id, JuegoLimite::where('juego_id', $juegoId)->where('grupo_id', $grupo->id)->whereNull('taquilla_id')],
-            ['taquilla', (int) $taquilla->id, JuegoLimite::where('juego_id', $juegoId)->where('taquilla_id', $taquilla->id)],
-        ];
 
         foreach (['bs' => $amountBs, 'usd' => $amountUsd] as $moneda => $monto) {
             if ($monto <= 0) {
@@ -235,20 +216,25 @@ class ApuestaService
 
             $montoCentavos = (int) round($monto * 100);
 
-            foreach ($objetivos as [$tipo, $id, $query]) {
-                $limite = (clone $query)->where('moneda', $moneda)->first();
+            foreach ($objetivos as $objetivo) {
+                $limite = $this->limiteDe(
+                    $objetivo['tipo'],
+                    $objetivo['id'],
+                    $juegoId,
+                    $moneda,
+                );
 
-                if ($limite === null || $limite->limite_maximo === null) {
-                    continue;
-                }
+                $maximoCentavos = $limite?->limite_maximo !== null
+                    ? (int) round((float) $limite->limite_maximo * 100)
+                    : null;
 
                 $resultado = $this->contadores->evaluarYRegistrar(
-                    $tipo,
-                    $id,
+                    $objetivo['tipo'],
+                    $objetivo['id'],
                     $juegoId,
                     $moneda,
                     $montoCentavos,
-                    (int) round((float) $limite->limite_maximo * 100),
+                    $maximoCentavos,
                 );
 
                 if (! $resultado->esPermitido()) {
@@ -258,35 +244,65 @@ class ApuestaService
         }
     }
 
+    /**
+     * Cadena completa de contadores de una taquilla (taquilla → agencia →
+     * grupo → banca → master → super_master), sin niveles faltantes y con
+     * orden determinista para el lock ordering.
+     *
+     * @return array<int, array{tipo: string, id: int}>
+     */
+    private function objetivosContadores(int $taquillaId): array
+    {
+        $ref = new EntidadRef('taquilla', $taquillaId);
+
+        if ($this->jerarquia->entidad($ref) === null) {
+            return [];
+        }
+
+        $objetivos = [['tipo' => 'taquilla', 'id' => $taquillaId]];
+
+        foreach ($this->jerarquia->ancestros($ref) as $ancestro) {
+            $objetivos[] = ['tipo' => $ancestro->tipo, 'id' => $ancestro->id];
+        }
+
+        usort($objetivos, fn (array $a, array $b): int => [$a['tipo'], $a['id']] <=> [$b['tipo'], $b['id']]);
+
+        return $objetivos;
+    }
+
+    private function limiteDe(string $tipo, int $entidadId, int $juegoId, string $moneda): ?JuegoLimite
+    {
+        return JuegoLimite::query()
+            ->where('juego_id', $juegoId)
+            ->where('entidad_tipo', $tipo)
+            ->where('entidad_id', $entidadId)
+            ->where('moneda', $moneda)
+            ->first();
+    }
+
     public function getEffectiveLimit(int $taquillaId, int $juegoId, string $moneda): ?JuegoLimite
     {
-        $taquilla = Taquilla::find($taquillaId);
+        $ref = new EntidadRef('taquilla', $taquillaId);
 
-        if (! $taquilla) {
+        if ($this->jerarquia->entidad($ref) === null) {
             return null;
         }
 
-        $grupoId = $taquilla->grupo_id;
-        $bancaId = $taquilla->grupo?->banca_id;
+        $limite = $this->limiteDe('taquilla', $taquillaId, $juegoId, $moneda);
 
-        if (! $bancaId) {
-            return null;
+        if ($limite !== null) {
+            return $limite;
         }
 
-        // Single query: prefiere taquilla > grupo > banca, mismo juego + moneda
-        return JuegoLimite::where('juego_id', $juegoId)
-            ->where('moneda', $moneda)
-            ->where(function ($q) use ($taquillaId, $grupoId, $bancaId) {
-                $q->where('taquilla_id', $taquillaId)
-                    ->orWhere(function ($q2) use ($grupoId) {
-                        $q2->whereNull('taquilla_id')->where('grupo_id', $grupoId);
-                    })
-                    ->orWhere(function ($q2) use ($bancaId) {
-                        $q2->whereNull('taquilla_id')->whereNull('grupo_id')->where('banca_id', $bancaId);
-                    });
-            })
-            ->orderByRaw('taquilla_id IS NOT NULL DESC, grupo_id IS NOT NULL DESC')
-            ->first();
+        foreach ($this->jerarquia->ancestros($ref) as $ancestro) {
+            $limite = $this->limiteDe($ancestro->tipo, $ancestro->id, $juegoId, $moneda);
+
+            if ($limite !== null) {
+                return $limite;
+            }
+        }
+
+        return null;
     }
 
     /**

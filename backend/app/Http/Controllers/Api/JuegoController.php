@@ -9,23 +9,29 @@ use App\Audit\AuditRecorder;
 use App\Audit\AuditScope;
 use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
+use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
+use App\Models\Master;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Services\JuegoLimiteService;
 use App\Services\JuegoPluginManager;
+use App\Services\ParticipacionService;
 use App\Services\PremiosConfigService;
 use App\Services\PremiosEngine;
 use App\Support\PremiosOficiales;
 use App\Support\Scope\AlcanceService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Lotto\Kernel\Identidad\Domain\Rol;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 class JuegoController extends Controller
 {
@@ -42,6 +48,7 @@ class JuegoController extends Controller
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
+        private readonly ParticipacionService $jerarquia,
     ) {}
 
     public function index()
@@ -301,10 +308,15 @@ class JuegoController extends Controller
             'banca_id' => 'nullable|integer|exists:bancas,id',
             'grupo_id' => 'nullable|integer|exists:grupos,id',
             'taquilla_id' => 'nullable|integer|exists:taquillas,id',
+            'entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
+            'entidad_id' => 'nullable|integer|min:1',
         ]);
 
-        $query = JuegoLimite::where('juego_id', $juego->id)
-            ->with(['banca', 'grupo', 'taquilla']);
+        if (isset($filtros['entidad_tipo']) xor isset($filtros['entidad_id'])) {
+            abort(422, 'Los filtros entidad_tipo y entidad_id deben enviarse juntos.');
+        }
+
+        $query = JuegoLimite::where('juego_id', $juego->id)->with('entidad');
 
         // Alcance de filas por jerarquía del usuario (contrato LIMITES del
         // servicio: super_master > master > banca > agencia > grupo, primer
@@ -316,18 +328,23 @@ class JuegoController extends Controller
             'No tienes permiso para ver límites.'
         );
 
-        // Filtros explícitos por banca, grupo o taquilla (validados previamente).
-        // Se aplican DESPUÉS del alcance jerárquico: intersectan, nunca amplían.
+        // Filtros explícitos de entidad (validados previamente). Se aplican
+        // DESPUÉS del alcance jerárquico: intersectan, nunca amplían.
+        if (isset($filtros['entidad_tipo'])) {
+            $query->where('entidad_tipo', $filtros['entidad_tipo'])
+                ->where('entidad_id', (int) $filtros['entidad_id']);
+        }
+
         if (isset($filtros['banca_id'])) {
-            $query->where('banca_id', $filtros['banca_id']);
+            $this->filtrarLimitesPorEntidad($query, 'banca', (int) $filtros['banca_id']);
         }
 
         if (isset($filtros['grupo_id'])) {
-            $query->where('grupo_id', $filtros['grupo_id']);
+            $this->filtrarLimitesPorEntidad($query, 'grupo', (int) $filtros['grupo_id']);
         }
 
         if (isset($filtros['taquilla_id'])) {
-            $query->where('taquilla_id', $filtros['taquilla_id']);
+            $this->filtrarLimitesPorEntidad($query, 'taquilla', (int) $filtros['taquilla_id']);
         }
 
         $limites = $query->get();
@@ -363,43 +380,68 @@ class JuegoController extends Controller
             'banca_id' => 'nullable|integer|exists:bancas,id',
             'grupo_id' => 'nullable|integer|exists:grupos,id',
             'taquilla_id' => 'nullable|integer|exists:taquillas,id',
+            'entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
+            'entidad_id' => 'nullable|integer|min:1',
             'scope' => 'nullable|in:bancas,grupos,taquillas',
         ]);
 
         $scope = $filtros['scope'] ?? null;
 
-        // XOR: modo scope (un tipo) vs modo entidad (un filtro)
-        $entidad = array_filter([
+        // XOR: modo scope (un tipo) vs modo entidad (una entidad)
+        $entidadLegacy = array_filter([
             'banca_id' => $filtros['banca_id'] ?? null,
             'grupo_id' => $filtros['grupo_id'] ?? null,
             'taquilla_id' => $filtros['taquilla_id'] ?? null,
         ], fn ($valor) => $valor !== null);
 
+        $entidadGenerica = null;
+        if (isset($filtros['entidad_tipo']) || isset($filtros['entidad_id'])) {
+            if (! isset($filtros['entidad_tipo'], $filtros['entidad_id'])) {
+                abort(422, 'Los filtros entidad_tipo y entidad_id deben enviarse juntos.');
+            }
+
+            $entidadGenerica = [
+                'tipo' => $filtros['entidad_tipo'],
+                'id' => (int) $filtros['entidad_id'],
+            ];
+        }
+
         if ($scope !== null) {
             // Modo scope con raíz opcional (mini-alcance de pestañas):
             // scope=grupos&banca_id=X | scope=taquillas&banca_id=X | scope=taquillas&grupo_id=Y
             $raiz = null;
-            if (count($entidad) === 1) {
+            if ($entidadGenerica !== null) {
+                abort(422, 'El modo scope no admite filtros de entidad genérica.');
+            }
+
+            if (count($entidadLegacy) === 1) {
                 if ($scope === 'bancas') {
                     abort(422, 'El alcance de bancas no admite filtro de entidad raíz.');
                 }
                 $raiz = [
-                    'tipo' => str_replace('_id', '', (string) array_key_first($entidad)),
-                    'id' => (int) reset($entidad),
+                    'tipo' => str_replace('_id', '', (string) array_key_first($entidadLegacy)),
+                    'id' => (int) reset($entidadLegacy),
                 ];
-            } elseif (count($entidad) > 1) {
+            } elseif (count($entidadLegacy) > 1) {
                 abort(422, 'Solo puede combinar scope con un único filtro de entidad raíz.');
             }
 
             return $this->listarLimitesPorScope($user, $scope, $raiz);
         }
 
-        if (count($entidad) !== 1) {
-            abort(422, 'Debe indicar exactamente uno de banca_id, grupo_id o taquilla_id.');
+        if ($entidadGenerica !== null && $entidadLegacy !== []) {
+            abort(422, 'Debe indicar la entidad de una sola forma: genérica o legacy.');
         }
 
-        $tipo = str_replace('_id', '', (string) array_key_first($entidad));
-        $entidadId = (int) $entidad[array_key_first($entidad)];
+        if ($entidadGenerica !== null) {
+            $tipo = $entidadGenerica['tipo'];
+            $entidadId = $entidadGenerica['id'];
+        } elseif (count($entidadLegacy) === 1) {
+            $tipo = str_replace('_id', '', (string) array_key_first($entidadLegacy));
+            $entidadId = (int) $entidadLegacy[array_key_first($entidadLegacy)];
+        } else {
+            abort(422, 'Debe indicar exactamente una entidad (banca_id, grupo_id, taquilla_id o entidad_tipo/entidad_id).');
+        }
 
         $juegos = Juego::where('active', true)
             ->with('tipoJuego:id,codigo,nombre,limites_schema')
@@ -445,35 +487,22 @@ class JuegoController extends Controller
         }
 
         // Origen: solo para celdas SIN fila propia en esta entidad; se
-        // resuelve el ancestro más cercano. La banca no tiene padre.
-        if ($tipo !== 'banca') {
-            $porGrupo = [];
-            $porBanca = [];
-            foreach ($filasPadre as $fila) {
-                $clave = $fila->juego_id.':'.$fila->moneda;
-                if ($fila->grupo_id !== null) {
-                    $porGrupo[$clave] = $fila;
-                } else {
-                    $porBanca[$clave] = $fila;
-                }
+        // resuelve el ancestro más cercano con fila para el juego/moneda.
+        foreach ($claves as $clave) {
+            if ($limites[$clave] !== null) {
+                continue; // fila propia: sin origen que heredar
             }
 
-            foreach ($claves as $clave) {
-                if ($limites[$clave] !== null) {
-                    continue; // fila propia: sin origen que heredar
-                }
-
-                $padre = $porGrupo[$clave] ?? $porBanca[$clave] ?? null;
-                if (! $padre) {
-                    continue;
-                }
-
-                $origenes[$clave] = [
-                    'nivel' => $padre->grupo_id !== null ? 'grupo' : 'banca',
-                    'entidad_id' => (int) ($padre->grupo_id ?? $padre->banca_id),
-                    'valor' => $this->valoresPresentes($padre),
-                ];
+            $padre = $filasPadre[$clave] ?? null;
+            if (! $padre) {
+                continue;
             }
+
+            $origenes[$clave] = [
+                'nivel' => $padre->entidad_tipo,
+                'entidad_id' => (int) $padre->entidad_id,
+                'valor' => $this->valoresPresentes($padre),
+            ];
         }
 
         return response()->json([
@@ -505,9 +534,11 @@ class JuegoController extends Controller
         }
 
         $request->validate([
-            'banca_id' => 'required|exists:bancas,id',
+            'banca_id' => 'nullable|exists:bancas,id',
             'grupo_id' => 'nullable|exists:grupos,id',
             'taquilla_id' => 'nullable|exists:taquillas,id',
+            'entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
+            'entidad_id' => 'nullable|integer|min:1',
             'juego_id' => 'nullable|integer',
             'moneda' => ['required', Rule::in(['bs', 'usd'])],
             'limite_minimo' => 'nullable|numeric|min:0',
@@ -526,29 +557,29 @@ class JuegoController extends Controller
         // El schema del tipo de juego manda sobre las claves aceptadas.
         $this->limites->validarClavesEsquema(['juego_id' => $juego->id] + $request->all());
 
+        [$tipo, $entidadId] = $this->resolverEntidadObjetivo($request->all());
+
+        if ($this->modeloEntidad($tipo, $entidadId) === null) {
+            abort(422, 'La entidad indicada no existe.');
+        }
+
+        $this->assertCadenaLegacyConsistente($request);
+
         // Verificar alcance de escritura ANTES de validar restrictividad:
         // un actor fuera de alcance recibe 403 y nunca 422 con datos del
         // padre ajeno (spec limites, "Autorización antes que validación").
-        $this->authorizeEscrituraLimite(
-            $user,
-            (int) $request->banca_id,
-            $request->grupo_id !== null ? (int) $request->grupo_id : null,
-            $request->taquilla_id !== null ? (int) $request->taquilla_id : null,
-        );
+        $this->authorizeEscrituraEntidad($user, $tipo, $entidadId);
 
         // Validar jerarquía de restricción: hijo ≤ padre
-        if ($request->grupo_id || $request->taquilla_id) {
-            $this->limites->validarRestrictividadLimite(
-                $request->banca_id,
-                (int) $juego->id,
-                $request->moneda,
-                $request->grupo_id,
-                $request->taquilla_id,
-                $request->limite_minimo,
-                $request->limite_maximo,
-                $request->limite_tiempo,
-            );
-        }
+        $this->limites->validarRestrictividad(
+            $tipo,
+            $entidadId,
+            (int) $juego->id,
+            (string) $request->moneda,
+            $request->limite_minimo,
+            $request->limite_maximo,
+            $request->limite_tiempo,
+        );
 
         $reasonRaw = $request->input('reason_code');
         $reason = is_string($reasonRaw) ? AuditReason::tryFrom($reasonRaw) : null;
@@ -559,9 +590,8 @@ class JuegoController extends Controller
         // límite antes y después del upsert.
         $clave = [
             'juego_id' => $juego->id,
-            'banca_id' => (int) $request->banca_id,
-            'grupo_id' => $request->grupo_id !== null ? (int) $request->grupo_id : null,
-            'taquilla_id' => $request->taquilla_id !== null ? (int) $request->taquilla_id : null,
+            'entidad_tipo' => $tipo,
+            'entidad_id' => $entidadId,
             'moneda' => $request->moneda,
         ];
 
@@ -628,10 +658,12 @@ class JuegoController extends Controller
 
         $request->validate([
             'scope' => 'nullable|array',
-            'scope.tipo' => 'required_with:scope|in:banca,grupo,taquilla,bancas,grupos,taquillas',
+            'scope.tipo' => 'required_with:scope|in:super_master,master,banca,grupo,agencia,taquilla,bancas,grupos,agencias,taquillas',
             'scope.id' => 'nullable|integer|min:1',
             'limites' => 'required|array|min:1',
             'limites.*.juego_id' => 'required|exists:juegos,id',
+            'limites.*.entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
+            'limites.*.entidad_id' => 'nullable|integer|min:1',
             'limites.*.banca_id' => 'nullable|exists:bancas,id',
             'limites.*.grupo_id' => 'nullable|exists:grupos,id',
             'limites.*.taquilla_id' => 'nullable|exists:taquillas,id',
@@ -654,7 +686,7 @@ class JuegoController extends Controller
             //   taquillas+id(grupo) → taquillas de ese grupo
             // Modo scope con raíz singular (banca/grupo/taquilla + id): fan-out
             // de esa entidad hacia sus descendientes (banca → grupos+taquillas).
-            if (in_array($scope['tipo'], ['bancas', 'grupos', 'taquillas'])) {
+            if (in_array($scope['tipo'], ['bancas', 'grupos', 'agencias', 'taquillas'], true)) {
                 $objetivos = $this->expandirTipoAlcance($user, $scope['tipo'], ! empty($scope['id']) ? (int) $scope['id'] : null);
             } else {
                 if (empty($scope['id'])) {
@@ -667,29 +699,25 @@ class JuegoController extends Controller
 
             // Modo scope: los ítems NO llevan entidades explícitas
             foreach ($request->limites as $item) {
-                if (isset($item['banca_id']) || isset($item['grupo_id']) || isset($item['taquilla_id'])) {
+                if (isset($item['banca_id']) || isset($item['grupo_id']) || isset($item['taquilla_id']) || isset($item['entidad_tipo']) || isset($item['entidad_id'])) {
                     return response()->json([
-                        'message' => 'Cuando se usa scope, los ítems no deben incluir banca_id, grupo_id ni taquilla_id.',
+                        'message' => 'Cuando se usa scope, los ítems no deben incluir la entidad.',
                     ], 422);
                 }
             }
 
-            // El rol grupo solo expande dentro de su subárbol (su grupo y
-            // sus taquillas); cualquier objetivo fuera ⇒ 403.
-            if ($user->hasRole('grupo')) {
-                $this->assertObjetivosDentroDelGrupo($user, $objetivos);
+            // Cada objetivo expandido debe estar dentro del alcance de
+            // escritura del rol (subárbol propio).
+            foreach ($objetivos as $objetivo) {
+                $this->authorizeEscrituraEntidad($user, (string) $objetivo['nivel'], (int) $objetivo['id']);
             }
         } else {
             // Modo legacy: autorizar el alcance de CADA ítem antes de
             // cualquier validación de datos (tope/restrictividad). Así un
             // ítem de otro subárbol recibe 403 y nunca 422.
             foreach ($request->limites as $item) {
-                $this->authorizeEscrituraLimite(
-                    $user,
-                    (int) ($item['banca_id'] ?? 0),
-                    ! empty($item['grupo_id']) ? (int) $item['grupo_id'] : null,
-                    ! empty($item['taquilla_id']) ? (int) $item['taquilla_id'] : null,
-                );
+                [$tipoItem, $entidadItem] = $this->resolverEntidadObjetivo($item);
+                $this->authorizeEscrituraEntidad($user, $tipoItem, $entidadItem);
             }
         }
 
@@ -711,8 +739,7 @@ class JuegoController extends Controller
         $truncado = $resumen['truncado'];
 
         $juegoIds = collect($request->limites)->pluck('juego_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
-        $bancaIds = collect($claves)->pluck('banca_id')->unique()->values()->all();
-        $antes = $this->resumenLimites($claves, $juegoIds, $bancaIds);
+        $antes = $this->resumenLimites($claves, $juegoIds);
 
         $resultados = [];
 
@@ -723,18 +750,17 @@ class JuegoController extends Controller
                 if ($objetivos === null) {
                     // Modo legacy: el alcance ya se autorizó por ítem antes
                     // de la validación; aquí solo queda restrictividad.
-                    if (! empty($item['grupo_id']) || ! empty($item['taquilla_id'])) {
-                        $this->limites->validarRestrictividadLimite(
-                            (int) $item['banca_id'],
-                            $item['juego_id'],
-                            $item['moneda'],
-                            ! empty($item['grupo_id']) ? (int) $item['grupo_id'] : null,
-                            ! empty($item['taquilla_id']) ? (int) $item['taquilla_id'] : null,
-                            $item['limite_minimo'] ?? null,
-                            $item['limite_maximo'] ?? null,
-                            $item['limite_tiempo'] ?? null,
-                        );
-                    }
+                    [$tipoItem, $entidadItem] = $this->resolverEntidadObjetivo($item);
+
+                    $this->limites->validarRestrictividad(
+                        $tipoItem,
+                        $entidadItem,
+                        $item['juego_id'],
+                        $item['moneda'],
+                        $item['limite_minimo'] ?? null,
+                        $item['limite_maximo'] ?? null,
+                        $item['limite_tiempo'] ?? null,
+                    );
 
                     $this->limites->aplicarItemLimite($item, null, $resultados);
 
@@ -750,7 +776,7 @@ class JuegoController extends Controller
 
         // P1 best-effort: una caída de auditoría no bloquea el batch ya
         // aplicado.
-        $despues = $this->resumenLimites($claves, $juegoIds, $bancaIds);
+        $despues = $this->resumenLimites($claves, $juegoIds);
 
         $event = (new AuditEventData(
             action: AuditAction::GameLimitsBatchUpdated,
@@ -831,6 +857,16 @@ class JuegoController extends Controller
             abort(422, 'La raíz del alcance de taquillas debe ser una banca o un grupo.');
         }
 
+        if ($singular === 'agencia') {
+            if (Grupo::whereKey($raizId)->exists()) {
+                return ['tipo' => 'grupo', 'id' => $raizId];
+            }
+            if (Banca::whereKey($raizId)->exists()) {
+                return ['tipo' => 'banca', 'id' => $raizId];
+            }
+            abort(422, 'La raíz del alcance de agencias debe ser una banca o un grupo.');
+        }
+
         return null;
     }
 
@@ -859,26 +895,16 @@ class JuegoController extends Controller
      */
     private function expandirAlcance($user, string $tipo, int $id): array
     {
-        if (! $this->entidadDentroDelAlcance($user, $tipo, $id)) {
+        $modelo = $this->modeloEntidad($tipo, $id);
+
+        if ($modelo === null || ! $this->alcance->puedeGestionar($user, $tipo, $modelo)) {
             $this->alcance->denegar('No tienes acceso a la entidad raíz del alcance.');
         }
 
         $objetivos = [['nivel' => $tipo, 'id' => $id]];
 
-        if ($tipo === 'banca') {
-            $grupos = Grupo::where('banca_id', $id)->pluck('id');
-            foreach ($grupos as $gid) {
-                $objetivos[] = ['nivel' => 'grupo', 'id' => (int) $gid];
-            }
-            $taquillas = Taquilla::whereHas('grupo', fn ($q) => $q->where('banca_id', $id))->pluck('id');
-            foreach ($taquillas as $tid) {
-                $objetivos[] = ['nivel' => 'taquilla', 'id' => (int) $tid];
-            }
-        } elseif ($tipo === 'grupo') {
-            $taquillas = Taquilla::where('grupo_id', $id)->pluck('id');
-            foreach ($taquillas as $tid) {
-                $objetivos[] = ['nivel' => 'taquilla', 'id' => (int) $tid];
-            }
+        foreach ($this->jerarquia->descendientes(new EntidadRef($tipo, $id)) as $descendiente) {
+            $objetivos[] = ['nivel' => $descendiente->tipo, 'id' => $descendiente->id];
         }
 
         if (count($objetivos) > 500) {
@@ -904,17 +930,7 @@ class JuegoController extends Controller
             return response()->json(['message' => 'No tienes permiso para eliminar límites.'], 403);
         }
 
-        if ($user->hasRole('master') && ! $user->masterCanAccessBanca((int) $limite->banca_id)) {
-            return response()->json(['message' => 'No tienes acceso a los límites de esta banca.'], 403);
-        }
-
-        if ($user->hasRole('banca') && (! $user->banca_id || $user->banca_id != $limite->banca_id)) {
-            return response()->json(['message' => 'No tienes acceso a los límites de esta banca.'], 403);
-        }
-
-        if ($user->hasRole('grupo') && ! $this->limiteDentroDelGrupo($user, $limite)) {
-            return response()->json(['message' => 'No tienes acceso a los límites de esta entidad.'], 403);
-        }
+        $this->authorizeEscrituraEntidad($user, (string) $limite->entidad_tipo, (int) $limite->entidad_id);
 
         $validated = $request->validate([
             'reason_code' => ['required', Rule::enum(AuditReason::class)],
@@ -951,6 +967,169 @@ class JuegoController extends Controller
     // ==================================================
     // MÉTODOS PRIVADOS DE AUTORIZACIÓN Y VALIDACIÓN
     // ==================================================
+
+    /**
+     * Resolver el modelo de una entidad de la jerarquía.
+     */
+    private function modeloEntidad(string $tipo, int $id): ?Model
+    {
+        return match ($tipo) {
+            'super_master' => SuperMaster::find($id),
+            'master' => Master::find($id),
+            'banca' => Banca::find($id),
+            'grupo' => Grupo::find($id),
+            'agencia' => Agencia::find($id),
+            'taquilla' => Taquilla::find($id),
+            default => null,
+        };
+    }
+
+    /**
+     * Resolver la entidad objetivo de un payload: genérica o legacy.
+     *
+     * @return array{0: string, 1: int}
+     */
+    private function resolverEntidadObjetivo(array $data): array
+    {
+        $tieneGenerica = ! empty($data['entidad_tipo']) || ! empty($data['entidad_id']);
+        $tieneLegacy = ! empty($data['banca_id']) || ! empty($data['grupo_id']) || ! empty($data['taquilla_id']);
+
+        if ($tieneGenerica && $tieneLegacy) {
+            abort(422, 'Debe indicar la entidad de una sola forma: genérica o legacy.');
+        }
+
+        if ($tieneGenerica) {
+            if (empty($data['entidad_tipo']) || empty($data['entidad_id'])) {
+                abort(422, 'Los campos entidad_tipo y entidad_id deben enviarse juntos.');
+            }
+
+            $tipo = (string) $data['entidad_tipo'];
+
+            if (! in_array($tipo, JuegoLimite::TIPOS, true)) {
+                abort(422, 'El tipo de entidad no es válido.');
+            }
+
+            return [$tipo, (int) $data['entidad_id']];
+        }
+
+        if (! empty($data['taquilla_id'])) {
+            return ['taquilla', (int) $data['taquilla_id']];
+        }
+
+        if (! empty($data['grupo_id'])) {
+            return ['grupo', (int) $data['grupo_id']];
+        }
+
+        if (! empty($data['banca_id'])) {
+            return ['banca', (int) $data['banca_id']];
+        }
+
+        abort(422, 'Debe indicar la entidad objetivo del límite.');
+    }
+
+    /**
+     * Autorizar la escritura de un límite según la entidad objetivo.
+     */
+    private function authorizeEscrituraEntidad($user, string $tipo, int $id): void
+    {
+        $modelo = $this->modeloEntidad($tipo, $id);
+
+        if ($modelo === null || ! $this->alcance->puedeGestionar($user, $tipo, $modelo)) {
+            abort(403, 'No tienes acceso a esta entidad.');
+        }
+    }
+
+    /**
+     * Si el payload usa columnas legacy, verificar que la cadena
+     * banca → grupo → taquilla sea coherente.
+     */
+    private function assertCadenaLegacyConsistente(Request $request): void
+    {
+        if ($request->filled('entidad_tipo') || $request->filled('entidad_id')) {
+            return;
+        }
+
+        $bancaId = $request->filled('banca_id') ? (int) $request->banca_id : null;
+        $grupoId = $request->filled('grupo_id') ? (int) $request->grupo_id : null;
+        $taquillaId = $request->filled('taquilla_id') ? (int) $request->taquilla_id : null;
+
+        if ($bancaId !== null && $grupoId !== null) {
+            $grupoPropio = Grupo::whereKey($grupoId)->where('banca_id', $bancaId)->exists();
+
+            if (! $grupoPropio) {
+                abort(403, 'No tienes acceso a este grupo.');
+            }
+        }
+
+        if ($taquillaId !== null) {
+            $taquillaPropia = Taquilla::whereKey($taquillaId)
+                ->when($bancaId !== null, fn ($q) => $q->whereHas('grupo', fn ($g) => $g->where('banca_id', $bancaId)))
+                ->when($grupoId !== null, fn ($q) => $q->where('grupo_id', $grupoId))
+                ->exists();
+
+            if (! $taquillaPropia) {
+                abort(403, 'No tienes acceso a esta taquilla.');
+            }
+        }
+    }
+
+    /**
+     * Filtrar límites por una entidad legacy y su subárbol (compatibilidad).
+     */
+    private function filtrarLimitesPorEntidad($query, string $tipo, int $id): void
+    {
+        if ($tipo === 'taquilla') {
+            $this->whereLimitesPorEntidad($query, ['taquilla' => [$id]]);
+
+            return;
+        }
+
+        if ($tipo === 'grupo') {
+            $this->whereLimitesPorEntidad($query, [
+                'grupo' => [$id],
+                'agencia' => Agencia::where('grupo_id', $id)->pluck('id')->all(),
+                'taquilla' => Taquilla::where('grupo_id', $id)->pluck('id')->all(),
+            ]);
+
+            return;
+        }
+
+        $grupos = Grupo::where('banca_id', $id)->pluck('id')->all();
+
+        $this->whereLimitesPorEntidad($query, [
+            'banca' => [$id],
+            'grupo' => $grupos,
+            'agencia' => Agencia::whereIn('grupo_id', $grupos)->pluck('id')->all(),
+            'taquilla' => Taquilla::whereIn('grupo_id', $grupos)->pluck('id')->all(),
+        ]);
+    }
+
+    /**
+     * @param  array<string, array<int, int>>  $porTipo
+     */
+    private function whereLimitesPorEntidad($query, array $porTipo): void
+    {
+        $porTipo = array_filter($porTipo, fn (array $ids): bool => $ids !== []);
+
+        if ($porTipo === []) {
+            $query->whereRaw('1=0');
+
+            return;
+        }
+
+        $query->where(function ($q) use ($porTipo): void {
+            $primero = true;
+
+            foreach ($porTipo as $tipo => $ids) {
+                $metodo = $primero ? 'where' : 'orWhere';
+                $q->{$metodo}(function ($sub) use ($tipo, $ids): void {
+                    $sub->where('entidad_tipo', $tipo)
+                        ->whereIn('entidad_id', array_values(array_unique($ids)));
+                });
+                $primero = false;
+            }
+        });
+    }
 
     /**
      * Verificar que el usuario tenga acceso a la banca.
@@ -992,56 +1171,9 @@ class JuegoController extends Controller
      * - grupo: su propio grupo y sus taquillas (nunca nivel banca ni otro
      *   grupo/taquilla).
      */
-    private function authorizeEscrituraLimite($user, int $bancaId, ?int $grupoId, ?int $taquillaId): void
-    {
-        if ($user->hasRole('super_master')) {
-            $this->authorizeBancaLimitAccess($user, $bancaId);
-            $this->assertLimiteChainWithinBanca($bancaId, $grupoId, $taquillaId);
-
-            return;
-        }
-
-        if ($user->hasRole('master')) {
-            $this->authorizeBancaLimitAccess($user, $bancaId);
-
-            // El grupo/taquilla del payload deben colgar de la MISMA banca
-            // autorizada; de lo contrario el límite se persistiría
-            // incoherente y afectaría al tenant ajeno.
-            $this->assertLimiteChainWithinBanca($bancaId, $grupoId, $taquillaId);
-
-            return;
-        }
-
-        if ($user->hasRole('banca')) {
-            if ((int) $user->banca_id !== $bancaId) {
-                abort(403, 'No tienes acceso a esta banca.');
-            }
-
-            $this->assertLimiteChainWithinBanca($bancaId, $grupoId, $taquillaId);
-
-            return;
-        }
-
-        if ($user->hasRole('grupo')) {
-            if ((int) $user->banca_id !== $bancaId || (int) $user->grupo_id !== $grupoId) {
-                abort(403, 'No tienes acceso a esta entidad.');
-            }
-
-            if ($taquillaId !== null) {
-                $enGrupo = Taquilla::whereKey($taquillaId)
-                    ->where('grupo_id', $user->grupo_id)
-                    ->exists();
-
-                if (! $enGrupo) {
-                    abort(403, 'No tienes acceso a esta taquilla.');
-                }
-            }
-
-            return;
-        }
-
-        abort(403, 'No tienes acceso a esta banca.');
-    }
+    // La autorización de escritura de límites vive en
+    // authorizeEscrituraEntidad(): valida la entidad objetivo contra la
+    // política de gestión de la jerarquía.
 
     /**
      * Verificar que el grupo/taquilla del payload cuelguen exactamente de la
@@ -1141,11 +1273,7 @@ class JuegoController extends Controller
      */
     private function entidadDentroDelAlcance($user, string $tipo, int $entidadId): bool
     {
-        $modelo = match ($tipo) {
-            'banca' => Banca::find($entidadId),
-            'grupo' => Grupo::find($entidadId),
-            default => Taquilla::find($entidadId),
-        };
+        $modelo = $this->modeloEntidad($tipo, $entidadId);
 
         return $modelo !== null
             && $this->alcance->alcanceDeEntidad($user, $tipo, $modelo);
@@ -1157,52 +1285,24 @@ class JuegoController extends Controller
      */
     private function filasDeEntidad(string $tipo, int $entidadId): array
     {
-        if ($tipo === 'banca') {
-            return [
-                JuegoLimite::where('banca_id', $entidadId)
-                    ->whereNull('grupo_id')
-                    ->whereNull('taquilla_id')
-                    ->deJuegosActivos()
-                    ->get(),
-                collect(),
-            ];
+        $propias = JuegoLimite::paraEntidad($tipo, $entidadId)->deJuegosActivos()->get();
+
+        $ancestros = $this->jerarquia->ancestros(new EntidadRef($tipo, $entidadId));
+        $filasPadre = [];
+
+        foreach ($ancestros as $ancestro) {
+            $filas = JuegoLimite::paraEntidad($ancestro->tipo, $ancestro->id)->deJuegosActivos()->get();
+
+            foreach ($filas as $fila) {
+                $clave = $fila->juego_id.':'.$fila->moneda;
+
+                if (! isset($filasPadre[$clave])) {
+                    $filasPadre[$clave] = $fila;
+                }
+            }
         }
 
-        if ($tipo === 'grupo') {
-            $grupo = Grupo::with('banca')->find($entidadId);
-
-            return [
-                JuegoLimite::where('grupo_id', $entidadId)->whereNull('taquilla_id')->deJuegosActivos()->get(),
-                $grupo?->banca_id
-                    ? JuegoLimite::where('banca_id', $grupo->banca_id)
-                        ->whereNull('grupo_id')
-                        ->whereNull('taquilla_id')
-                        ->deJuegosActivos()
-                        ->get()
-                    : collect(),
-            ];
-        }
-
-        // taquilla: ancestros = filas de su grupo y de su banca (una consulta)
-        $taquilla = Taquilla::with('grupo.banca')->find($entidadId);
-        $grupoId = $taquilla?->grupo_id;
-        $bancaId = $taquilla?->grupo?->banca_id;
-
-        $filasPadre = collect();
-        if ($bancaId) {
-            $filasPadre = JuegoLimite::where('banca_id', $bancaId)
-                ->whereNull('taquilla_id')
-                ->where(function ($q) use ($grupoId) {
-                    $q->where('grupo_id', $grupoId)->orWhereNull('grupo_id');
-                })
-                ->deJuegosActivos()
-                ->get();
-        }
-
-        return [
-            JuegoLimite::where('taquilla_id', $entidadId)->deJuegosActivos()->get(),
-            $filasPadre,
-        ];
+        return [$propias, $filasPadre];
     }
 
     /**
@@ -1249,16 +1349,13 @@ class JuegoController extends Controller
         }
 
         if ($entidades->isNotEmpty()) {
-            $query = JuegoLimite::whereIn($tipo.'_id', $ids)->deJuegosActivos();
-            if ($tipo === 'banca') {
-                $query->whereNull('grupo_id')->whereNull('taquilla_id');
-            } elseif ($tipo === 'grupo') {
-                $query->whereNull('taquilla_id');
-            }
+            $query = JuegoLimite::where('entidad_tipo', $tipo)
+                ->whereIn('entidad_id', $ids)
+                ->deJuegosActivos();
 
             foreach ($query->get() as $fila) {
                 $clave = $fila->juego_id.':'.$fila->moneda;
-                $limites[$fila->{$tipo.'_id'}.':'.$clave] = $this->serializarLimite($fila);
+                $limites[$fila->entidad_id.':'.$clave] = $this->serializarLimite($fila);
                 $filasPorClave[$clave] = ($filasPorClave[$clave] ?? 0) + 1;
             }
         }
@@ -1349,9 +1446,12 @@ class JuegoController extends Controller
 
         return [
             'juego_id' => (int) $limite->juego_id,
-            'banca_id' => $limite->banca_id !== null ? (int) $limite->banca_id : null,
-            'grupo_id' => $limite->grupo_id !== null ? (int) $limite->grupo_id : null,
-            'taquilla_id' => $limite->taquilla_id !== null ? (int) $limite->taquilla_id : null,
+            'entidad_tipo' => $limite->entidad_tipo,
+            'entidad_id' => (int) $limite->entidad_id,
+            'banca_id' => $limite->banca_id,
+            'grupo_id' => $limite->grupo_id,
+            'agencia_id' => $limite->agencia_id,
+            'taquilla_id' => $limite->taquilla_id,
             'moneda' => $limite->moneda,
             'limite_minimo' => $limite->limite_minimo !== null ? (float) $limite->limite_minimo : null,
             'limite_maximo' => $limite->limite_maximo !== null ? (float) $limite->limite_maximo : null,
@@ -1370,7 +1470,6 @@ class JuegoController extends Controller
      */
     private function clavesAfectadasBatch(array $items, ?array $objetivos): array
     {
-        $cadenas = $this->cadenasDeObjetivos($objetivos);
         $claves = [];
         $total = 0;
 
@@ -1379,18 +1478,14 @@ class JuegoController extends Controller
             $moneda = (string) ($item['moneda'] ?? '');
 
             if ($objetivos === null) {
-                $cadenaItem = [
-                    'banca_id' => (int) ($item['banca_id'] ?? 0),
-                    'grupo_id' => ! empty($item['grupo_id']) ? (int) $item['grupo_id'] : null,
-                    'taquilla_id' => ! empty($item['taquilla_id']) ? (int) $item['taquilla_id'] : null,
-                ];
-                $cadenasItem = [$cadenaItem];
+                [$tipo, $entidadId] = $this->resolverEntidadObjetivo($item);
+                $cadenasItem = [['nivel' => $tipo, 'id' => $entidadId]];
             } else {
-                $cadenasItem = $cadenas;
+                $cadenasItem = $objetivos;
             }
 
             foreach ($cadenasItem as $cadena) {
-                $clave = $juegoId.'|'.$cadena['banca_id'].'|'.($cadena['grupo_id'] ?? '').'|'.($cadena['taquilla_id'] ?? '').'|'.$moneda;
+                $clave = $juegoId.'|'.$cadena['nivel'].'|'.(int) $cadena['id'].'|'.$moneda;
 
                 if (isset($claves[$clave])) {
                     continue;
@@ -1404,9 +1499,8 @@ class JuegoController extends Controller
 
                 $claves[$clave] = [
                     'juego_id' => $juegoId,
-                    'banca_id' => (int) $cadena['banca_id'],
-                    'grupo_id' => $cadena['grupo_id'],
-                    'taquilla_id' => $cadena['taquilla_id'],
+                    'entidad_tipo' => $cadena['nivel'],
+                    'entidad_id' => (int) $cadena['id'],
                     'moneda' => $moneda,
                 ];
             }
@@ -1420,61 +1514,6 @@ class JuegoController extends Controller
     }
 
     /**
-     * Cadena banca/grupo/taquilla de cada objetivo del alcance, resuelta en
-     * bloque (dos consultas) para no hacer N+1.
-     *
-     * @param  array<int, array{nivel: string, id: int}>|null  $objetivos
-     * @return array<int, array{banca_id: int, grupo_id: int|null, taquilla_id: int|null}>
-     */
-    private function cadenasDeObjetivos(?array $objetivos): array
-    {
-        if ($objetivos === null) {
-            return [];
-        }
-
-        $objetivos = collect($objetivos);
-
-        $bancasPorGrupo = Grupo::whereIn('id', $objetivos->where('nivel', 'grupo')->pluck('id')->all())
-            ->pluck('banca_id', 'id');
-
-        $taquillas = Taquilla::with('grupo:id,banca_id')
-            ->whereIn('id', $objetivos->where('nivel', 'taquilla')->pluck('id')->all())
-            ->get(['id', 'grupo_id'])
-            ->keyBy('id');
-
-        $cadenas = [];
-
-        foreach ($objetivos as $objetivo) {
-            $id = (int) $objetivo['id'];
-
-            if ($objetivo['nivel'] === 'banca') {
-                $cadenas[] = ['banca_id' => $id, 'grupo_id' => null, 'taquilla_id' => null];
-
-                continue;
-            }
-
-            if ($objetivo['nivel'] === 'grupo') {
-                $cadenas[] = [
-                    'banca_id' => (int) $bancasPorGrupo->get($id, 0),
-                    'grupo_id' => $id,
-                    'taquilla_id' => null,
-                ];
-
-                continue;
-            }
-
-            $taquilla = $taquillas->get($id);
-            $cadenas[] = [
-                'banca_id' => (int) ($taquilla?->grupo?->banca_id ?? 0),
-                'grupo_id' => $taquilla?->grupo_id !== null ? (int) $taquilla->grupo_id : null,
-                'taquilla_id' => $id,
-            ];
-        }
-
-        return $cadenas;
-    }
-
-    /**
      * Resumen acotado de las filas afectadas: conteo y una muestra de
      * snapshots (nunca el lote completo).
      *
@@ -1483,23 +1522,36 @@ class JuegoController extends Controller
      * @param  array<int, int>  $bancaIds
      * @return array{count: int, items: array<int, array<string, mixed>>}
      */
-    private function resumenLimites(array $claves, array $juegoIds, array $bancaIds): array
+    private function resumenLimites(array $claves, array $juegoIds): array
     {
-        if ($claves === [] || $juegoIds === [] || $bancaIds === []) {
+        if ($claves === [] || $juegoIds === []) {
             return ['count' => 0, 'items' => []];
         }
 
+        $porTipo = [];
+        foreach ($claves as $clave) {
+            $porTipo[$clave['entidad_tipo']][] = $clave['entidad_id'];
+        }
+
         $filas = JuegoLimite::whereIn('juego_id', $juegoIds)
-            ->whereIn('banca_id', $bancaIds)
+            ->where(function ($query) use ($porTipo): void {
+                $primero = true;
+
+                foreach ($porTipo as $tipo => $ids) {
+                    $metodo = $primero ? 'where' : 'orWhere';
+                    $query->{$metodo}(function ($sub) use ($tipo, $ids): void {
+                        $sub->where('entidad_tipo', $tipo)
+                            ->whereIn('entidad_id', array_values(array_unique($ids)));
+                    });
+                    $primero = false;
+                }
+            })
             ->get();
 
         $encontradas = [];
 
         foreach ($filas as $fila) {
-            $grupoId = $fila->grupo_id !== null ? (int) $fila->grupo_id : '';
-            $taquillaId = $fila->taquilla_id !== null ? (int) $fila->taquilla_id : '';
-
-            $clave = (int) $fila->juego_id.'|'.(int) $fila->banca_id.'|'.$grupoId.'|'.$taquillaId.'|'.$fila->moneda;
+            $clave = (int) $fila->juego_id.'|'.$fila->entidad_tipo.'|'.(int) $fila->entidad_id.'|'.$fila->moneda;
 
             if (isset($claves[$clave])) {
                 $encontradas[$clave] = $this->snapshotLimite($fila);
@@ -1525,18 +1577,13 @@ class JuegoController extends Controller
             return new AuditScope;
         }
 
-        $grupo = $tipo === 'grupo' ? Grupo::find($id) : null;
-        $taquilla = $tipo === 'taquilla' ? Taquilla::with('grupo:id,banca_id')->find($id) : null;
+        // Los scopes plurales son alcances masivos, no una entidad raíz.
+        if (in_array($tipo, ['bancas', 'grupos', 'agencias', 'taquillas'], true)) {
+            return new AuditScope;
+        }
 
-        return new AuditScope(
-            bancaId: match ($tipo) {
-                'banca' => $id,
-                'grupo' => $grupo?->banca_id,
-                'taquilla' => $taquilla?->grupo?->banca_id,
-                default => null,
-            },
-            grupoId: $tipo === 'grupo' ? $id : $taquilla?->grupo_id,
-            taquillaId: $tipo === 'taquilla' ? $id : null,
-        );
+        $modelo = $this->modeloEntidad($tipo, $id);
+
+        return $modelo !== null ? $this->scopeResolver->forModel($modelo) : new AuditScope;
     }
 }

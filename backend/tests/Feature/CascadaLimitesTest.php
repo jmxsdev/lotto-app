@@ -41,13 +41,25 @@ final class CascadaLimitesTest extends TestCase
 
     private function crearLimite(int $juegoId, Banca $banca, ?Grupo $grupo, ?Taquilla $taquilla, array $valores): JuegoLimite
     {
+        $tipo = $taquilla !== null ? 'taquilla' : ($grupo !== null ? 'grupo' : 'banca');
+        $entidadId = $taquilla?->id ?? $grupo?->id ?? $banca->id;
+
         return JuegoLimite::updateOrCreate([
             'juego_id' => $juegoId,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo?->id,
-            'taquilla_id' => $taquilla?->id,
+            'entidad_tipo' => $tipo,
+            'entidad_id' => $entidadId,
             'moneda' => 'bs',
         ], $valores);
+    }
+
+    private function valor(int $juegoId, string $tipo, int $entidadId, string $campo): mixed
+    {
+        return JuegoLimite::where([
+            'juego_id' => $juegoId,
+            'entidad_tipo' => $tipo,
+            'entidad_id' => $entidadId,
+            'moneda' => 'bs',
+        ])->value($campo);
     }
 
     public function test_bajar_el_maximo_del_padre_ajusta_los_overrides_de_los_hijos(): void
@@ -69,26 +81,9 @@ final class CascadaLimitesTest extends TestCase
             ])
             ->assertOk();
 
-        $this->assertSame(200.0, (float) JuegoLimite::where([
-            'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
-        ])->value('limite_maximo'));
-
-        $this->assertSame(200.0, (float) JuegoLimite::where([
-            'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => null,
-        ])->value('limite_maximo'));
-
-        $this->assertSame(200.0, (float) JuegoLimite::where([
-            'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
-        ])->value('limite_maximo'));
+        $this->assertSame(200.0, (float) $this->valor($juego->id, 'banca', $banca->id, 'limite_maximo'));
+        $this->assertSame(200.0, (float) $this->valor($juego->id, 'grupo', $grupo->id, 'limite_maximo'));
+        $this->assertSame(200.0, (float) $this->valor($juego->id, 'taquilla', $taquilla->id, 'limite_maximo'));
     }
 
     public function test_bajar_el_tiempo_del_padre_ajusta_los_overrides_de_los_hijos(): void
@@ -110,19 +105,8 @@ final class CascadaLimitesTest extends TestCase
             ])
             ->assertOk();
 
-        $this->assertSame(30, (int) JuegoLimite::where([
-            'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => null,
-        ])->value('limite_tiempo'));
-
-        $this->assertSame(30, (int) JuegoLimite::where([
-            'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
-        ])->value('limite_tiempo'));
+        $this->assertSame(30, (int) $this->valor($juego->id, 'grupo', $grupo->id, 'limite_tiempo'));
+        $this->assertSame(30, (int) $this->valor($juego->id, 'taquilla', $taquilla->id, 'limite_tiempo'));
     }
 
     public function test_hijo_no_puede_superar_el_tiempo_del_padre(): void
@@ -160,11 +144,6 @@ final class CascadaLimitesTest extends TestCase
             ])
             ->assertOk();
 
-        $this->assertSame(20.0, (float) JuegoLimite::where([
-            'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => null,
-        ])->value('limite_minimo'));
+        $this->assertSame(20.0, (float) $this->valor($juego->id, 'grupo', $grupo->id, 'limite_minimo'));
     }
 }
