@@ -172,7 +172,7 @@ class AuditoriaCierreTest extends TestCase
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')
@@ -215,14 +215,22 @@ class AuditoriaCierreTest extends TestCase
 
         $this->assertTrue($event->context['reclosed']);
         $this->assertSame((int) $actor->id, (int) $event->context['reclosed_by']);
+        $this->assertSame((int) $taquilla->id, (int) $event->context['taquilla_id']);
+        $this->assertSame('banca', $event->context['clave_entidad_tipo']);
+        $this->assertSame((int) $taquilla->grupo->banca_id, (int) $event->context['clave_entidad_id']);
         $this->assertTaquillaScope($event, $taquilla);
+
+        $validacion = $this->lastEvent('clave_operativa.validated');
+        $this->assertSame((int) $taquilla->id, (int) $validacion->context['taquilla_id']);
+        $this->assertSame('banca', $validacion->context['clave_entidad_tipo']);
+        $this->assertSame((int) $taquilla->grupo->banca_id, (int) $validacion->context['clave_entidad_id']);
     }
 
     public function test_re_cierre_sin_motivo_responde_422_y_no_modifica_la_fila(): void
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')
@@ -263,7 +271,7 @@ class AuditoriaCierreTest extends TestCase
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')
@@ -286,13 +294,19 @@ class AuditoriaCierreTest extends TestCase
         $this->assertNull($fila->reclosed_by);
         $this->assertNull($fila->reclosed_at);
         $this->assertSame(0, $this->eventCount('cierre.reclosed'));
+
+        $fallo = $this->lastEvent('clave_operativa.validation_failed');
+        $this->assertSame((int) $taquilla->id, (int) $fallo->context['taquilla_id']);
+        $this->assertSame('banca', $fallo->context['clave_entidad_tipo']);
+        $this->assertSame((int) $taquilla->grupo->banca_id, (int) $fallo->context['clave_entidad_id']);
+        $this->assertSame('clave_incorrecta', $fallo->context['motivo']);
     }
 
     public function test_fallo_de_auditoria_en_re_cierre_responde_500_y_revierte_la_fila(): void
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')
@@ -333,7 +347,7 @@ class AuditoriaCierreTest extends TestCase
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
         $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
 
         $primero = $this->actingAs($actor, 'sanctum')

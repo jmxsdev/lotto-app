@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\AuditEvent;
+use App\Models\Banca;
+use App\Models\Grupo;
 use App\Models\Taquilla;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -11,12 +13,10 @@ use RuntimeException;
 use Tests\TestCase;
 
 /**
- * F3b-09 — clave operativa no heredable.
+ * Clave operativa por entidad (self-only).
  *
- * La clave pertenece a la entidad que la usa; un ancestro con
- * `manage_clave_cierre` la define y la puede resetear/desactivar. Cada
- * entidad puede gestionar su propia clave. La validación tiene intentos y
- * lockout por usuario + entidad.
+ * Cada entidad gestiona únicamente su propia clave. La taquilla no tiene
+ * clave propia ni puede gestionarla: el cierre usa la clave de un ancestro.
  */
 final class ClaveOperativaApiTest extends TestCase
 {
@@ -53,6 +53,11 @@ final class ClaveOperativaApiTest extends TestCase
         return User::where('email', 'demo@lotto.com')->firstOrFail();
     }
 
+    private function banca(): Banca
+    {
+        return Banca::where('code', 'BT001')->firstOrFail();
+    }
+
     private function taquilla(): Taquilla
     {
         // DEMO01 es la taquilla del usuario demo y está activa con MAC.
@@ -67,91 +72,85 @@ final class ClaveOperativaApiTest extends TestCase
         ];
     }
 
-    private function configurarClaveBanca(Taquilla $taquilla, string $clave = '1234'): void
+    private function configurarClaveBanca(string $clave = '1234'): void
     {
         $this->actingAs($this->bancaUser(), 'sanctum')
-            ->putJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa", [
+            ->putJson('/api/v1/entidades/banca/'.$this->banca()->id.'/clave-operativa', [
                 'clave_nueva' => $clave,
                 'reason_code' => 'business_decision',
             ])
             ->assertOk();
     }
 
-    public function test_banca_define_la_clave_de_su_taquilla_y_la_taquilla_valida(): void
+    public function test_banca_gestiona_su_propia_clave_y_la_valida(): void
     {
-        $taquilla = $this->taquilla();
+        $banca = $this->banca();
 
-        $this->configurarClaveBanca($taquilla);
+        $this->configurarClaveBanca();
 
-        $this->actingAs($this->taquillaUser(), 'sanctum')
-            ->withHeaders($this->headersTaquilla())
-            ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/validar", [
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->getJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa')
+            ->assertOk()
+            ->assertJsonPath('configurada', true)
+            ->assertJsonPath('origen.tipo', 'banca');
+
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->postJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/validar', [
                 'clave' => '1234',
             ])
             ->assertOk()
-            ->assertJsonPath('valida', true);
-
-        $this->actingAs($this->taquillaUser(), 'sanctum')
-            ->withHeaders($this->headersTaquilla())
-            ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/validar", [
-                'clave' => '9999',
-            ])
-            ->assertStatus(422);
+            ->assertJsonPath('valida', true)
+            ->assertJsonPath('origen.tipo', 'banca');
 
         $this->assertDatabaseHas('audit_events', ['action' => 'clave_operativa.updated']);
         $this->assertDatabaseHas('audit_events', ['action' => 'clave_operativa.validated']);
-        $this->assertDatabaseHas('audit_events', ['action' => 'clave_operativa.validation_failed']);
     }
 
-    public function test_cada_entidad_puede_gestionar_su_propia_clave(): void
+    public function test_la_taquilla_no_puede_gestionar_su_clave(): void
     {
         $taquilla = $this->taquilla();
 
         $this->actingAs($this->taquillaUser(), 'sanctum')
             ->withHeaders($this->headersTaquilla())
-            ->putJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa", [
+            ->putJson('/api/v1/entidades/taquilla/'.$taquilla->id.'/clave-operativa', [
                 'clave_nueva' => '1234',
                 'reason_code' => 'business_decision',
             ])
-            ->assertOk()
-            ->assertJsonPath('configurada', true);
+            ->assertStatus(403);
+
+        $this->assertDatabaseMissing('claves_operativas', [
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
+            'tipo' => 'cierre_caja',
+        ]);
     }
 
-    public function test_la_taquilla_no_puede_editar_la_clave_de_otra_taquilla(): void
+    public function test_una_entidad_no_puede_gestionar_la_clave_de_otra(): void
     {
-        $otra = Taquilla::create([
-            'name' => 'Taquilla Ajena Clave',
-            'code' => 'TTCK99',
-            'grupo_id' => $this->taquilla()->grupo_id,
-            'active' => true,
-        ]);
+        $grupo = Grupo::where('code', 'GT001')->firstOrFail();
 
-        $this->actingAs($this->taquillaUser(), 'sanctum')
-            ->withHeaders($this->headersTaquilla())
-            ->putJson("/api/v1/entidades/taquilla/{$otra->id}/clave-operativa", [
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->putJson('/api/v1/entidades/grupo/'.$grupo->id.'/clave-operativa', [
                 'clave_nueva' => '1234',
                 'reason_code' => 'business_decision',
             ])
             ->assertStatus(403);
     }
 
-    public function test_el_padre_puede_desactivar_la_clave_de_su_taquilla(): void
+    public function test_banca_puede_desactivar_su_propia_clave(): void
     {
-        $taquilla = $this->taquilla();
-
-        $this->configurarClaveBanca($taquilla);
+        $banca = $this->banca();
+        $this->configurarClaveBanca();
 
         $this->actingAs($this->bancaUser(), 'sanctum')
-            ->patchJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/desactivar", [
+            ->patchJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/desactivar', [
                 'reason_code' => 'business_decision',
             ])
             ->assertOk()
             ->assertJsonPath('configurada', false);
 
-        // Sin clave activa no se hereda de la banca: la validación falla.
-        $this->actingAs($this->taquillaUser(), 'sanctum')
-            ->withHeaders($this->headersTaquilla())
-            ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/validar", [
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->postJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/validar', [
                 'clave' => '1234',
             ])
             ->assertStatus(422);
@@ -159,23 +158,22 @@ final class ClaveOperativaApiTest extends TestCase
 
     public function test_reset_exige_motivo_y_audita(): void
     {
-        $taquilla = $this->taquilla();
-        $this->configurarClaveBanca($taquilla);
+        $banca = $this->banca();
+        $this->configurarClaveBanca();
 
-        // Sin motivo → 422 y la clave sigue.
         $this->actingAs($this->bancaUser(), 'sanctum')
-            ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/reset")
+            ->postJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/reset')
             ->assertStatus(422)
             ->assertJsonValidationErrors('reason_code');
 
         $this->assertDatabaseHas('claves_operativas', [
-            'entidad_tipo' => 'taquilla',
-            'entidad_id' => $taquilla->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'tipo' => 'cierre_caja',
         ]);
 
         $this->actingAs($this->bancaUser(), 'sanctum')
-            ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/reset", [
+            ->postJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/reset', [
                 'reason_code' => 'security_incident',
                 'reason_text' => 'Rotación de clave',
             ])
@@ -183,8 +181,8 @@ final class ClaveOperativaApiTest extends TestCase
             ->assertJsonPath('configurada', false);
 
         $this->assertDatabaseMissing('claves_operativas', [
-            'entidad_tipo' => 'taquilla',
-            'entidad_id' => $taquilla->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'tipo' => 'cierre_caja',
         ]);
 
@@ -196,20 +194,20 @@ final class ClaveOperativaApiTest extends TestCase
 
     public function test_reset_hace_rollback_si_falla_la_auditoria(): void
     {
-        $taquilla = $this->taquilla();
-        $this->configurarClaveBanca($taquilla);
+        $banca = $this->banca();
+        $this->configurarClaveBanca();
 
         self::$failAudit = true;
 
         $this->actingAs($this->bancaUser(), 'sanctum')
-            ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/reset", [
+            ->postJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/reset', [
                 'reason_code' => 'business_decision',
             ])
             ->assertStatus(500);
 
         $this->assertDatabaseHas('claves_operativas', [
-            'entidad_tipo' => 'taquilla',
-            'entidad_id' => $taquilla->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'tipo' => 'cierre_caja',
             'activa' => true,
         ]);
@@ -217,39 +215,34 @@ final class ClaveOperativaApiTest extends TestCase
 
     public function test_la_validacion_bloquea_tras_cinco_intentos_fallidos(): void
     {
-        $taquilla = $this->taquilla();
-        $this->configurarClaveBanca($taquilla);
+        $banca = $this->banca();
+        $this->configurarClaveBanca();
 
         for ($intento = 1; $intento <= 4; $intento++) {
-            $this->actingAs($this->taquillaUser(), 'sanctum')
-                ->withHeaders($this->headersTaquilla())
-                ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/validar", [
+            $this->actingAs($this->bancaUser(), 'sanctum')
+                ->postJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/validar', [
                     'clave' => '9999',
                 ])
                 ->assertStatus(422);
         }
 
-        // Quinto fallo → lockout.
-        $this->actingAs($this->taquillaUser(), 'sanctum')
-            ->withHeaders($this->headersTaquilla())
-            ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/validar", [
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->postJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/validar', [
                 'clave' => '9999',
             ])
             ->assertStatus(423)
             ->assertJsonStructure(['message', 'bloqueada_hasta']);
 
-        // Bloqueado incluso con la clave correcta.
-        $this->actingAs($this->taquillaUser(), 'sanctum')
-            ->withHeaders($this->headersTaquilla())
-            ->postJson("/api/v1/entidades/taquilla/{$taquilla->id}/clave-operativa/validar", [
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->postJson('/api/v1/entidades/banca/'.$banca->id.'/clave-operativa/validar', [
                 'clave' => '1234',
             ])
             ->assertStatus(423);
 
         $this->assertDatabaseHas('intentos_clave_operativa', [
-            'user_id' => $this->taquillaUser()->id,
-            'entidad_tipo' => 'taquilla',
-            'entidad_id' => $taquilla->id,
+            'user_id' => $this->bancaUser()->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'tipo' => 'cierre_caja',
             'intentos_fallidos' => 5,
         ]);

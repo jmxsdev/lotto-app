@@ -9,7 +9,7 @@
 | ID | Sev. | Hallazgo | Resolución | Evidencia |
 |---|---|---|---|---|
 | A1 | A | Clave operativa sin auditoría ni motivo en update/reset/desactivar/validar | Acciones `clave_operativa.*`; `reason_code` obligatorio en mutaciones; auditoría fail-closed en la misma transacción; validación auditada (`validated`, `validation_failed`, `blocked`) | `ClaveOperativaController`, `ClaveOperativaApiTest`, `AuditActionTest` |
-| A2 | A | `CierreService` aceptaba claves legacy de usuarios/ancestros | `validarClaveCierre` exige actor y solo consulta la clave propia de la taquilla; sin fallback legacy | `ClaveCierreTest`, `CierreCajaTest`, `AuditoriaCierreTest`, `DivergenciaRolTest` |
+| A2 | A | `CierreService` aceptaba claves legacy de usuarios/ancestros | `validarClaveCierre` exige actor y deja de usar claves legacy de usuarios. **Superado por R7**: el cierre resuelve la clave del ancestro más cercano | `ClaveCierreTest`, `CierreCajaTest`, `AuditoriaCierreTest`, `DivergenciaRolTest` |
 | A3 | A | Cascada B no alcanzaba overrides legacy (columnas de banca/grupo/taquilla) | `guardarLegacy()` valida contra el padre efectivo, sincroniza la tabla nueva, ajusta columnas legacy y aplica la cascada B | `EntidadConfiguracionApiTest` (cascada legacy, fila nueva y techo del master) |
 | A4 | M | Anular venta no revertía el contador acumulado | `ContadorVentasService::revertir` + `ApuestaService::revertirContadores`, invocado por `TicketAnulacionService` | `ContadorVentasTest` (reversión por servicio y por anulación real) |
 | A5 | M | Histórico no encontraba tickets anulados ni taquillas soft-deleted | `TicketController::show` con `withTrashed`; `Ticket::taquilla()` incluye soft-deleted; sin loads duplicados | `TicketHistoricoSoftDeletedTest` |
@@ -39,15 +39,16 @@ corrigieron antes de declarar F3b cerrada:
 
 | ID | Sev. | Hallazgo | Resolución | Evidencia |
 |---|---|---|---|---|
-| R1 | Alto | La fachada `/usuarios/clave-cierre` seguía escribiendo `users.clave_cierre`, que el cierre ya no consulta (regresión funcional) | La fachada opera sobre la clave de la entidad del operador activo; migración de claves legacy de usuarios no-taquilla; motivo obligatorio y auditoría fail-closed | `ClaveCierreTest` (incluye re-cierre HTTP con la clave configurada en la fachada), `ClaveOperativaApiTest` |
+| R1 | Alto | La fachada `/usuarios/clave-cierre` seguía escribiendo `users.clave_cierre`, que el cierre ya no consulta (regresión funcional) | La fachada opera sobre la clave de la entidad del operador activo; migración de claves legacy de usuarios no-taquilla; motivo obligatorio y auditoría fail-closed. **Reajustado por R7**: la taquilla no configura clave | `ClaveCierreTest` (incluye re-cierre HTTP con la clave de la banca), `ClaveOperativaApiTest` |
 | R2 | Alto | `PUT /limites/{juego}` usaba el `juego_id` del cuerpo para validar restrictividad y guardaba el juego de la ruta (bypass del techo) | Se rechaza un `juego_id` distinto y schema/restrictividad usan siempre el juego de la ruta | `TipoJuegoEsquemaTest::test_juego_id_del_cuerpo_no_puede_desviar_la_restrictividad` |
 | R3 | Medio-alto | La escritura legacy de banca/grupo/taquilla no validaba contra el padre efectivo ni sincronizaba `configuraciones_entidad` (doble fuente de verdad) | `ConfiguracionEntidadService::guardarLegacy()` valida techo/piso/subconjunto contra la cadena, hace upsert de la fila nueva y aplica la cascada B. Se usa en altas y ediciones; los stores ya no validan contra columnas legacy | `EntidadConfiguracionApiTest` (edición legacy con fila nueva; alta de banca/grupo/taquilla por encima del padre; alta con fila nueva) |
 | R4 | Medio | La reversión del contador no era simétrica: restaba aunque el límite no tuviera `limite_maximo` | `revertirContadores` solo revierte cuando el límite tenía máximo, igual que la venta | `ContadorVentasTest` (anulación de ticket multi-línea; límite sin máximo) |
-| R5 | Medio | `manage_clave_cierre` no era el gate de la API de clave y no cubría grupo/agencia/taquilla | Rutas de mutación con `manage_clave_cierre`; matriz extendida a grupo/agencia/taquilla; cada entidad gestiona su propia clave | `PermissionCatalogTest`, `ClaveOperativaApiTest` |
+| R5 | Medio | `manage_clave_cierre` no era el gate de la API de clave y no cubría grupo/agencia/taquilla | Rutas de mutación con `manage_clave_cierre`; matriz extendida a grupo/agencia. **Reajustado por R7**: taquilla sin el permiso y gestión self-only | `PermissionCatalogTest`, `ClaveOperativaApiTest` |
 | R6 | Bajo | Faltaban tests de reset/rollback de clave, lockout, dominio puro, sync con permisos viejos y target movido; docs sobredeclaraban cobertura | Tests nuevos; matriz corregida; fechas y secciones de diseño actualizadas | Suite completa |
+| R7 | Alto | La regla de cierre implementada por R1/R5 era la opuesta: taquilla con clave propia. El negocio exige que la taquilla use la clave de un ancestro y que nadie configure la de otra entidad | Taquilla sin clave ni gestión; cierre resuelve agencia → grupo → banca → master → super_master; auditoría con `taquilla_id` y `clave_entidad_tipo/id`; lockout por taquilla; migración de claves de taquilla a ancestros | `ResolutorClaveEfectivaTest`, `ClaveCierreTest`, `ClaveOperativaApiTest`, `AuditoriaCierreTest`, `MigrateTaquillaClavesTest` |
 
 ## Resultado
 
-Los hallazgos A1–A13 y R1–R6 quedaron corregidos o documentados. La cobertura
+Los hallazgos A1–A13 y R1–R7 quedaron corregidos o documentados. La cobertura
 declarada por hallazgo está en las tablas de arriba; suite completa y kernel
 al cierre: ver [`incidencias-suite-f3b.md`](incidencias-suite-f3b.md).

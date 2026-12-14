@@ -1,6 +1,6 @@
 # Decisiones pendientes — implementación y deudas
 
-**Actualizado:** 2026-12-10.
+**Actualizado:** 2026-12-12.
 **Estado:** todas las decisiones de negocio de Fase 3 están tomadas en
 [`decisiones-tomadas.md`](decisiones-tomadas.md). Este archivo solo lista lo que
 queda implementar, diferir o verificar.
@@ -29,7 +29,7 @@ bloqueantes de cierre y deben implementarse antes de la suite final.
 | D-07 | Implementado en F3b-07 (#128). |
 | D-11 | Implementado en F3b-04/04b (#127/#131); panel en F3b-08. |
 | F2-01 | Migración a `bancas.master_id NOT NULL`, backfill/reseed y eliminación del flujo “sin master” |
-| D-12 | Implementado en F3b-09: clave no heredable, API, fachada sobre la entidad del operador, migración de `users.clave_cierre` e integración con `CierreService`. |
+| D-12 | Reajustado 2026-12-12: la taquilla no tiene clave; el cierre usa la del ancestro más cercano; gestión self-only; auditoría con dueño; migración de claves de taquilla a ancestros. |
 | D-13 | Implementado en F3b-10a/10b/10c/11: kernel, consulta, distribución y panel; comisiones retiradas. |
 
 ## Implementadas en F3b
@@ -92,9 +92,9 @@ cd /home/gzuz/Documentos/lotto-app-worktrees/kernel-identidad/backend
 composer test:parallel && vendor/bin/phpunit --configuration=packages/kernel/phpunit.xml
 ```
 
-Estado: **verde**. Suite completa F3b **1916/1916, 12,310 assertions**;
-kernel **118/118**; panel build verde. La corrida incluye los fixes de las
-dos pasadas de auditoría de cierre F3b y R3 en altas.
+Estado: **verde**. Suite completa F3b **1921/1921, 12,333 assertions**;
+kernel **121/121**; panel build verde. La corrida incluye los fixes de las
+pasadas de auditoría y el reajuste R7 de clave por ancestro.
 
 ## Deudas F2/F4
 

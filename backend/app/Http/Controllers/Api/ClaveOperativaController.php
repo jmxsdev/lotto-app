@@ -225,15 +225,14 @@ final class ClaveOperativaController extends Controller
 
     private function autorizarGestion(Request $request, EntidadRef $entidad): void
     {
-        // D-12: cada entidad gestiona su propia clave; un ancestro con el
-        // permiso puede gestionar la de un descendiente.
-        if ($this->esPropia($request, $entidad)) {
-            return;
+        // La taquilla no tiene clave propia: el cierre usa la clave de un
+        // ancestro del mismo árbol.
+        if ($entidad->tipo === 'taquilla') {
+            abort(422, 'La clave de cierre pertenece a una entidad superior; la taquilla no gestiona clave.');
         }
 
-        $modelo = $this->entidades->entidad($entidad);
-
-        if ($modelo === null || ! $this->alcance->puedeGestionar($request->user(), $entidad->tipo, $modelo)) {
+        // Cada entidad gestiona únicamente su propia clave.
+        if (! $this->esPropia($request, $entidad)) {
             abort(403, 'No tienes permiso para gestionar la clave de esta entidad.');
         }
     }

@@ -63,12 +63,36 @@ abstract class TestCase extends BaseTestCase
         return $super;
     }
 
-    protected function configurarClaveTaquilla(Taquilla $taquilla, string $clave, string $tipo = 'cierre_caja'): void
+    protected function configurarClaveCierreAncestro(
+        Taquilla $taquilla,
+        string $clave,
+        string $tipo = 'cierre_caja',
+        string $nivel = 'banca',
+    ): void {
+        $taquilla->loadMissing('agencia', 'grupo.banca.master.superMaster');
+
+        $entidad = match ($nivel) {
+            'agencia' => $taquilla->agencia,
+            'grupo' => $taquilla->grupo,
+            'banca' => $taquilla->grupo?->banca,
+            'master' => $taquilla->grupo?->banca?->master,
+            'super_master' => $taquilla->grupo?->banca?->master?->superMaster,
+            default => null,
+        };
+
+        if ($entidad === null) {
+            throw new \RuntimeException("No se encontró la entidad {$nivel} para la taquilla {$taquilla->code}.");
+        }
+
+        $this->configurarClaveEntidad($nivel, (int) $entidad->id, $clave, $tipo);
+    }
+
+    protected function configurarClaveEntidad(string $tipoEntidad, int $entidadId, string $clave, string $tipo = 'cierre_caja'): void
     {
         ClaveOperativa::updateOrCreate(
             [
-                'entidad_tipo' => 'taquilla',
-                'entidad_id' => (int) $taquilla->id,
+                'entidad_tipo' => $tipoEntidad,
+                'entidad_id' => $entidadId,
                 'tipo' => $tipo,
             ],
             [

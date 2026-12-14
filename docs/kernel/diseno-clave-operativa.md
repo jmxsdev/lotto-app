@@ -1,20 +1,19 @@
 # Diseño — Clave operativa por entidad (clave de cierre)
 
-**Estado:** implementado en F3b-09 (2026-12-09), con la corrección de no herencia.
-**Objetivo:** abstraer la clave de cierre para que cualquier entidad padre/hijo
-pueda tener una clave operativa propia. La corrección 2026-12-09 retira la
-herencia: la clave pertenece a la entidad que la usa y la define un superior.
+**Estado:** implementado en F3b-09 (2026-12-09); reajustado 2026-12-12.
+**Objetivo:** la clave de cierre pertenece a una entidad operativa (super_master,
+master, banca, grupo o agencia). La **taquilla no tiene clave propia**: el
+cierre usa la clave activa del ancestro más cercano de su árbol.
 
 ## 1. Problema
 
 La clave de cierre está parked. El modelo inicial era un PIN por banca, pero el
 producto puede necesitar:
 
-- un PIN por grupo administrado por la banca;
-- una clave por taquilla;
-- sin herencia: cada entidad usa solo su propia clave activa;
-- un ancestro con `manage_clave_cierre` puede definir, resetear o desactivar
-  la clave de un descendiente.
+- un PIN por banca, grupo, agencia, master o super_master;
+- **sin clave de taquilla**: la taquilla valida contra el ancestro más cercano
+  con clave activa;
+- cada entidad gestiona únicamente su propia clave; nadie configura la de otra.
 
 No queremos atar la clave a una entidad o a un `parent_id` específico. Debe
 resolverse por la cadena actual, igual que D-01/D-04.
@@ -35,25 +34,32 @@ ClaveOperativa
   - timestamps
 ```
 
-### 2.2 Resolución (sin herencia)
+### 2.2 Resolución para el cierre
 
-`ClaveEfectiva::para(entidad, tipo)`:
+`ClaveEfectiva::para(taquilla, cierre_caja)`:
 
-1. busca una clave activa **propia** de la entidad;
-2. si no existe, no hay clave efectiva y la operación falla;
-3. no se sube a la cadena: la clave de banca/master no sirve para una taquilla.
+1. construye la cadena de ancestros: agencia (si existe) → grupo → banca →
+   master → super_master;
+2. devuelve la primera entidad con clave activa del tipo `cierre_caja`;
+3. si ninguna tiene clave, el re-cierre falla con 422;
+4. la taquilla no se consulta: no puede tener clave propia.
 
-Cada entidad puede gestionar su propia clave. Un ancestro con
-`manage_clave_cierre` puede definir, resetear o desactivar la de un
-descendiente con auditoría.
+La regla de precedencia vive en el kernel (`ResolutorClaveEfectiva`); la app
+construye la cadena con `ParticipacionService::padreDe`, que ya resuelve la
+taquilla legacy sin agencia usando el grupo como padre directo.
+
+La gestión es **self-only**: cada entidad configura/resetea/desactiva solo su
+propia clave. La taquilla queda fuera de la gestión y de la fachada del panel.
 
 ### 2.3 Validación
 
-- comparar el secreto contra el hash;
-- contar intentos fallidos;
+- comparar el secreto contra el hash del ancestro resuelto;
+- contar intentos fallidos **por actor + taquilla + tipo** (la clave puede ser
+  de la banca, pero el intento pertenece al cierre de esa taquilla);
 - bloquear temporalmente al superar el máximo;
-- auditar cada intento (éxito/fallo) sin guardar el secreto;
-- reset por ancestro con motivo y auditoría.
+- auditar cada intento (éxito/fallo) sin guardar el secreto, registrando
+  `taquilla_id`, `clave_entidad_tipo` y `clave_entidad_id`;
+- el cierre exitoso incluye el dueño de la clave en `cierre.reclosed`.
 
 ### 2.4 API
 
@@ -124,27 +130,24 @@ taquilla → agencia → grupo → banca → master → super_master
 descarta porque D-12 pide que cualquier entidad padre/hijo pueda tenerla y
 porque master/super también operan.
 
-## B. Administración (sin herencia)
+## B. Administración
 
-- Cada entidad usa solo su propia clave activa; no hay herencia padre → hijo.
-- Cada entidad puede gestionar su propia clave.
-- Un ancestro dentro del árbol puede **resetear** la clave de un descendiente;
-  el reset elimina la clave propia y el descendiente queda sin clave.
-- El hijo no edita ni resetea la clave del padre.
-- La autorización usa `PoliticaAlcance`/`AlcanceService`; no se guarda un
+- Cada entidad gestiona **solo su propia clave** (self-only).
+- La taquilla no tiene clave y no puede gestionarla.
+- Nadie resetea/desactiva la clave de otra entidad.
+- La autorización fina es la entidad del operador activo; no se guarda un
   `parent_id` de clave.
 
-**Permisos:** se extiende `manage_clave_cierre` a `grupo`, `agencia` y
-`taquilla` (hoy solo `master` y `banca`). `super_master` sigue por bypass.
-Cada entidad gestiona su propia clave; un ancestro con el permiso puede
-resetear la de un descendiente. La matriz se actualiza en el seeder y
-`permissions:sync`.
+**Permisos:** `manage_clave_cierre` se mantiene en master, banca, grupo y
+agencia; se **retira de taquilla**. `super_master` sigue por bypass. La matriz
+queda 34/28/24/20/14.
 
 ## C. Intentos y bloqueo
 
 **Propuesta:** máximo **5 intentos fallidos** y bloqueo de **15 minutos**, por
-**usuario + entidad + tipo**. No se bloquea la entidad completa: un usuario no
-puede dejar sin clave a todos los operadores de una taquilla.
+**usuario + taquilla + tipo**. Aunque la clave pertenezca a la banca, el
+contador se aísla por la taquilla que se está cerrando: un fallo en T1 no
+bloquea T2 para el mismo usuario. La auditoría registra el dueño de la clave.
 
 - Tabla `intentos_clave_operativa`:
   `user_id`, `entidad_tipo`, `entidad_id`, `tipo`, `intentos_fallidos`,
@@ -184,16 +187,15 @@ interface OperacionConClave
 
 ## E. Reset
 
-**Propuesta:** cualquier ancestro con `manage_clave_cierre` dentro de su árbol
-puede resetear la clave de un descendiente. El reset:
+**Propuesta:** cada entidad puede resetear **su propia** clave:
 
-1. valida que el descendiente está en el subárbol del actor;
-2. elimina la clave propia del descendiente (no crea una temporal);
-3. el descendiente queda sin clave hasta que se configure otra;
+1. valida que la entidad objetivo es la del operador activo;
+2. prohíbe targets `taquilla`;
+3. elimina la clave propia (no crea una temporal);
 4. exige `reason_code`/`reason_text`;
 5. audita P0 `clave_operativa.reset` con antes/después (sin hash).
 
-El reset del **propio** nivel también se permite.
+Ningún ancestro resetea la clave de un descendiente.
 
 ## F. Formato y hash
 
@@ -281,9 +283,8 @@ POST   /api/v1/entidades/{tipo}/{id}/clave-operativa/reset
 **Kernel puro:**
 
 - `TipoClave` (enum), `FormatoClave`, `PoliticaIntentosClave`;
-- `ClaveEfectiva` (resuelve la cadena de claves de una entidad);
-- `ResultadoValidacionClave` (válida / incorrecta / bloqueada / sin clave);
-- tests puros de herencia, reset, intentos y bloqueo.
+- `ResolutorClaveEfectiva` (precedencia sobre la cadena de ancestros);
+- tests puros de precedencia, intentos y bloqueo.
 
 **App:**
 
@@ -305,48 +306,47 @@ POST   /api/v1/entidades/{tipo}/{id}/clave-operativa/reset
 
 ---
 
-# Corrección 2026-12-09 — la clave no es heredable
+# Corrección 2026-12-12 — la taquilla usa la clave de un ancestro
 
-La clave operativa **no se hereda** de la agencia/grupo/banca. El modelo
-correcto es:
+La corrección 2026-12-09 (clave propia de la taquilla) queda **superada**. La
+regla vigente es:
 
-- La clave pertenece a la **taquilla** (o a la entidad concreta que la usa).
-- La define una **entidad superior** para su taquilla asociada; la taquilla no
-  crea su propia clave.
-- La taquilla valida contra **su propia clave**. Si no tiene fila activa, no
-  hay clave y la operación que la requiera falla; no sube a buscar la del
-  padre.
-- Un padre/ancestro puede **borrar** la clave de su hijo (`reset`) o
-  **desactivarla** (`activa = false`).
-- No hay `ClaveEfectiva` por cadena ni herencia padre → hijo.
+- La **taquilla no tiene clave propia**.
+- El cierre resuelve la clave activa del **ancestro más cercano**:
+  `agencia → grupo → banca → master → super_master`.
+- Si la taquilla no tiene agencia (legacy), la cadena empieza en el grupo.
+- Cada entidad gestiona **solo su propia** clave; nadie configura la de otra.
+- La taquilla no puede configurar, resetear ni desactivar claves.
+- El lockout se cuenta por **actor + taquilla + tipo**, aunque la clave sea de
+  la banca.
+- La auditoría registra el dueño de la clave (`clave_entidad_tipo/id`) junto
+  con la taquilla cerrada.
 
 Ejemplo:
 
 ```text
-Agencia A1 define la clave de la taquilla T1.
-T1 valida con la clave de T1.
-Si T1 no tiene clave, no usa la de A1: no hay clave.
-A1 (o un ancestro con permiso) puede borrar o desactivar la clave de T1.
+Banca B define su clave.
+Taquilla T1 (bajo B) re-cierra con la clave de B.
+Auditoría: taquilla_id = T1, clave_entidad_tipo = banca, clave_entidad_id = B.
+Si T1 falla 5 veces, se bloquea T1 para ese usuario; T2 sigue operable.
 ```
 
-La tabla `claves_operativas` sigue siendo por `entidad_tipo`/`entidad_id`; la
-fila de la taquilla es la que se usa. `created_by` registra qué entidad superior
-la definió.
+### Impacto en el código
 
-### Impacto en el código ya implementado
+- Kernel: `ResolutorClaveEfectiva` decide la precedencia sobre la cadena.
+- `ClaveOperativaService::claveEfectivaParaCierre()` / `validarParaCierre()`
+  resuelven y validan contra el ancestro; `efectiva()` sigue siendo la clave
+  propia para la gestión.
+- `CierreService::validarClaveCierre()` devuelve el origen y enriquece
+  `cierre.reclosed` y los eventos de validación con el dueño de la clave.
+- `PUT`/`reset`/`desactivar` son self-only y rechazan targets `taquilla`.
+- La fachada `/usuarios/clave-cierre` no atiende a taquilla (403).
 
-- `ClaveOperativaService::efectiva()` solo consulta la clave propia; no recorre
-  la cadena.
-- `ClaveOperativaService` ya no depende de `ParticipacionService` para la
-  herencia.
-- Se agregó `PATCH /entidades/{tipo}/{id}/clave-operativa/desactivar`.
-- `PUT`/`reset`/`desactivar` requieren que el actor pueda gestionar la entidad
-  (el padre o un ancestro); la taquilla no edita su propia clave.
-- La integración con `CierreService` debe usar la clave de la taquilla, no la
-  de un usuario ni la de un ancestro.
+### Migración de claves existentes
 
-### Migración de `users.clave_cierre`
-
-La clave vieja era por usuario. La nueva es por taquilla. La migración debe
-copiar la clave del usuario de taquilla a su taquilla; las claves de
-banca/master/super no se usan para la taquilla y quedan como legacy hasta F4.
+- `users.clave_cierre` se migra a la clave de la entidad del operador
+  (migración 2026-12-10).
+- Las claves de cierre que ya existan en `claves_operativas` con
+  `entidad_tipo='taquilla'` se mueven al ancestro más cercano sin clave activa
+  y la fila de taquilla queda inactiva (migración 2026-12-12).
+- En una base nueva no hay filas y la migración es un no-op.

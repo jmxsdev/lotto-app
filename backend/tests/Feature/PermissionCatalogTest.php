@@ -51,7 +51,7 @@ class PermissionCatalogTest extends TestCase
         'banca' => 28,
         'grupo' => 24,
         'agencia' => 20,
-        'taquilla' => 15,
+        'taquilla' => 14,
     ];
 
     protected function setUp(): void
@@ -100,7 +100,7 @@ class PermissionCatalogTest extends TestCase
             'banca' => 28,
             'grupo' => 24,
             'agencia' => 20,
-            'taquilla' => 15,
+            'taquilla' => 14,
             'super_master' => 0,
         ], $event->context['roles']);
         $this->assertSame('unspecified', $event->reason_code);
@@ -167,11 +167,11 @@ class PermissionCatalogTest extends TestCase
                 'view_cierre', 'create_cierre', 'view_limites', 'view_reports',
                 'view_audit', 'export_audit', 'download_release', 'manage_clave_cierre',
             ]],
-            'taquilla' => ['taquilla', 15, [
+            'taquilla' => ['taquilla', 14, [
                 'view_users', 'view_juegos', 'view_resultados', 'view_apuestas',
                 'create_apuesta', 'delete_apuesta', 'view_pagos', 'create_pago',
                 'view_cierre', 'create_cierre', 'view_reports', 'view_audit',
-                'export_audit', 'download_release', 'manage_clave_cierre',
+                'export_audit', 'download_release',
             ]],
         ];
     }

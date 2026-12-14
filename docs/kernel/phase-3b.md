@@ -86,7 +86,7 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 | **F3b-06c** | Contador A integrado al flujo de venta dentro de la misma transacción |
 
 > Estado: implementación completa y suite de cierre verde (Paratest
-> 1916/1916, kernel 118/118, panel build). Los fixes de auditoría se
+> 1921/1921, kernel 121/121, panel build). Los fixes de auditoría se
 > registraron en [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 
 ## Auditoría de cierre (2026-12-10)
@@ -95,7 +95,7 @@ Se auditó el diff completo `867232a...HEAD` (200 archivos). Los hallazgos
 altos y medios quedaron corregidos con tests:
 
 - **A1** clave operativa con auditoría fail-closed y motivo obligatorio;
-- **A2** `CierreService` sin fallback legacy: solo clave propia de la taquilla;
+- **A2** `CierreService` sin fallback legacy de usuarios (superado por R7: usa la clave del ancestro más cercano);
 - **A3** cascada B también ajusta overrides legacy;
 - **A4** anulación revierte el contador de ventas;
 - **A5** histórico con tickets/taquillas soft-deleted;
@@ -106,7 +106,11 @@ altos y medios quedaron corregidos con tests:
 Segunda pasada (2026-12-10): fachada de clave reencauzada a la entidad del
 operador, `juego_id` del cuerpo rechazado en límites, escritura legacy de
 configuración validada/sincronizada, reversión de contador simétrica y
-`manage_clave_cierre` como gate (extendido a grupo/agencia/taquilla).
+`manage_clave_cierre` como gate.
+
+Tercera pasada (2026-12-12): la taquilla no tiene clave ni gestión; el cierre
+usa la clave del ancestro más cercano (agencia → grupo → banca → master →
+super_master), con auditoría del dueño de la clave y lockout por taquilla.
 
 Matriz completa: [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 

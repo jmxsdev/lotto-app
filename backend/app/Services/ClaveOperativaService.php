@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ClaveCierreInvalidaException;
 use App\Exceptions\ClaveOperativaBloqueadaException;
 use App\Models\ClaveOperativa;
 use App\Models\IntentoClaveOperativa;
@@ -12,6 +13,7 @@ use InvalidArgumentException;
 use Lotto\Kernel\ClaveOperativa\Domain\EstadoIntentos;
 use Lotto\Kernel\ClaveOperativa\Domain\FormatoClave;
 use Lotto\Kernel\ClaveOperativa\Domain\PoliticaIntentos;
+use Lotto\Kernel\ClaveOperativa\Domain\ResolutorClaveEfectiva;
 use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use RuntimeException;
@@ -27,8 +29,10 @@ use RuntimeException;
 final class ClaveOperativaService
 {
     public function __construct(
+        private readonly ParticipacionService $participaciones,
         private readonly PoliticaIntentos $politica = new PoliticaIntentos(5, 15),
         private readonly FormatoClave $formato = new FormatoClave(4, 8),
+        private readonly ResolutorClaveEfectiva $resolutor = new ResolutorClaveEfectiva,
     ) {}
 
     /**
@@ -102,12 +106,29 @@ final class ClaveOperativaService
             throw new RuntimeException('No hay una clave operativa configurada para esta entidad.');
         }
 
+        return $this->validarContra($efectiva, $entidad, $tipo, $clave, $actor);
+    }
+
+    /**
+     * Valida contra una clave ya resuelta. Los intentos/lockout se cuentan por
+     * el contexto de la operación (p. ej. la taquilla que se está cerrando),
+     * aunque la clave pertenezca a un ancestro.
+     *
+     * @return array{valida: true, origen: array{tipo: string, id: int}}
+     */
+    private function validarContra(
+        ClaveOperativa $efectiva,
+        EntidadRef $contexto,
+        TipoClave $tipo,
+        string $clave,
+        User $actor,
+    ): array {
         $ahora = new DateTimeImmutable('now');
         $intento = IntentoClaveOperativa::firstOrCreate(
             [
                 'user_id' => $actor->id,
-                'entidad_tipo' => $entidad->tipo,
-                'entidad_id' => $entidad->id,
+                'entidad_tipo' => $contexto->tipo,
+                'entidad_id' => $contexto->id,
                 'tipo' => $tipo->value,
             ],
             [
@@ -154,6 +175,110 @@ final class ClaveOperativaService
         throw new RuntimeException(
             'Clave incorrecta. Intentos restantes: '.$this->politica->restantes($nuevo).'.',
         );
+    }
+
+    /**
+     * Cadena de ancestros de una taquilla, del más cercano al más lejano.
+     *
+     * Reutiliza `ParticipacionService::padreDe`, que ya resuelve la taquilla
+     * legacy sin agencia usando el grupo como padre directo.
+     *
+     * @return list<EntidadRef>
+     */
+    public function cadenaParaCierre(EntidadRef $taquilla): array
+    {
+        $cadena = [];
+        $vistos = [];
+        $actual = $this->participaciones->padreDe($taquilla);
+
+        while ($actual !== null && ! isset($vistos[$actual->clave()])) {
+            $vistos[$actual->clave()] = true;
+            $cadena[] = $actual;
+            $actual = $this->participaciones->padreDe($actual);
+        }
+
+        return $cadena;
+    }
+
+    /**
+     * Primera clave activa de la cadena de ancestros de la taquilla.
+     */
+    public function claveEfectivaParaCierre(EntidadRef $taquilla, TipoClave $tipo): ?ClaveOperativa
+    {
+        $cadena = $this->cadenaParaCierre($taquilla);
+
+        if ($cadena === []) {
+            return null;
+        }
+
+        $claves = ClaveOperativa::query()
+            ->where('tipo', $tipo->value)
+            ->where('activa', true)
+            ->where(function ($query) use ($cadena): void {
+                foreach ($cadena as $ref) {
+                    $query->orWhere(function ($sub) use ($ref): void {
+                        $sub->where('entidad_tipo', $ref->tipo)->where('entidad_id', $ref->id);
+                    });
+                }
+            })
+            ->get();
+
+        if ($claves->isEmpty()) {
+            return null;
+        }
+
+        $porEntidad = [];
+        foreach ($claves as $clave) {
+            $porEntidad[$clave->entidad_tipo.':'.$clave->entidad_id] = $clave;
+        }
+
+        $owner = $this->resolutor->resolver(
+            $cadena,
+            array_fill_keys(array_keys($porEntidad), true),
+        );
+
+        return $owner !== null ? ($porEntidad[$owner->clave()] ?? null) : null;
+    }
+
+    /**
+     * Valida la clave de cierre de una taquilla contra el ancestro más cercano
+     * con clave activa. Devuelve el origen (entidad dueña de la clave).
+     *
+     * @return array{valida: true, origen: array{tipo: string, id: int}}
+     */
+    public function validarParaCierre(EntidadRef $taquilla, TipoClave $tipo, string $clave, User $actor): array
+    {
+        $efectiva = $this->claveEfectivaParaCierre($taquilla, $tipo);
+
+        if ($efectiva === null) {
+            throw new ClaveCierreInvalidaException(
+                ClaveCierreInvalidaException::SIN_CLAVE,
+                null,
+                null,
+                null,
+                'No hay una clave de cierre configurada para esta taquilla ni sus ancestros.',
+            );
+        }
+
+        try {
+            return $this->validarContra($efectiva, $taquilla, $tipo, $clave, $actor);
+        } catch (ClaveOperativaBloqueadaException $e) {
+            throw new ClaveCierreInvalidaException(
+                ClaveCierreInvalidaException::LOCKOUT,
+                $efectiva->entidad_tipo,
+                (int) $efectiva->entidad_id,
+                $e->bloqueadaHasta,
+                $e->getMessage(),
+            );
+        } catch (RuntimeException $e) {
+            throw new ClaveCierreInvalidaException(
+                ClaveCierreInvalidaException::CLAVE_INCORRECTA,
+                $efectiva->entidad_tipo,
+                (int) $efectiva->entidad_id,
+                null,
+                $e->getMessage(),
+            );
+        }
     }
 
     /**

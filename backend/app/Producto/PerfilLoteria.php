@@ -114,7 +114,6 @@ final class PerfilLoteria
             'view_reports',
             'view_audit', 'export_audit',
             'download_release',
-            'manage_clave_cierre',
         ],
     ];
 

@@ -1,6 +1,6 @@
 # Decisiones tomadas — Kernel
 
-**Actualizado:** 2026-12-10.
+**Actualizado:** 2026-12-12.
 **Regla de este archivo:** cada entrada registra la decisión, el contexto, las
 consecuencias y la implementación. Una propuesta en análisis se marca como tal
 y **no se implementa** hasta que pase a “Tomada”.
@@ -354,22 +354,28 @@ decisión propia” (marca o campo de origen) y auditar ambos casos.
 
 ## D-12 — Clave operativa por entidad (no heredable)
 
-**Estado:** Tomada (2026-12-08); corregida 2026-12-09.
-**Decisión:** la clave operativa pertenece a la entidad que la usa (taquilla) y
-**no se hereda**:
+**Estado:** Tomada (2026-12-08); corregida 2026-12-09 y reajustada 2026-12-12.
+**Decisión:** la clave de cierre pertenece a una entidad operativa
+(super_master, master, banca, grupo o agencia). La **taquilla no tiene clave
+propia**:
 
-- la define una entidad superior para su taquilla asociada;
-- la taquilla valida contra su propia clave; si no existe, no hay clave;
-- un ancestro puede borrarla o desactivarla (`activa = false`);
-- se guarda hasheada, con intentos fallidos/lockout y auditoría;
+- el cierre de una taquilla usa la clave activa del **ancestro más cercano**:
+  agencia → grupo → banca → master → super_master (sin agencia, empieza en
+  grupo);
+- cada entidad gestiona **solo su propia** clave; nadie configura la de otra;
+- la taquilla no puede configurar, resetear ni desactivar claves;
+- se guarda hasheada, con intentos/lockout por **actor + taquilla + tipo**;
+- el cierre audita `taquilla_id` y `clave_entidad_tipo/id` junto al actor;
 - sirve para cierre de caja y futuras operaciones sensibles.
 
-**Herencia:** ninguna. No se busca la clave de la agencia/grupo/banca.
-**Intentos:** 5 fallos / 15 min por usuario + entidad + tipo.
+**Intentos:** 5 fallos / 15 min por usuario + taquilla + tipo.
 **Formato:** PIN 4–8; hash bcrypt/Argon2.
-**Migración:** `users.clave_cierre` de cada usuario con operador activo → clave
-de su entidad (taquilla incluida). La fachada `/usuarios/clave-cierre` opera
-sobre esa clave; `users.clave_cierre` deja de leerse.
+**Permisos:** `manage_clave_cierre` en master/banca/grupo/agencia; retirado de
+taquilla (matriz 34/28/24/20/14).
+**Migración:** `users.clave_cierre` → clave de la entidad del operador; las
+claves de taquilla en `claves_operativas` se mueven al ancestro más cercano sin
+clave y quedan inactivas. La fachada `/usuarios/clave-cierre` opera sobre la
+clave propia de la entidad y no atiende a taquilla.
 
 **Diseño:** [`diseno-clave-operativa.md`](diseno-clave-operativa.md).
 **Implementación:** F3b-09 (aprobado 2026-12-09).

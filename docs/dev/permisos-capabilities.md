@@ -69,11 +69,11 @@ siempre por bypass y no aparece en la matriz.
 | Logs | v | — | — | — | — |
 | Auditoría | v,e | v,e | v,e | v,e | v,e |
 | Releases | v | v | v | v | v |
-| Clave operativa | m | m | m | m | m |
+| Clave operativa | m | m | m | m | — |
 | Configuración | m | — | — | — | — |
 
 Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **20**,
-taquilla **15**, super_master **0**.
+taquilla **14**, super_master **0**.
 
 `e` en Auditoría representa `export_audit`.
 
@@ -176,7 +176,7 @@ SELECT COUNT(*) FROM permissions
 ```
 
 Conteos esperados por rol: master 34, banca 28, grupo 24, agencia 20,
-taquilla 15, super_master 0. En dev, `php artisan migrate:fresh --seed`
+taquilla 14, super_master 0. En dev, `php artisan migrate:fresh --seed`
 reconstruye el estado limpio.
 
 Ante un despliegue con caché viejo, `php artisan optimize:clear` (o
@@ -191,8 +191,8 @@ Ante un despliegue con caché viejo, `php artisan optimize:clear` (o
 
 | Rutas | Método | Middleware | Roles que pasan |
 |---|---|---|---|
-| `/usuarios/clave-cierre` | GET, PUT | `permission:manage_clave_cierre` | master, banca, grupo, agencia, taquilla (cada uno sobre su entidad) |
-| `/entidades/{tipo}/{id}/clave-operativa` | GET / PUT, POST reset, PATCH desactivar | `view_users` / `manage_clave_cierre` | cada entidad sobre la propia; ancestro con `manage_clave_cierre` sobre descendientes |
+| `/usuarios/clave-cierre` | GET, PUT | `permission:manage_clave_cierre` | master, banca, grupo, agencia (cada uno sobre su entidad; la taquilla no configura clave) |
+| `/entidades/{tipo}/{id}/clave-operativa` | GET / PUT, POST reset, PATCH desactivar | `view_users` / `manage_clave_cierre` | cada entidad sobre la propia; la taquilla no gestiona clave |
 | `/users` (index/show) | GET | `permission:view_users` | master, banca, grupo, agencia, taquilla (taquilla solo self por policy) |
 | `/users` | POST | `permission:create_users` | master, banca, grupo, agencia |
 | `/users/{user}` | PUT/PATCH | `permission:edit_users` | master, banca, grupo, agencia |
