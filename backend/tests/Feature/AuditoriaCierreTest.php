@@ -302,6 +302,37 @@ class AuditoriaCierreTest extends TestCase
         $this->assertSame('clave_incorrecta', $fallo->context['motivo']);
     }
 
+    public function test_fallo_de_clave_con_auditoria_caida_responde_500(): void
+    {
+        $actor = $this->superUser();
+        $taquilla = $this->taquillaSeeded();
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
+        $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
+
+        $primero = $this->actingAs($actor, 'sanctum')
+            ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
+        $primero->assertStatus(201);
+        $id = (int) $primero->json('id');
+
+        Carbon::setTestNow(Carbon::create(2026, 8, 12, 13, 0, 0));
+        self::$failAudit = true;
+
+        $this->actingAs($actor, 'sanctum')
+            ->postJson('/api/v1/cierre', [
+                'taquilla_id' => $taquilla->id,
+                'clave_cierre' => '999999',
+                'reason_code' => 'data_correction',
+            ])
+            ->assertStatus(500);
+
+        self::$failAudit = false;
+
+        $fila = CierreCaja::findOrFail($id);
+        $this->assertNull($fila->reclosed_by);
+        $this->assertNull($fila->reclosed_at);
+        $this->assertSame(0, $this->eventCount('cierre.reclosed'));
+    }
+
     public function test_fallo_de_auditoria_en_re_cierre_responde_500_y_revierte_la_fila(): void
     {
         $actor = $this->superUser();

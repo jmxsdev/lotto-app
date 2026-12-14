@@ -15,33 +15,56 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $claves = DB::table('claves_operativas')
-            ->where('entidad_tipo', 'taquilla')
-            ->where('tipo', 'cierre_caja')
-            ->where('activa', true)
-            ->get();
+        DB::transaction(function (): void {
+            $claves = DB::table('claves_operativas')
+                ->where('entidad_tipo', 'taquilla')
+                ->where('tipo', 'cierre_caja')
+                ->where('activa', true)
+                ->lockForUpdate()
+                ->get();
 
-        foreach ($claves as $clave) {
-            $destino = $this->ancestroSinClave((int) $clave->entidad_id);
+            foreach ($claves as $clave) {
+                $destino = $this->ancestroSinClave((int) $clave->entidad_id);
 
-            if ($destino !== null) {
-                DB::table('claves_operativas')->insert([
-                    'entidad_tipo' => $destino[0],
-                    'entidad_id' => $destino[1],
-                    'tipo' => 'cierre_caja',
-                    'hash' => $clave->hash,
-                    'activa' => true,
-                    'created_by' => $clave->created_by,
-                    'updated_by' => $clave->updated_by,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                if ($destino !== null) {
+                    // El unique (entidad_tipo, entidad_id, tipo) impide insertar
+                    // si el destino ya tiene una fila inactiva: se reactiva y
+                    // se reemplaza el hash.
+                    $existente = DB::table('claves_operativas')
+                        ->where('entidad_tipo', $destino[0])
+                        ->where('entidad_id', $destino[1])
+                        ->where('tipo', 'cierre_caja')
+                        ->first(['id']);
+
+                    if ($existente !== null) {
+                        DB::table('claves_operativas')
+                            ->where('id', $existente->id)
+                            ->update([
+                                'hash' => $clave->hash,
+                                'activa' => true,
+                                'updated_by' => $clave->updated_by,
+                                'updated_at' => now(),
+                            ]);
+                    } else {
+                        DB::table('claves_operativas')->insert([
+                            'entidad_tipo' => $destino[0],
+                            'entidad_id' => $destino[1],
+                            'tipo' => 'cierre_caja',
+                            'hash' => $clave->hash,
+                            'activa' => true,
+                            'created_by' => $clave->created_by,
+                            'updated_by' => $clave->updated_by,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                }
+
+                DB::table('claves_operativas')
+                    ->where('id', $clave->id)
+                    ->update(['activa' => false, 'updated_at' => now()]);
             }
-
-            DB::table('claves_operativas')
-                ->where('id', $clave->id)
-                ->update(['activa' => false, 'updated_at' => now()]);
-        }
+        });
     }
 
     public function down(): void

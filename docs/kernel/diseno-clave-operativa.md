@@ -59,7 +59,9 @@ propia clave. La taquilla queda fuera de la gestión y de la fachada del panel.
 - bloquear temporalmente al superar el máximo;
 - auditar cada intento (éxito/fallo) sin guardar el secreto, registrando
   `taquilla_id`, `clave_entidad_tipo` y `clave_entidad_id`;
-- el cierre exitoso incluye el dueño de la clave en `cierre.reclosed`.
+- el cierre exitoso incluye el dueño de la clave en `cierre.reclosed`;
+- los fallos se auditan **fail-closed** fuera de la transacción que revierte:
+  si la evidencia no se puede persistir, la operación responde 500.
 
 ### 2.4 API
 

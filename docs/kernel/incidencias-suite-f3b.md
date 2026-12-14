@@ -143,11 +143,20 @@ clave propia. Se reajustó:
 - `cierre.reclosed` y los eventos de validación registran `taquilla_id` y
   `clave_entidad_tipo/id`;
 - `manage_clave_cierre` se retira de taquilla (matriz 14);
-- migración de claves de taquilla a ancestros (no-op en BD nueva).
+- migración transaccional de claves de taquilla a ancestros; si el destino tiene una fila inactiva, se reactiva y actualiza el hash (no-op en BD nueva).
 
 Tests nuevos/actualizados: `ResolutorClaveEfectivaTest`, `ClaveCierreTest`,
 `ClaveOperativaApiTest`, `CierreCajaTest`, `AuditoriaCierreTest`,
 `MigrateTaquillaClavesTest`.
+
+Ajustes de la revisión posterior:
+
+- La validación de clave del cierre corre **antes** de la transacción para que
+  los intentos/lockout no se reviertan con el rollback del cierre; hay test
+  HTTP del 423.
+- La migración es transaccional y reactiva/actualiza una fila inactiva del
+  destino en lugar de insertar (evita el choque con el unique).
+- El fallo de clave se audita fail-closed en su propia transacción.
 
 ## Estado final
 
@@ -165,6 +174,9 @@ Tests nuevos/actualizados: `ResolutorClaveEfectivaTest`, `ClaveCierreTest`,
   kernel **`118/118`**; panel build verde.
 - Run final con R7 (clave por ancestro): **`1921/1921 tests`,
   `12,333 assertions`, 0 fallos**; kernel **`121/121`**; panel build verde.
+- Run final con los ajustes de revisión (upsert de migración, 423 HTTP y
+  auditoría fail-closed): **`1924/1924 tests`, `12,356 assertions`, 0 fallos**;
+  kernel **`121/121`**; panel build verde.
 
 ## Lección de fixture
 

@@ -92,7 +92,7 @@ cd /home/gzuz/Documentos/lotto-app-worktrees/kernel-identidad/backend
 composer test:parallel && vendor/bin/phpunit --configuration=packages/kernel/phpunit.xml
 ```
 
-Estado: **verde**. Suite completa F3b **1921/1921, 12,333 assertions**;
+Estado: **verde**. Suite completa F3b **1924/1924, 12,356 assertions**;
 kernel **121/121**; panel build verde. La corrida incluye los fixes de las
 pasadas de auditoría y el reajuste R7 de clave por ancestro.
 

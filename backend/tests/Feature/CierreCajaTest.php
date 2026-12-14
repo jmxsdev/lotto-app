@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Apuesta;
+use App\Models\AuditEvent;
 use App\Models\Banca;
 use App\Models\CierreCaja;
 use App\Models\ClaveOperativa;
@@ -1561,6 +1562,55 @@ class CierreCajaTest extends TestCase
         $reSuper->assertStatus(200)
             ->assertJsonPath('reclosed', true)
             ->assertJsonPath('id', $idSuper);
+    }
+
+    public function test_quinto_fallo_de_clave_en_re_cierre_responde_423_con_bloqueada_hasta()
+    {
+        $taquilla = $this->crearTaquilla('TTC42', $this->grupoSeeded()->id);
+        $this->crearApuesta($taquilla, ['amount_bs' => 100, 'total_bs_equivalent' => 100, 'fecha_hora' => now()->subHour()]);
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
+
+        $primero = $this->actingAs($this->superUser(), 'sanctum')
+            ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
+        $primero->assertStatus(201);
+
+        Carbon::setTestNow(Carbon::create(2026, 8, 12, 13, 0, 0));
+
+        for ($intento = 1; $intento <= 4; $intento++) {
+            $this->actingAs($this->superUser(), 'sanctum')
+                ->postJson('/api/v1/cierre', [
+                    'taquilla_id' => $taquilla->id,
+                    'clave_cierre' => '999999',
+                    'reason_code' => 'data_correction',
+                ])
+                ->assertStatus(422);
+        }
+
+        $bloqueada = $this->actingAs($this->superUser(), 'sanctum')
+            ->postJson('/api/v1/cierre', [
+                'taquilla_id' => $taquilla->id,
+                'clave_cierre' => '999999',
+                'reason_code' => 'data_correction',
+            ]);
+
+        $bloqueada->assertStatus(423)
+            ->assertJsonStructure(['message', 'bloqueada_hasta'])
+            ->assertJsonPath('message', 'La clave operativa está bloqueada temporalmente.');
+
+        // Bloqueada incluso con la clave correcta.
+        $this->actingAs($this->superUser(), 'sanctum')
+            ->postJson('/api/v1/cierre', [
+                'taquilla_id' => $taquilla->id,
+                'clave_cierre' => '123456',
+                'reason_code' => 'data_correction',
+            ])
+            ->assertStatus(423);
+
+        $evento = AuditEvent::query()->where('action', 'clave_operativa.blocked')->latest('id')->first();
+        $this->assertNotNull($evento);
+        $this->assertSame((int) $taquilla->id, (int) $evento->context['taquilla_id']);
+        $this->assertSame('banca', $evento->context['clave_entidad_tipo']);
+        $this->assertSame((int) $taquilla->grupo->banca_id, (int) $evento->context['clave_entidad_id']);
     }
 
     public function test_re_cierre_rechaza_clave_de_otra_banca()
