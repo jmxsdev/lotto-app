@@ -50,7 +50,7 @@ class PermissionCatalogTest extends TestCase
         'master' => 34,
         'banca' => 28,
         'grupo' => 24,
-        'agencia' => 20,
+        'agencia' => 21,
         'taquilla' => 15,
     ];
 
@@ -99,7 +99,7 @@ class PermissionCatalogTest extends TestCase
             'master' => 34,
             'banca' => 28,
             'grupo' => 24,
-            'agencia' => 20,
+            'agencia' => 21,
             'taquilla' => 15,
             'super_master' => 0,
         ], $event->context['roles']);
@@ -160,12 +160,13 @@ class PermissionCatalogTest extends TestCase
                 'create_cierre', 'view_limites', 'manage_limites', 'view_reports',
                 'view_audit', 'export_audit', 'download_release', 'manage_clave_cierre',
             ]],
-            'agencia' => ['agencia', 20, [
+            'agencia' => ['agencia', 21, [
                 'view_users', 'create_users', 'edit_users', 'delete_users',
                 'view_agencias', 'manage_agencias', 'view_taquillas', 'manage_taquillas',
                 'view_juegos', 'view_resultados', 'view_apuestas', 'delete_apuesta',
-                'view_cierre', 'create_cierre', 'view_limites', 'view_reports',
-                'view_audit', 'export_audit', 'download_release', 'manage_clave_cierre',
+                'view_cierre', 'create_cierre', 'view_limites', 'manage_limites',
+                'view_reports', 'view_audit', 'export_audit', 'download_release',
+                'manage_clave_cierre',
             ]],
             'taquilla' => ['taquilla', 15, [
                 'view_users', 'view_juegos', 'view_resultados', 'view_apuestas',

@@ -23,8 +23,21 @@ final class PerfilLoteriaTest extends TestCase
         $this->assertCount(34, $perfil->matriz->capacidadesDe('master'));
         $this->assertCount(28, $perfil->matriz->capacidadesDe('banca'));
         $this->assertCount(24, $perfil->matriz->capacidadesDe('grupo'));
-        $this->assertCount(20, $perfil->matriz->capacidadesDe('agencia'));
+        $this->assertCount(21, $perfil->matriz->capacidadesDe('agencia'));
         $this->assertCount(15, $perfil->matriz->capacidadesDe('taquilla'));
+    }
+
+    public function test_agencia_gestiona_limites_y_taquilla_no(): void
+    {
+        $perfil = PerfilLoteria::crear();
+
+        $agencia = $perfil->matriz->capacidadesDe('agencia');
+        $taquilla = $perfil->matriz->capacidadesDe('taquilla');
+
+        $this->assertContains('view_limites', $agencia);
+        $this->assertContains('manage_limites', $agencia);
+        $this->assertNotContains('view_limites', $taquilla);
+        $this->assertNotContains('manage_limites', $taquilla);
     }
 
     public function test_super_master_usa_bypass_y_no_esta_en_la_matriz(): void

@@ -18,18 +18,24 @@ use Lotto\Kernel\Participaciones\Domain\EntidadRef;
  * una única transacción (specs S7–S11).
  *
  * Orden de la transacción:
- *  1. Lock de mantenimiento ascendente sobre las bancas vieja/nueva (la
- *     venta y la anulación toman un lock compartido de su banca primero).
+ *  1. Lock de mantenimiento ascendente sobre TODAS las bancas de los
+ *     subárboles de los ancestros viejos y nuevos (más la banca vieja/nueva):
+ *     la venta y la anulación toman un lock compartido de su propia banca, de
+ *     modo que una venta en una banca hermana bajo un ancestro afectado queda
+ *     serializada. Los locks se toman en orden ascendente de id.
  *  2. Re-fetch `FOR UPDATE` de la entidad movida: el padre que se valida y
  *     recuenta es el comprometido; dos moves de la misma entidad no comparten
  *     padre obsoleto. Si el árbol cambió, se aborta 422 controlado.
  *  3. Destino válido, sin ciclo y pertenencia local→grupo.
- *  4. Overrides propios de la entidad movida contra la cadena NUEVA.
+ *  4. Overrides propios de la entidad movida y de sus descendientes contra la
+ *     cadena NUEVA.
  *  5. Mutación del padre.
- *  6. Lectura BLOQUEANTE de las apuestas del subárbol (`FOR UPDATE`) y luego
+ *  6. Validación de los `limite_maximo`/`limite_minimo`/`limite_tiempo` de la
+ *     entidad movida y su subárbol contra todos los ancestros NUEVOS.
+ *  7. Lectura BLOQUEANTE de las apuestas del subárbol (`FOR UPDATE`) y luego
  *     lock de los contadores afectados: mismo orden banca → apuesta →
  *     contador que la anulación, sin deadlocks.
- *  7. Validación de cada `limite_maximo` de los ancestros NUEVOS y recuento
+ *  8. Validación de cada `limite_maximo` de los ancestros NUEVOS y recuento
  *     por reemplazo. Cualquier rechazo revierte TODO.
  */
 final class MovimientoEntidadService
@@ -113,7 +119,12 @@ final class MovimientoEntidadService
      */
     private function ejecutar(string $tipo, Model $entidad, array $cambios, callable $validarDestino): void
     {
-        DB::transaction(function () use ($tipo, $entidad, $cambios, $validarDestino): void {
+        // Padre que vio el request antes de tomar cualquier lock. Si la fila
+        // bloqueada ya tiene otro padre, otro move ganó la carrera: se aborta
+        // controlado en vez de recalcular con ancestros del snapshot viejo.
+        $padresOriginales = $this->padresDeEntidad($tipo, $entidad);
+
+        DB::transaction(function () use ($tipo, $entidad, $cambios, $validarDestino, $padresOriginales): void {
             // 1) Bancas candidatas (estado del request + destino) en orden
             //    ascendente. Es el PRIMER lock, igual que venta/anulación:
             //    banca → fila de entidad/FK → apuestas → contadores. Evita el
@@ -133,6 +144,10 @@ final class MovimientoEntidadService
 
             if ($fresca === null) {
                 abort(422, 'La entidad a mover no existe.');
+            }
+
+            if ($this->padresDeEntidad($tipo, $fresca) !== $padresOriginales) {
+                abort(422, 'La entidad cambió de árbol durante el movimiento. Reintente la operación.');
             }
 
             // La instancia del controller pasa a reflejar el estado bloqueado;
@@ -173,6 +188,8 @@ final class MovimientoEntidadService
             $nuevos = $this->diferencia($ancestrosNuevos, $ancestrosViejos);
             $afectados = $this->mezclar([$ref], $ancestrosViejos, $ancestrosNuevos);
 
+            $this->validarLimitesDelSubarbol($tipo, $entidad, $ancestrosNuevos, $nuevos);
+
             // Lectura bloqueante de apuestas ANTES de los contadores: una
             // venta/anulación concurrente en el subárbol (incluidas ramas
             // hermanas de un ancestro compartido) bloquea o queda incluida en
@@ -184,6 +201,31 @@ final class MovimientoEntidadService
 
             $this->recontador->persistir($afectados, $totales);
         });
+    }
+
+    /**
+     * Campos de padre de la entidad, normalizados a int|null.
+     *
+     * @return array<string, int|null>
+     */
+    private function padresDeEntidad(string $tipo, Model $entidad): array
+    {
+        $campos = match ($tipo) {
+            'banca' => ['master_id'],
+            'grupo' => ['banca_id'],
+            'agencia' => ['grupo_id'],
+            'taquilla' => ['grupo_id', 'agencia_id'],
+            default => [],
+        };
+
+        $padres = [];
+
+        foreach ($campos as $campo) {
+            $valor = $entidad->getAttribute($campo);
+            $padres[$campo] = $valor !== null ? (int) $valor : null;
+        }
+
+        return $padres;
     }
 
     /**
@@ -238,18 +280,143 @@ final class MovimientoEntidadService
     }
 
     /**
-     * Bancas raíz vieja y nueva. La venta toma un lock compartido de su
-     * banca; el move bloquea ambas en orden ascendente de id.
+     * Bancas raíz vieja y nueva más TODAS las bancas de los subárboles de los
+     * ancestros viejos y nuevos. La venta toma un lock compartido de su banca;
+     * un move recuenta ancestros compartidos (master/super), así que debe
+     * serializarse también contra ventas en bancas hermanas de esos ancestros.
      *
      * @param  array<string, mixed>  $cambios
      * @return array<int, int|null>
      */
     private function bancasAfectadas(string $tipo, Model $entidad, array $cambios): array
     {
-        return [
+        $ref = new EntidadRef($tipo, (int) $entidad->getKey());
+
+        $ancestros = array_merge(
+            $this->jerarquia->ancestros($ref),
+            $this->ancestrosDestino($tipo, $entidad, $cambios),
+        );
+
+        $bancas = [
             $this->bancaActual($entidad),
             $this->bancaDestino($tipo, $entidad, $cambios),
         ];
+
+        foreach ($ancestros as $ancestro) {
+            $bancas = array_merge($bancas, $this->bancasDelSubarbolAncestro($ancestro));
+        }
+
+        return $bancas;
+    }
+
+    /**
+     * Ancestros nuevos de la entidad con los cambios de padre aplicados en
+     * memoria (sin mutar el modelo ni la base).
+     *
+     * @param  array<string, mixed>  $cambios
+     * @return EntidadRef[]
+     */
+    private function ancestrosDestino(string $tipo, Model $entidad, array $cambios): array
+    {
+        $copia = clone $entidad;
+        $copia->forceFill($cambios);
+
+        $padre = $this->padreDeCopia($tipo, $copia);
+
+        if ($padre === null) {
+            return [];
+        }
+
+        return array_merge([$padre], $this->jerarquia->ancestros($padre));
+    }
+
+    private function padreDeCopia(string $tipo, Model $entidad): ?EntidadRef
+    {
+        if ($tipo === 'taquilla' && $entidad->getAttribute('agencia_id') !== null) {
+            return new EntidadRef('agencia', (int) $entidad->getAttribute('agencia_id'));
+        }
+
+        if ($tipo === 'taquilla' && $entidad->getAttribute('grupo_id') !== null) {
+            return new EntidadRef('grupo', (int) $entidad->getAttribute('grupo_id'));
+        }
+
+        $campo = match ($tipo) {
+            'banca' => 'master_id',
+            'grupo' => 'banca_id',
+            'agencia' => 'grupo_id',
+            default => null,
+        };
+
+        if ($campo === null || $entidad->getAttribute($campo) === null) {
+            return null;
+        }
+
+        $tipoPadre = match ($tipo) {
+            'banca' => 'master',
+            'grupo' => 'banca',
+            'agencia' => 'grupo',
+            default => null,
+        };
+
+        return $tipoPadre !== null
+            ? new EntidadRef($tipoPadre, (int) $entidad->getAttribute($campo))
+            : null;
+    }
+
+    /**
+     * Bancas cuyo árbol de ventas pasa por el ancestro dado. Para un
+     * super_master/master es todo su subárbol de bancas; para banca/grupo/
+     * agencia/taquilla es la banca raíz de esa cadena.
+     *
+     * @return array<int, int>
+     */
+    private function bancasDelSubarbolAncestro(EntidadRef $ancestro): array
+    {
+        return match ($ancestro->tipo) {
+            'super_master' => DB::table('bancas')
+                ->join('masters', 'masters.id', '=', 'bancas.master_id')
+                ->where('masters.super_master_id', $ancestro->id)
+                ->pluck('bancas.id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all(),
+            'master' => DB::table('bancas')
+                ->where('master_id', $ancestro->id)
+                ->pluck('id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all(),
+            'banca' => [$ancestro->id],
+            'grupo' => $this->bancasDeValor(
+                $this->bancaDeGrupo($ancestro->id),
+            ),
+            'agencia' => $this->bancasDeValor(
+                $this->bancaDeGrupo(Agencia::find($ancestro->id)?->grupo_id),
+            ),
+            'taquilla' => $this->bancasDeValor(
+                $this->bancaDeTaquilla($ancestro->id),
+            ),
+            default => [],
+        };
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function bancasDeValor(?int $bancaId): array
+    {
+        return $bancaId !== null ? [$bancaId] : [];
+    }
+
+    private function bancaDeTaquilla(int $taquillaId): ?int
+    {
+        $taquilla = Taquilla::find($taquillaId);
+
+        if ($taquilla === null) {
+            return null;
+        }
+
+        return $taquilla->agencia_id !== null
+            ? $this->bancaDeGrupo(Agencia::find($taquilla->agencia_id)?->grupo_id)
+            : $this->bancaDeGrupo($taquilla->grupo_id);
     }
 
     private function bancaActual(Model $entidad): ?int
@@ -328,6 +495,232 @@ final class MovimientoEntidadService
                 abort(422, 'El destino no puede ser descendiente de la entidad movida.');
             }
         }
+    }
+
+    /**
+     * Valida los límites configurados en la entidad movida y en todo su
+     * subárbol contra TODOS los ancestros nuevos (el diff de la cadena
+     * vieja→nueva). Se compara cada campo no nulo con el valor no nulo de cada
+     * ancestro para el mismo juego/moneda; nunca se corta en un ancestro con
+     * el campo nulo. La mutación ya se aplicó dentro de la transacción: un
+     * rechazo revierte todo.
+     *
+     * @param  EntidadRef[]  $ancestrosNuevos
+     * @param  EntidadRef[]  $nuevos
+     */
+    private function validarLimitesDelSubarbol(
+        string $tipo,
+        Model $entidad,
+        array $ancestrosNuevos,
+        array $nuevos,
+    ): void {
+        if ($nuevos === []) {
+            return;
+        }
+
+        $ref = new EntidadRef($tipo, (int) $entidad->getKey());
+        $entidades = array_merge([$ref], $this->jerarquia->descendientes($ref));
+
+        $limitesNuevos = [];
+
+        foreach ($nuevos as $ancestro) {
+            $filasAncestro = JuegoLimite::query()
+                ->where('entidad_tipo', $ancestro->tipo)
+                ->where('entidad_id', $ancestro->id)
+                ->get();
+
+            foreach ($filasAncestro as $limiteAncestro) {
+                $clave = $limiteAncestro->juego_id.'|'.$limiteAncestro->moneda;
+                $limitesNuevos[$clave][] = [
+                    'ancestro' => $ancestro,
+                    'limite' => $limiteAncestro,
+                ];
+            }
+        }
+
+        if ($limitesNuevos === []) {
+            return;
+        }
+
+        $idsPorTipo = [];
+
+        foreach ($entidades as $entidadRef) {
+            $idsPorTipo[$entidadRef->tipo][] = $entidadRef->id;
+        }
+
+        $filasSubarbol = JuegoLimite::query()
+            ->with('juego')
+            ->where(function ($query) use ($idsPorTipo): void {
+                foreach ($idsPorTipo as $entidadTipo => $ids) {
+                    $query->orWhere(function ($sub) use ($entidadTipo, $ids): void {
+                        $sub->where('entidad_tipo', $entidadTipo)->whereIn('entidad_id', $ids);
+                    });
+                }
+            })
+            ->orderBy('id')
+            ->get();
+
+        $destino = $ancestrosNuevos[0] ?? null;
+
+        foreach ($filasSubarbol as $fila) {
+            $clave = $fila->juego_id.'|'.$fila->moneda;
+
+            foreach ($limitesNuevos[$clave] ?? [] as $entrada) {
+                $this->rechazarLimiteSubarbolSiExcede(
+                    $tipo,
+                    $entidad,
+                    $destino,
+                    $fila,
+                    $entrada['ancestro'],
+                    $entrada['limite'],
+                );
+            }
+        }
+    }
+
+    private function rechazarLimiteSubarbolSiExcede(
+        string $tipo,
+        Model $entidad,
+        ?EntidadRef $destino,
+        JuegoLimite $fila,
+        EntidadRef $ancestro,
+        JuegoLimite $limiteAncestro,
+    ): void {
+        if ($fila->limite_maximo !== null
+            && $limiteAncestro->limite_maximo !== null
+            && (float) $fila->limite_maximo > (float) $limiteAncestro->limite_maximo) {
+            $this->rechazarPorLimiteSubarbol(
+                $tipo,
+                $entidad,
+                $destino,
+                $fila,
+                'limite_maximo',
+                $fila->limite_maximo,
+                $ancestro,
+                $limiteAncestro->limite_maximo,
+            );
+        }
+
+        if ($fila->limite_minimo !== null
+            && $limiteAncestro->limite_minimo !== null
+            && (float) $fila->limite_minimo < (float) $limiteAncestro->limite_minimo) {
+            $this->rechazarPorLimiteSubarbol(
+                $tipo,
+                $entidad,
+                $destino,
+                $fila,
+                'limite_minimo',
+                $fila->limite_minimo,
+                $ancestro,
+                $limiteAncestro->limite_minimo,
+            );
+        }
+
+        if ($fila->limite_tiempo !== null
+            && $limiteAncestro->limite_tiempo !== null
+            && (int) $fila->limite_tiempo > (int) $limiteAncestro->limite_tiempo) {
+            $this->rechazarPorLimiteSubarbol(
+                $tipo,
+                $entidad,
+                $destino,
+                $fila,
+                'limite_tiempo',
+                $fila->limite_tiempo,
+                $ancestro,
+                $limiteAncestro->limite_tiempo,
+            );
+        }
+    }
+
+    private function rechazarPorLimiteSubarbol(
+        string $tipo,
+        Model $entidad,
+        ?EntidadRef $destino,
+        JuegoLimite $fila,
+        string $campo,
+        mixed $valorConfigurado,
+        EntidadRef $ancestro,
+        mixed $valorAncestro,
+    ): void {
+        $nombre = $this->nombreModelo($entidad);
+        $nombreDestino = $destino !== null ? $this->nombreDeRef($destino) : '';
+        $nombreHijo = $this->nombreDeRef(new EntidadRef($fila->entidad_tipo, (int) $fila->entidad_id));
+        $nombreAncestro = $this->nombreDeRef($ancestro);
+        $juego = (string) ($fila->juego?->name ?? ('juego '.$fila->juego_id));
+        $moneda = $fila->moneda === 'usd' ? 'USD' : 'BS';
+
+        $etiqueta = match ($campo) {
+            'limite_minimo' => 'límite mínimo',
+            'limite_tiempo' => 'límite de tiempo',
+            default => 'límite máximo',
+        };
+
+        $relacion = $campo === 'limite_minimo' ? 'es menor que' : 'excede';
+
+        $destinoTexto = $destino !== null
+            ? sprintf('%s %s (id %d)', $this->sujeto($destino->tipo), $nombreDestino, $destino->id)
+            : 'el nuevo destino';
+
+        abort(422, sprintf(
+            'No se puede mover %s %s (id %d) a %s: el %s configurado en %s %s (id %d) para el juego %s en %s (%s) %s el %s %s %s (id %d) (%s).',
+            $this->sujeto($tipo),
+            $nombre,
+            (int) $entidad->getKey(),
+            $destinoTexto,
+            $etiqueta,
+            $this->sujeto($fila->entidad_tipo),
+            $nombreHijo,
+            (int) $fila->entidad_id,
+            $juego,
+            $moneda,
+            $this->formatearLimite($valorConfigurado),
+            $relacion,
+            $etiqueta,
+            $this->deSujeto($ancestro->tipo),
+            $nombreAncestro,
+            $ancestro->id,
+            $this->formatearLimite($valorAncestro),
+        ));
+    }
+
+    private function nombreModelo(Model $modelo): string
+    {
+        return (string) ($modelo->getAttribute('name')
+            ?? $modelo->getAttribute('code')
+            ?? $modelo->getKey());
+    }
+
+    private function nombreDeRef(EntidadRef $ref): string
+    {
+        $modelo = $this->jerarquia->entidad($ref);
+
+        return $modelo !== null ? $this->nombreModelo($modelo) : (string) $ref->id;
+    }
+
+    private function formatearLimite(mixed $valor): string
+    {
+        $texto = number_format((float) $valor, 2, '.', '');
+        $texto = rtrim(rtrim($texto, '0'), '.');
+
+        return $texto === '' ? '0' : $texto;
+    }
+
+    private function aSujeto(string $tipo): string
+    {
+        $nombre = str_replace('_', ' ', $tipo);
+
+        return in_array($tipo, ['super_master', 'master', 'grupo'], true)
+            ? 'al '.$nombre
+            : 'a la '.$nombre;
+    }
+
+    private function deSujeto(string $tipo): string
+    {
+        $nombre = str_replace('_', ' ', $tipo);
+
+        return in_array($tipo, ['super_master', 'master', 'grupo'], true)
+            ? 'del '.$nombre
+            : 'de la '.$nombre;
     }
 
     /**

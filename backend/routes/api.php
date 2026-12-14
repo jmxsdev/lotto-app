@@ -324,9 +324,11 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
             Route::get('/limites/{juego}', [JuegoController::class, 'limites']);
         });
 
-        // PUT: manage_limites (master, banca, grupo; upsert individual; el
-        // grupo solo escribe dentro de su subárbol, validado en el controlador)
+        // PUT: manage_limites (super_master, master, banca, grupo y agencia;
+        // cada rol escribe dentro de su subárbol, validado en el controlador;
+        // la agencia solo su nodo y sus taquillas)
         // DELETE: idem (autorización jerárquica en el controlador)
+        // Taquilla no gestiona límites: los gestiona su agencia o ancestro más cercano.
         Route::middleware(['permission:manage_limites'])->group(function () {
             Route::put('/limites/{juego}', [JuegoController::class, 'updateLimites']);
             Route::delete('/limites/{limite}', [JuegoController::class, 'destroyLimite']);

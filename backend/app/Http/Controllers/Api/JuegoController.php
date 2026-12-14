@@ -519,8 +519,9 @@ class JuegoController extends Controller
      * PUT /api/limites/{juego}
      *
      * super_master/master/banca escriben según su alcance; el rol grupo
-     * solo dentro de su subárbol (su grupo y sus taquillas). Un campo de
-     * límite con `null` explícito elimina la fila (heredar del padre).
+     * solo dentro de su subárbol (su grupo y sus taquillas); el rol agencia
+     * solo su propia agencia y sus taquillas. Un campo de límite con `null`
+     * explícito elimina la fila (heredar del padre).
      *
      * La escritura y `game.limits_updated` (P0) comparten transacción: si la
      * evidencia no se persiste, el límite no cambia.
@@ -529,7 +530,7 @@ class JuegoController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
             return response()->json(['message' => 'No tienes permiso para configurar límites.'], 403);
         }
 
@@ -647,12 +648,16 @@ class JuegoController extends Controller
     /**
      * Upsert masivo atómico de límites.
      * POST /api/limites/batch
+     *
+     * Mismos roles que PUT /api/limites/{juego}: la agencia solo puede
+     * apuntar a su propia agencia o a sus taquillas, ya sea en modo scope o
+     * con la entidad explícita en cada ítem.
      */
     public function batchLimites(Request $request)
     {
         $user = $request->user();
 
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
             return response()->json(['message' => 'No tienes permiso para configuración masiva de límites.'], 403);
         }
 
@@ -919,14 +924,15 @@ class JuegoController extends Controller
      * DELETE /api/limites/{limite}
      *
      * super_master/master eliminan cualquier límite; banca solo los de su
-     * banca; grupo solo los de su grupo o sus taquillas.
+     * banca; grupo solo los de su grupo o sus taquillas; agencia solo los de
+     * su agencia o sus taquillas.
      * El modelo se resuelve por binding implícito (404 si no existe).
      */
     public function destroyLimite(Request $request, JuegoLimite $limite)
     {
         $user = $request->user();
 
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
             return response()->json(['message' => 'No tienes permiso para eliminar límites.'], 403);
         }
 
@@ -1170,6 +1176,8 @@ class JuegoController extends Controller
      *   taquillas de esos grupos (subárbol propio).
      * - grupo: su propio grupo y sus taquillas (nunca nivel banca ni otro
      *   grupo/taquilla).
+     * - agencia: su propia agencia y sus taquillas (nunca ancestros ni otro
+     *   local/taquilla).
      */
     // La autorización de escritura de límites vive en
     // authorizeEscrituraEntidad(): valida la entidad objetivo contra la

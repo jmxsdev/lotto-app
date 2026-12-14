@@ -283,8 +283,10 @@ class JuegoLimiteService
     }
 
     /**
-     * Validar que un límite hijo no sea más permisivo que el límite más
-     * cercano de su cadena de ancestros.
+     * Validar que un límite hijo no sea más permisivo que el límite
+     * efectivo de su cadena de ancestros. Cada campo se valida de forma
+     * independiente contra el ancestro más cercano que tenga un valor no
+     * nulo para ese campo.
      */
     public function validarRestrictividad(
         string $tipo,
@@ -295,30 +297,26 @@ class JuegoLimiteService
         $limiteMaximo,
         $limiteTiempo = null,
     ): void {
-        $parent = $this->padreConLimite($tipo, $entidadId, $juegoId, $moneda);
-
-        if ($parent === null) {
-            return; // Sin límite ancestro, no hay restricción que validar
-        }
+        $efectivos = $this->limitesEfectivosAncestros($tipo, $entidadId, $juegoId, $moneda);
 
         // validar limite_maximo: hijo ≤ padre
-        if ($limiteMaximo !== null && $parent->limite_maximo !== null) {
-            if ($limiteMaximo > $parent->limite_maximo) {
-                abort(422, "El límite máximo ({$limiteMaximo}) no puede ser mayor que el límite del nivel superior ({$parent->limite_maximo}).");
+        if ($limiteMaximo !== null && $efectivos['limite_maximo'] !== null) {
+            if ($limiteMaximo > $efectivos['limite_maximo']) {
+                abort(422, "El límite máximo ({$limiteMaximo}) no puede ser mayor que el límite del nivel superior ({$efectivos['limite_maximo']}).");
             }
         }
 
         // validar limite_minimo: hijo ≥ padre
-        if ($limiteMinimo !== null && $parent->limite_minimo !== null) {
-            if ($limiteMinimo < $parent->limite_minimo) {
-                abort(422, "El límite mínimo ({$limiteMinimo}) no puede ser menor que el límite del nivel superior ({$parent->limite_minimo}).");
+        if ($limiteMinimo !== null && $efectivos['limite_minimo'] !== null) {
+            if ($limiteMinimo < $efectivos['limite_minimo']) {
+                abort(422, "El límite mínimo ({$limiteMinimo}) no puede ser menor que el límite del nivel superior ({$efectivos['limite_minimo']}).");
             }
         }
 
         // validar limite_tiempo: hijo ≤ padre
-        if ($limiteTiempo !== null && $parent->limite_tiempo !== null) {
-            if ((int) $limiteTiempo > (int) $parent->limite_tiempo) {
-                abort(422, "El límite de tiempo ({$limiteTiempo}) no puede ser mayor que el límite del nivel superior ({$parent->limite_tiempo}).");
+        if ($limiteTiempo !== null && $efectivos['limite_tiempo'] !== null) {
+            if ((int) $limiteTiempo > (int) $efectivos['limite_tiempo']) {
+                abort(422, "El límite de tiempo ({$limiteTiempo}) no puede ser mayor que el límite del nivel superior ({$efectivos['limite_tiempo']}).");
             }
         }
     }
@@ -352,28 +350,47 @@ class JuegoLimiteService
     }
 
     /**
-     * Primer ancestro con una fila de límite para el juego/moneda.
+     * Valores efectivos por campo tomados del ancestro más cercano que
+     * tenga un valor no nulo para cada campo, recorriendo toda la cadena.
+     *
+     * @return array{limite_maximo: mixed, limite_minimo: mixed, limite_tiempo: mixed}
      */
-    private function padreConLimite(string $tipo, int $entidadId, int $juegoId, string $moneda): ?JuegoLimite
-    {
-        $actual = new EntidadRef($tipo, $entidadId);
+    private function limitesEfectivosAncestros(
+        string $tipo,
+        int $entidadId,
+        int $juegoId,
+        string $moneda,
+    ): array {
+        $efectivos = [
+            'limite_maximo' => null,
+            'limite_minimo' => null,
+            'limite_tiempo' => null,
+        ];
 
-        while (($padre = $this->participaciones->padreDe($actual)) !== null) {
+        foreach ($this->participaciones->ancestros(new EntidadRef($tipo, $entidadId)) as $ancestro) {
             $limite = JuegoLimite::query()
                 ->where('juego_id', $juegoId)
-                ->where('entidad_tipo', $padre->tipo)
-                ->where('entidad_id', $padre->id)
+                ->where('entidad_tipo', $ancestro->tipo)
+                ->where('entidad_id', $ancestro->id)
                 ->where('moneda', $moneda)
                 ->first();
 
-            if ($limite !== null) {
-                return $limite;
+            if ($limite === null) {
+                continue;
             }
 
-            $actual = $padre;
+            foreach (array_keys($efectivos) as $campo) {
+                if ($efectivos[$campo] === null && $limite->{$campo} !== null) {
+                    $efectivos[$campo] = $limite->{$campo};
+                }
+            }
+
+            if (! in_array(null, $efectivos, true)) {
+                break;
+            }
         }
 
-        return null;
+        return $efectivos;
     }
 
     /**
