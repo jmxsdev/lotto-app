@@ -10,6 +10,7 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agencia;
 use App\Models\Grupo;
+use App\Services\MovimientoEntidadService;
 use App\Services\ParticipacionMovimientoService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -45,7 +46,8 @@ class AgenciaController extends Controller
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
-        private readonly ParticipacionMovimientoService $movimientos,
+        private readonly MovimientoEntidadService $movimientos,
+        private readonly ParticipacionMovimientoService $participacionesMovimiento,
     ) {}
 
     /**
@@ -206,19 +208,28 @@ class AgenciaController extends Controller
         $before = $this->agenciaSnapshot($agencia);
         $grupoIdBefore = $agencia->grupo_id !== null ? (int) $agencia->grupo_id : null;
         $bancaIdBefore = $this->scopeResolver->forModel($agencia)->bancaId;
-        $nuevoGrupoId = array_key_exists('grupo_id', $data) && $data['grupo_id'] !== null
-            ? (int) $data['grupo_id']
-            : (array_key_exists('grupo_id', $data) ? null : $grupoIdBefore);
-        $mueveGrupo = array_key_exists('grupo_id', $data) && $nuevoGrupoId !== $grupoIdBefore;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($agencia, $data, $before, $grupoIdBefore, $bancaIdBefore, $reason, $reasonText, $mueveGrupo, $nuevoGrupoId, $user): void {
-            $agencia->update($data);
+        // Cambiar de grupo es un movimiento de entidad: validación + recuento
+        // atómicos dentro del servicio, en la misma transacción del update.
+        $nuevoGrupoId = null;
+        $moverGrupo = false;
 
-            // Diseño participaciones §C: mover la agencia revalida su
-            // participación contra el disponible del nuevo grupo.
-            if ($mueveGrupo && $nuevoGrupoId !== null) {
-                $this->movimientos->mover(
+        if (array_key_exists('grupo_id', $data)) {
+            $nuevoGrupoId = (int) $data['grupo_id'];
+            $moverGrupo = $grupoIdBefore !== $nuevoGrupoId;
+            unset($data['grupo_id']);
+        }
+
+        DB::transaction(function () use ($agencia, $data, $before, $grupoIdBefore, $bancaIdBefore, $reason, $reasonText, $moverGrupo, $nuevoGrupoId, $user): void {
+            $cambios = [];
+
+            if ($moverGrupo) {
+                $this->movimientos->moverAgencia($agencia, $nuevoGrupoId);
+
+                // Diseño participaciones §C: mover la agencia revalida su
+                // participación contra el disponible del nuevo grupo.
+                $this->participacionesMovimiento->mover(
                     new EntidadRef('agencia', (int) $agencia->id),
                     new EntidadRef('grupo', $nuevoGrupoId),
                     $agencia,
@@ -226,15 +237,22 @@ class AgenciaController extends Controller
                     $reasonText,
                     (int) $user->id,
                 );
+
+                $cambios = array_keys($agencia->getChanges());
+            }
+
+            if ($data !== []) {
+                $agencia->update($data);
+                $cambios = array_merge($cambios, array_keys($agencia->getChanges()));
             }
 
             // P1 best-effort: a failed audit write never blocks the update.
-            $this->recordAgenciaUpdated($agencia, $before, $reason, $reasonText);
+            $this->recordAgenciaUpdated($agencia, $before, $reason, $reasonText, $cambios);
 
             // P0 fail-closed: moving an agencia to another grupo changes its
             // banca chain and requires a reason; a missing reason or write
             // failure rolls the whole update back.
-            if (array_key_exists('grupo_id', $agencia->getChanges())) {
+            if ($moverGrupo) {
                 $agencia->unsetRelation('grupo');
                 $scopeAfter = $this->scopeResolver->forModel($agencia);
 
@@ -362,15 +380,20 @@ class AgenciaController extends Controller
     /**
      * Record the P1 `agencia.updated` event for the fields that actually
      * changed, when at least one auditable field changed.
+     *
+     * @param  array<int, string>|null  $cambios  Claves ya capturadas cuando el
+     *                                            update se partió en varias
+     *                                            escrituras (move + resto).
      */
     private function recordAgenciaUpdated(
         Agencia $agencia,
         array $before,
         ?AuditReason $reason,
         ?string $reasonText,
+        ?array $cambios = null,
     ): void {
         $auditedKeys = array_values(array_intersect(
-            array_keys($agencia->getChanges()),
+            $cambios ?? array_keys($agencia->getChanges()),
             self::AGENCIA_AUDIT_FIELDS,
         ));
 

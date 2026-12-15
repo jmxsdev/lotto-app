@@ -106,7 +106,8 @@ class ApuestaTest extends TestCase
         $taquilla = Taquilla::factory()->create();
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $taquilla->grupo->banca_id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $taquilla->grupo->banca_id,
             'moneda' => 'bs',
             'limite_minimo' => 3600,
         ]);
@@ -572,10 +573,9 @@ class ApuestaTest extends TestCase
         // Configurar límite máximo: 100 BS a nivel banca
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $bancaId,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $bancaId,
             'moneda' => 'bs',
-            'grupo_id' => null,
-            'taquilla_id' => null,
             'limite_maximo' => 100,
             'limite_minimo' => 3600,
         ]);
@@ -584,10 +584,9 @@ class ApuestaTest extends TestCase
         JuegoLimite::updateOrCreate(
             [
                 'juego_id' => $juego->id,
-                'banca_id' => $bancaId,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $bancaId,
                 'moneda' => 'bs',
-                'grupo_id' => null,
-                'taquilla_id' => null,
             ],
             ['limite_minimo' => 0, 'limite_maximo' => 100]
         );
@@ -635,10 +634,9 @@ class ApuestaTest extends TestCase
         JuegoLimite::updateOrCreate(
             [
                 'juego_id' => $juego->id,
-                'banca_id' => $bancaId,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $bancaId,
                 'moneda' => 'bs',
-                'grupo_id' => null,
-                'taquilla_id' => null,
             ],
             ['limite_minimo' => 5000, 'limite_maximo' => null]
         );
@@ -686,10 +684,9 @@ class ApuestaTest extends TestCase
         // Limite a nivel banca: max 200
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $bancaId,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $bancaId,
             'moneda' => 'bs',
-            'grupo_id' => null,
-            'taquilla_id' => null,
             'limite_minimo' => 0,
             'limite_maximo' => 200,
         ]);
@@ -697,10 +694,9 @@ class ApuestaTest extends TestCase
         // Limite a nivel grupo: max 100 (más restrictivo que banca)
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $bancaId,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupoId,
             'moneda' => 'bs',
-            'grupo_id' => $grupoId,
-            'taquilla_id' => null,
             'limite_minimo' => 0,
             'limite_maximo' => 100,
         ]);
@@ -708,10 +704,9 @@ class ApuestaTest extends TestCase
         // Limite a nivel taquilla: max 50 (aún más restrictivo)
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $bancaId,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
-            'grupo_id' => $grupoId,
-            'taquilla_id' => $taquilla->id,
             'limite_minimo' => 0,
             'limite_maximo' => 50,
         ]);
@@ -783,10 +778,9 @@ class ApuestaTest extends TestCase
         JuegoLimite::updateOrCreate(
             [
                 'juego_id' => $juego->id,
-                'banca_id' => $taquilla->grupo->banca_id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $taquilla->grupo->banca_id,
                 'moneda' => 'bs',
-                'grupo_id' => null,
-                'taquilla_id' => null,
             ],
             ['limite_minimo' => 0, 'limite_maximo' => null]
         );

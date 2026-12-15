@@ -84,9 +84,8 @@ final class TipoJuegoEsquemaTest extends TestCase
 
         $this->assertSame(100.0, (float) JuegoLimite::where([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
         ])->value('limite_maximo'));
     }
@@ -107,18 +106,16 @@ final class TipoJuegoEsquemaTest extends TestCase
 
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_maximo' => 100,
         ]);
 
         JuegoLimite::create([
             'juego_id' => $otro->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_maximo' => 1000,
         ]);
@@ -136,7 +133,8 @@ final class TipoJuegoEsquemaTest extends TestCase
 
         $this->assertDatabaseMissing('juego_limites', [
             'juego_id' => $juego->id,
-            'grupo_id' => $grupo->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
             'moneda' => 'bs',
         ]);
     }

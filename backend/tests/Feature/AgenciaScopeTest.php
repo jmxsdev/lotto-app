@@ -545,18 +545,18 @@ class AgenciaScopeTest extends TestCase
         $juego = $this->juegoLotto();
 
         JuegoLimite::create([
-            'juego_id' => $juego->id, 'banca_id' => $user->banca_id,
-            'grupo_id' => null, 'taquilla_id' => null, 'moneda' => 'bs',
+            'juego_id' => $juego->id, 'entidad_tipo' => 'banca',
+            'entidad_id' => $user->banca_id, 'moneda' => 'bs',
             'limite_maximo' => 900,
         ]);
         JuegoLimite::create([
-            'juego_id' => $juego->id, 'banca_id' => $user->banca_id,
-            'grupo_id' => $user->grupo_id, 'taquilla_id' => null, 'moneda' => 'bs',
+            'juego_id' => $juego->id, 'entidad_tipo' => 'grupo',
+            'entidad_id' => $user->grupo_id, 'moneda' => 'bs',
             'limite_maximo' => 500,
         ]);
         JuegoLimite::create([
-            'juego_id' => $juego->id, 'banca_id' => $user->banca_id,
-            'grupo_id' => $user->grupo_id, 'taquilla_id' => $taquilla1->id, 'moneda' => 'bs',
+            'juego_id' => $juego->id, 'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla1->id, 'moneda' => 'bs',
             'limite_maximo' => 200,
         ]);
 
@@ -578,8 +578,8 @@ class AgenciaScopeTest extends TestCase
         $juego = $this->juegoLotto();
 
         JuegoLimite::create([
-            'juego_id' => $juego->id, 'banca_id' => $user->banca_id,
-            'grupo_id' => $taquillaAjena->grupo_id, 'taquilla_id' => $taquillaAjena->id, 'moneda' => 'bs',
+            'juego_id' => $juego->id, 'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquillaAjena->id, 'moneda' => 'bs',
             'limite_maximo' => 400,
         ]);
 

@@ -57,7 +57,7 @@ La matriz MUST ser la fuente única del seeder (`PerfilLoteria`). `super_master`
 | Apuestas | v,c,d | v,c,d | v,c,d | v,d | v,c,d |
 | Pagos | v,c | v,c | v,c | — | v,c |
 | Cierres | v,c | v,c | v,c | v,c | v,c |
-| Límites | v,m | v,m | v,m | v | — |
+| Límites | v,m | v,m | v,m | v,m | — |
 | Exchange rates | v,m | — | — | — | — |
 | Reportes | v | v | v | v | v |
 | Logs | v | — | — | — | — |
@@ -66,15 +66,15 @@ La matriz MUST ser la fuente única del seeder (`PerfilLoteria`). `super_master`
 | Clave operativa | m | m | m | m | — |
 | Configuración | m | — | — | — | — |
 
-Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **20**, taquilla **14**, super_master **0**.
+Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **21**, taquilla **14**, super_master **0**.
 
-`*` `agencia` recibe `manage_agencias` para editar su propia ficha; `store`, `toggle` y `destroy` siguen bloqueados para ese rol.
+`*` `agencia` recibe `manage_agencias` para editar su propia ficha; `store`, `toggle` y `destroy` siguen bloqueados para ese rol. `agencia` también recibe `manage_limites` (gestiona límites de su nodo y de sus taquillas; R4).
 
 #### Scenario: Conteos exactos
 
 - GIVEN el seeder ejecutado
 - WHEN se cuentan permisos por rol
-- THEN master 34, banca 28, grupo 24, agencia 20, taquilla 14, super_master 0
+- THEN master 34, banca 28, grupo 24, agencia 21, taquilla 14, super_master 0
 
 ### Requirement: Auditoría para los seis roles (D-06)
 

@@ -79,24 +79,26 @@ final class ResolverNodo
 
     private function paraLimite(JuegoLimite $limite): ?NodoJerarquico
     {
-        if ($limite->taquilla !== null) {
-            $nodo = $this->paraEntidad($limite->taquilla);
+        $modelo = $limite->entidad;
+
+        // Si la entidad del límite no tiene cadena completa (p. ej. una
+        // taquilla legacy sin agencia), se cae al ancestro más cercano que sí
+        // pueda representarse como nodo.
+        for ($i = 0; $i < 6 && $modelo !== null; $i++) {
+            $nodo = $this->paraEntidad($modelo);
 
             if ($nodo !== null) {
                 return $nodo;
             }
-        }
 
-        if ($limite->grupo !== null) {
-            $nodo = $this->paraEntidad($limite->grupo);
-
-            if ($nodo !== null) {
-                return $nodo;
-            }
-        }
-
-        if ($limite->banca !== null) {
-            return $this->paraEntidad($limite->banca);
+            $modelo = match (true) {
+                $modelo instanceof Taquilla => $modelo->agencia ?? $modelo->grupo,
+                $modelo instanceof Agencia => $modelo->grupo,
+                $modelo instanceof Grupo => $modelo->banca,
+                $modelo instanceof Banca => $modelo->master,
+                $modelo instanceof Master => $modelo->superMaster,
+                default => null,
+            };
         }
 
         return null;

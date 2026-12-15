@@ -63,7 +63,7 @@ siempre por bypass y no aparece en la matriz.
 | Apuestas | v,c,d | v,c,d | v,c,d | v,d | v,c,d |
 | Pagos | v,c | v,c | v,c | — | v,c |
 | Cierres | v,c | v,c | v,c | v,c | v,c |
-| Límites | v,m | v,m | v,m | v | — |
+| Límites | v,m | v,m | v,m | v,m | — |
 | Exchange rates | v,m | — | — | — | — |
 | Reportes | v | v | v | v | v |
 | Logs | v | — | — | — | — |
@@ -72,7 +72,7 @@ siempre por bypass y no aparece en la matriz.
 | Clave operativa | m | m | m | m | — |
 | Configuración | m | — | — | — | — |
 
-Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **20**,
+Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **21**,
 taquilla **14**, super_master **0**.
 
 `e` en Auditoría representa `export_audit`.
@@ -89,6 +89,7 @@ La matriz preserva el comportamiento previo a BE-04 (no el borrador inicial):
 | Usuarios | `delete_users` en master, banca, grupo y agencia | Conserva el borrado jerárquico de #84 |
 | Usuarios / taquilla | `view_users` | Conserva la lectura de su propia ficha; `store/update/destroy` siguen en 403 |
 | Agencias / agencia | `manage_agencias` | Conserva `PUT /agencias/{self}` (#84) |
+| Límites / agencia | `manage_limites` | R4: agencia gestiona límites de su nodo y de sus taquillas (no de otros) |
 | Pagos / agencia | sin `view_pagos` ni `create_pago` | La ruta excluye a agencia; se preserva el 403 |
 | Exchange rates | solo master | El panel usa `/exchange-rate/active`, que es público |
 | Tickets | `view_apuestas` para lectura (incluye agencia y super_master, con alcance `TICKETS` por árbol); `create_apuesta` para alta/anulación (agencia fuera) | D-03/F3b-02: `AlcanceService::TICKETS` filtra tickets para los seis roles |
@@ -175,7 +176,7 @@ SELECT COUNT(*) FROM permissions
  WHERE name IN ('manage_users', 'manage_apuestas', 'view_comisiones', 'manage_comisiones'); -- 0
 ```
 
-Conteos esperados por rol: master 34, banca 28, grupo 24, agencia 20,
+Conteos esperados por rol: master 34, banca 28, grupo 24, agencia 21,
 taquilla 14, super_master 0. En dev, `php artisan migrate:fresh --seed`
 reconstruye el estado limpio.
 

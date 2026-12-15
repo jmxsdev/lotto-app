@@ -84,9 +84,8 @@ class CrearEntidadConLimitesTest extends TestCase
         $this->assertDatabaseHas('bancas', ['id' => $bancaId]);
 
         $limite = JuegoLimite::where('juego_id', $lotto->id)
-            ->where('banca_id', $bancaId)
-            ->whereNull('grupo_id')
-            ->whereNull('taquilla_id')
+            ->where('entidad_tipo', 'banca')
+            ->where('entidad_id', $bancaId)
             ->where('moneda', 'bs')
             ->first();
 
@@ -108,7 +107,7 @@ class CrearEntidadConLimitesTest extends TestCase
         $response->assertStatus(201);
 
         $bancaId = $response->json('banca.id');
-        $this->assertDatabaseMissing('juego_limites', ['banca_id' => $bancaId]);
+        $this->assertDatabaseMissing('juego_limites', ['entidad_tipo' => 'banca', 'entidad_id' => $bancaId]);
     }
 
     public function test_store_banca_con_limite_invalido_retorna_422_y_no_crea_la_banca()
@@ -161,9 +160,8 @@ class CrearEntidadConLimitesTest extends TestCase
         $this->assertDatabaseHas('grupos', ['id' => $grupoId]);
 
         $limite = JuegoLimite::where('juego_id', $lotto->id)
-            ->where('banca_id', $banca->id)
-            ->where('grupo_id', $grupoId)
-            ->whereNull('taquilla_id')
+            ->where('entidad_tipo', 'grupo')
+            ->where('entidad_id', $grupoId)
             ->where('moneda', 'bs')
             ->first();
 
@@ -178,7 +176,7 @@ class CrearEntidadConLimitesTest extends TestCase
 
         // La banca limita lotto-activo/bs a un máximo de 100
         JuegoLimite::updateOrCreate(
-            ['juego_id' => $lotto->id, 'banca_id' => $banca->id, 'moneda' => 'bs', 'grupo_id' => null, 'taquilla_id' => null],
+            ['juego_id' => $lotto->id, 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'moneda' => 'bs'],
             ['limite_maximo' => 100]
         );
 
@@ -231,9 +229,8 @@ class CrearEntidadConLimitesTest extends TestCase
         $this->assertDatabaseHas('taquillas', ['id' => $taquillaId]);
 
         $limite = JuegoLimite::where('juego_id', $lotto->id)
-            ->where('banca_id', $grupo->banca_id)
-            ->where('grupo_id', $grupo->id)
-            ->where('taquilla_id', $taquillaId)
+            ->where('entidad_tipo', 'taquilla')
+            ->where('entidad_id', $taquillaId)
             ->where('moneda', 'bs')
             ->first();
 
