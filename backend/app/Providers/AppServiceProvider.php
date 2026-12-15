@@ -21,10 +21,13 @@ use App\Policies\TicketPolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Lotto\Kernel\Entidades\Domain\ValidadorFicha;
 use Spatie\Permission\PermissionRegistrar;
 
 class AppServiceProvider extends ServiceProvider
@@ -37,6 +40,12 @@ class AppServiceProvider extends ServiceProvider
         // Contexto de auditoría por request (incluido Octane). Los jobs y
         // comandos lo reinician explícitamente en su `finally`.
         $this->app->scoped(AuditContext::class, fn () => new AuditContext);
+
+        // D-11: reglas de negocio de la ficha inyectadas al validador kernel.
+        $this->app->singleton(ValidadorFicha::class, fn (): ValidadorFicha => new ValidadorFicha(
+            '/^[VEJG]-?\d{8}-?\d$/i',
+            ['banca' => ['rif']],
+        ));
     }
 
     /**
@@ -45,6 +54,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Schema::defaultStringLength(191);
+
+        // D-11: la ficha valida caracteres de control por sí misma
+        // (`ValidadorFicha`); el trim global de Laravel convierte `\0` en
+        // nada antes de que el validador pueda rechazarlo.
+        TrimStrings::skipWhen(
+            static fn (Request $request): bool => $request->is('api/v1/entidades/*/perfil'),
+        );
 
         Relation::morphMap([
             'super_master' => SuperMaster::class,

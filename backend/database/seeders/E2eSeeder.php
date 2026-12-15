@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Apuesta;
 use App\Models\CierreCaja;
+use App\Models\ClaveOperativa;
 use App\Models\DetalleApuesta;
 use App\Models\ExchangeRate;
 use App\Models\Grupo;
@@ -33,10 +34,10 @@ use Illuminate\Support\Facades\Hash;
  *  - Taquilla E2E01 activa (MAC/fingerprint desde env, tiempo_eliminacion=1440
  *    para que la ventana F10 de anulación quede abierta bajo el reloj del
  *    harness; AD-8 del design).
- *  - Usuario e2e@lotto.com (role taquilla, active, clave_cierre).
- *  - clave_cierre de cierre en los candidatos que valida CierreService
- *    (banca del grupo + super_master): el re-cierre exige Hash::check contra
- *    ellos, nunca contra el usuario taquilla.
+ *  - Usuario e2e@lotto.com (role taquilla, active).
+ *  - Clave operativa de cierre (`claves_operativas`) en la banca del grupo,
+ *    ancestro más cercano de la taquilla (R7): el re-cierre resuelve la clave
+ *    subiendo por la cadena y la taquilla no tiene clave propia.
  *  - Resultado de animalitos (juego lotto-activo) de ayer 19:00 America/Caracas
  *    con ganador perro #27.
  *  - Ticket ganador E2E-WIN-0001 (apuesta perro 27, monto 100 Bs, sorteo de
@@ -122,20 +123,27 @@ class E2eSeeder extends Seeder
                 'grupo_id' => $grupo->id,
                 'taquilla_id' => $taquilla->id,
                 'active' => true,
-                'clave_cierre' => Hash::make($clave),
             ]
         );
         $user->syncRoles(['taquilla']);
 
-        // 3. clave_cierre en los candidatos que valida CierreService::validarClaveCierre
-        // (banca del grupo + super_master). Determinista para el harness: la clave
-        // E2E siempre funciona en re-cierre (spec 07).
-        $candidatos = User::role('super_master')
-            ->orWhere(fn ($q) => $q->role('banca')->where('banca_id', $grupo->banca_id))
-            ->get();
-        foreach ($candidatos as $candidato) {
-            $candidato->update(['clave_cierre' => Hash::make($clave)]);
-        }
+        // 3. R7: la clave de cierre pertenece al ancestro más cercano de la
+        // taquilla (banca del grupo); la taquilla no tiene clave propia.
+        // Determinista para el harness: la clave E2E siempre funciona en
+        // re-cierre (spec 07).
+        ClaveOperativa::updateOrCreate(
+            [
+                'entidad_tipo' => 'banca',
+                'entidad_id' => (int) $grupo->banca_id,
+                'tipo' => 'cierre_caja',
+            ],
+            [
+                'hash' => Hash::make($clave),
+                'activa' => true,
+                'created_by' => $creadoPor,
+                'updated_by' => $creadoPor,
+            ],
+        );
 
         // 4. Resultado animalitos de AYER 19:00 America/Caracas (la app corre
         // en la zona Caracas; el spec 04 busca ganadores con esa fecha).

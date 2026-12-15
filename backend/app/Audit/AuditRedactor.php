@@ -126,6 +126,68 @@ final class AuditRedactor
         return implode($separator, $parts);
     }
 
+    /**
+     * Mask a phone number keeping only its last 4 digits (design 5.4:
+     * `***-***-1234`). Idempotent: an already masked value passes through.
+     */
+    public function maskPhone(?string $phone): ?string
+    {
+        if ($phone === null) {
+            return null;
+        }
+
+        $phone = trim($phone);
+
+        if ($phone === '') {
+            return null;
+        }
+
+        if (str_contains($phone, '*')) {
+            return $phone;
+        }
+
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+
+        if ($digits === '') {
+            return $phone;
+        }
+
+        if (strlen($digits) <= 4) {
+            return '***-***-****';
+        }
+
+        return '***-***-'.substr($digits, -4);
+    }
+
+    /**
+     * Mask a Venezuelan RIF (`V/E/J/G` + digits) keeping only the type letter
+     * and the check digit: `J-12345678-9` → `J-********-9`. Idempotent: an
+     * already masked value passes through; values outside the RIF pattern are
+     * left untouched (they were already rejected by the domain validator).
+     */
+    public function maskRif(?string $rif): ?string
+    {
+        if ($rif === null) {
+            return null;
+        }
+
+        $rif = trim($rif);
+
+        if ($rif === '') {
+            return null;
+        }
+
+        if (str_contains($rif, '*')) {
+            return $rif;
+        }
+
+        if (preg_match('/^([VEJG])\s*-?\d{8}-?\d$/i', $rif, $matches) !== 1) {
+            return $rif;
+        }
+
+        return strtoupper($matches[1]).'-'.str_repeat('*', 8).'-'.substr($rif, -1);
+    }
+
     public function hashFingerprint(?string $value): ?string
     {
         if ($value === null) {
@@ -228,6 +290,14 @@ final class AuditRedactor
 
             if ($normalized === 'mac_address' || $normalized === 'mac' || $normalized === 'device_mac') {
                 return $this->maskMac($value) ?? $value;
+            }
+
+            if ($normalized === 'telefono' || $normalized === 'phone' || $normalized === 'telefono_contacto') {
+                return $this->maskPhone($value) ?? $value;
+            }
+
+            if ($normalized === 'rif' || $normalized === 'fiscal_rif') {
+                return $this->maskRif($value) ?? $value;
             }
 
             if ($normalized === 'device_fingerprint' || $normalized === 'fingerprint') {

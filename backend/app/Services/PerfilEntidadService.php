@@ -24,9 +24,46 @@ use Lotto\Kernel\Entidades\Domain\ValidadorFicha;
  */
 final class PerfilEntidadService
 {
+    /**
+     * Campos que pueden ser requeridos por tipo y su clave de error en la API.
+     *
+     * @var array<string, string>
+     */
+    private const SECCION_POR_CAMPO = [
+        'email' => 'contacto.email',
+        'telefono' => 'contacto.telefono',
+        'direccion' => 'contacto.direccion',
+        'estado' => 'contacto.estado',
+        'municipio' => 'contacto.municipio',
+        'rif' => 'fiscal.rif',
+        'razon_social' => 'fiscal.razon_social',
+        'direccion_fiscal' => 'fiscal.direccion_fiscal',
+        'pais' => 'fiscal.pais',
+        'regimen_fiscal' => 'fiscal.regimen_fiscal',
+    ];
+
     public function __construct(
         private readonly ValidadorFicha $validador,
     ) {}
+
+    private function valorCampo(PerfilEntidad $perfil, string $campo): ?string
+    {
+        return match ($campo) {
+            'nombre' => $perfil->nombre,
+            'codigo' => $perfil->codigo,
+            'email' => $perfil->contacto->email,
+            'telefono' => $perfil->contacto->telefono,
+            'direccion' => $perfil->contacto->direccion,
+            'estado' => $perfil->contacto->estado,
+            'municipio' => $perfil->contacto->municipio,
+            'rif' => $perfil->fiscal->rif,
+            'razon_social' => $perfil->fiscal->razonSocial,
+            'direccion_fiscal' => $perfil->fiscal->direccionFiscal,
+            'pais' => $perfil->fiscal->pais,
+            'regimen_fiscal' => $perfil->fiscal->regimenFiscal,
+            default => null,
+        };
+    }
 
     /**
      * @return array{entidad: array{tipo: string, id: int}, perfil: array<string, mixed>}
@@ -66,10 +103,24 @@ final class PerfilEntidadService
             fiscal: FichaFiscal::desde($fiscal),
         );
 
-        $resultado = $this->validador->validarPerfil($perfil);
+        $resultado = $this->validador->validarPerfil($perfil, $tipo);
+        $errores = $resultado->errores();
 
-        if (! $resultado->esValido()) {
-            throw ValidationException::withMessages($resultado->errores());
+        if ($errores !== []) {
+            // Los requeridos por tipo llegan con el nombre del campo; la API
+            // los expone bajo la sección a la que pertenecen (`fiscal.rif`).
+            foreach (self::SECCION_POR_CAMPO as $campo => $claveApi) {
+                if (! array_key_exists($campo, $errores)) {
+                    continue;
+                }
+
+                if ($this->valorCampo($perfil, $campo) === null) {
+                    $errores[$claveApi] = $errores[$campo];
+                    unset($errores[$campo]);
+                }
+            }
+
+            throw ValidationException::withMessages($errores);
         }
 
         DB::transaction(function () use ($tipo, $entidad, $perfil, $actor): void {
