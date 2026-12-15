@@ -14,8 +14,9 @@ const apiUrl = (import.meta.env.PUBLIC_API_URL || 'http://localhost:8000') + '/a
   <title>Lotto Panel — Login</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #0f172a, #1e293b); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
-    .login-card { background: #fff; border-radius: 16px; padding: 40px; width: 400px; max-width: 95%; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+    body { font-family: 'Inter', sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: radial-gradient(720px 520px at calc(100% - 220px) 20px, rgba(59,130,246,.34), transparent 70%), radial-gradient(520px 420px at 100px calc(100% + 30px), rgba(29,78,216,.22), transparent 70%), linear-gradient(180deg, #0b1220 0%, #0f172a 100%); }
+    body::before { content: ''; position: fixed; inset: 0; pointer-events: none; background-image: radial-gradient(rgba(148,163,184,.16) 1px, transparent 1px); background-size: 26px 26px; -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.7), rgba(0,0,0,0) 78%); mask-image: linear-gradient(180deg, rgba(0,0,0,.7), rgba(0,0,0,0) 78%); }
+    .login-card { position: relative; z-index: 1; background: #fff; border-radius: 16px; padding: 40px; width: 400px; max-width: 95%; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
     .login-logo { font-size: 32px; text-align: center; margin-bottom: 8px; }
     .login-title { font-size: 22px; font-weight: 700; text-align: center; color: #1e293b; margin-bottom: 4px; }
     .login-subtitle { font-size: 13px; text-align: center; color: #666; margin-bottom: 28px; }
@@ -35,6 +36,9 @@ const apiUrl = (import.meta.env.PUBLIC_API_URL || 'http://localhost:8000') + '/a
     .alert { padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; display: none; }
     .alert.error { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; display: block; }
     .alert.warning { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; display: block; }
+    .login-download { margin-top: 18px; text-align: center; font-size: 13px; color: #64748b; }
+    .login-download a { color: #3b82f6; font-weight: 600; text-decoration: none; }
+    .login-download a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -71,6 +75,9 @@ const apiUrl = (import.meta.env.PUBLIC_API_URL || 'http://localhost:8000') + '/a
       </div>
       <button type="submit" class="btn-login" id="btn-login">Iniciar Sesión</button>
     </form>
+    <p class="login-download">
+      También puedes <a href="https://descargas.gzuz.dev" target="_blank" rel="noopener noreferrer">descargar la taquilla sin registro aquí</a>.
+    </p>
   </div>
 
   <script define:vars={{ apiUrl }}>
