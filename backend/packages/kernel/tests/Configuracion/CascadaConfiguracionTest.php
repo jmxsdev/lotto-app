@@ -18,7 +18,7 @@ final class CascadaConfiguracionTest extends TestCase
     public function test_techo_recorta_hijos_por_encima(): void
     {
         $ajustes = $this->cascada->ajustar(
-            ParametroConfiguracion::MaxVentasTotales,
+            ParametroConfiguracion::VigenciaPremios,
             85,
             [90, 80, null],
         );

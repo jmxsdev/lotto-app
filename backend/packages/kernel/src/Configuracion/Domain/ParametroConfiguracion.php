@@ -13,7 +13,6 @@ enum ParametroConfiguracion: string
     case MonedasPermitidas = 'monedas_permitidas';
     case VigenciaPremios = 'vigencia_premios';
     case TiempoEliminacion = 'tiempo_eliminacion';
-    case MaxVentasTotales = 'max_ventas_totales';
     case LimiteMinimo = 'limite_minimo';
     case LimiteMaximo = 'limite_maximo';
     case LimiteTiempo = 'limite_tiempo';
