@@ -1,6 +1,6 @@
 # Decisiones pendientes — implementación y deudas
 
-**Actualizado:** 2026-12-12.
+**Actualizado:** 2026-12-15 (remediación de auditoría F3b).
 **Estado:** todas las decisiones de negocio de Fase 3 están tomadas en
 [`decisiones-tomadas.md`](decisiones-tomadas.md). Este archivo solo lista lo que
 queda implementar, diferir o verificar.
@@ -10,12 +10,12 @@ queda implementar, diferir o verificar.
 | Fase | Trabajo |
 |---|---|
 | **F3 — cierre** | Parche de auditoría local + suite completa + push/PR/merge |
-| **F3b — propuesto** | D-02, D-03, D-04, D-05, D-06, D-07, D-11, D-12, D-13 |
+| **F3b — implementado (remediación 2026-12-15)** | D-02, D-03, D-04, D-05, D-06, D-07, D-11, D-12, D-13 |
 | **F4** | F2-01, F2-a, F2-b |
 | **Proceso** | D-08 gate local; D-09 suite (parte del cierre F3) |
 
-D-02/D-03/D-06 se proponen para F3b. Si se consideran parte de F3, son
-bloqueantes de cierre y deben implementarse antes de la suite final.
+D-02/D-03/D-06 quedaron implementadas en F3b y auditadas; la remediación del
+2026-12-15 cerró los bypasses residuales de D-02 (límites y bancas).
 
 ## Implementación de decisiones tomadas
 
@@ -60,9 +60,13 @@ F3b-10b/F3b-11 (consulta recalculada, sin asientos persistidos).
 
 Diseño: [`diseno-participaciones.md`](diseno-participaciones.md).
 
-Preguntas abiertas: atribución de premios al período del sorteo vs fecha de
-pago, precedencia global vs por juego y reemplazo de los reportes/cierre de
-comisiones.
+Resueltas e implementadas: atribución del premio al período del sorteo,
+precedencia de la fila por juego sobre la global y retiro de reportes/cierre
+de comisiones. La remediación 2026-12-15 agregó: consulta escalada por
+`asignado/10000` en raíces no-super, rechazo de asignación a hijo inactivo
+(422), `maximo_permitido_bps`/`hijos_afectados` en el 422, historial con
+actor/motivo y revalidación de participación en el movimiento de entidad
+(422 si no cabe; re-parenta y audita si cabe).
 
 ## Diferido a F4
 
@@ -107,8 +111,10 @@ pasadas de auditoría y el reajuste R7 de clave por ancestro.
 - **D-08:** el gate es local (parche de Fase 3 + suite completa antes de F4). El
   trigger de CI por PR queda diferido; si se retoma, MySQL y grants de bases
   paralelas deben configurarse en el workflow.
-- **D-07:** el comando y el seeder deben producir la misma matriz de 34
-  permisos de catálogo (28 en la matriz de banca) y limpiar la caché de Spatie.
+- **D-07 (resuelto):** el comando y el seeder producen la misma matriz
+  (34 de catálogo; master 34, banca 28, grupo 24, agencia 20, taquilla 14) y
+  limpian la caché de Spatie; `manage_clave_cierre` retirado de taquilla y
+  permisos de comisiones retirados.
 
 ## Preguntas abiertas
 
@@ -116,10 +122,18 @@ pasadas de auditoría y el reajuste R7 de clave por ancestro.
 2. **F2-a:** definir la marca de “desactivado por ancestro” vs “desactivado por
    decisión propia” para que la reactivación no reviva hijos que ya estaban
    inactivos.
-3. **D-12:** resuelto: la clave no se hereda; pertenece a la entidad que la usa,
-   la define un superior y la validación solo consulta su fila.
-4. **D-13:** historial por período, participación de una entidad desactivada y
-   movimiento a otro padre quedan como evolución. El campo legacy
+3. **D-12 (resuelto, R7):** la taquilla no tiene clave propia; el cierre valida
+   contra la clave activa del ancestro más cercano
+   (agencia → grupo → banca → master → super_master). Cada entidad gestiona solo
+   su propia clave y la taquilla no gestiona ninguna.
+4. **D-13 (resuelto e implementado):** el historial persiste actor, motivo y
+   porcentaje anterior; asignar a una entidad inactiva se rechaza (422); el
+   movimiento de entidad revalida la participación contra el disponible del
+   nuevo padre (422 con `maximo_permitido_bps`), re-parenta la fila y audita;
+   la consulta de una raíz no-super escala por su `asignado`. El campo legacy
    `juego_limites.participacion` ya fue retirado.
-5. **D-04:** el contador A está implementado y el campo legacy
-   `juego_limites.participacion` fue retirado.
+5. **D-04 (resuelto):** el contador A está implementado y el runtime resuelve
+   la cadena completa de configuración (super→master→banca→grupo→agencia→taquilla);
+   `null` borra el override (hereda) y existe `DELETE` de configuración por
+   clave; `max_ventas_totales` se retiró del catálogo kernel (A13). El campo
+   legacy `juego_limites.participacion` fue retirado.

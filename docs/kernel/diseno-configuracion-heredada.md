@@ -1,6 +1,6 @@
 # Diseño — Configuración heredada por árbol
 
-**Estado:** D-04 tomada (2026-12-07); implementación pendiente.
+**Estado:** D-04 tomada (2026-12-07); implementada (F3b-05/06/08) y reforzada en la remediación F3b (2026-12-15): runtime sobre la cadena completa, `null` borra el override, `DELETE` de configuración por clave, restricción por nivel y validación de valores; `max_ventas_totales` retirado del catálogo kernel (A13, ver §6.1 del diseño del panel).
 **Fecha:** 2026-12-07.
 **Decisión relacionada:** `decisiones-pendientes.md` D-04.
 **Alcance:** configuración de entidades (límites, monedas, vigencias, tiempos)
@@ -112,7 +112,7 @@ Error `422` con el parámetro, el valor del hijo y el límite del padre.
 | `monedas_permitidas` | subset | super → master → banca → grupo | subset | hijo ⊆ padre | super `{bs,usd}` → master `{bs}` → banca solo puede `{bs}` |
 | `vigencia_premios` | entero (días) | super → master → banca → grupo | ceiling | hijo ≤ padre | super 30 → master 20 → banca 15 |
 | `tiempo_eliminacion` | entero (minutos) | super → master → banca → grupo → agencia → taquilla | ceiling | hijo ≤ padre | super 120 → master 60 → banca 30 |
-| `max_ventas_totales_bs` | decimal (Bs acumulados) | super → master → banca → grupo → agencia → taquilla | global masivo + override | el global aplica a todos; el juego específico lo reemplaza; ambos ≤ padre | super 100 → master 90 → banca global 80; banca juego X 85 |
+| ~~`max_ventas_totales_bs`~~ | **Retirado (F3b-05d/A13)** | — | — | El máximo de ventas es `juego_limites.limite_maximo` por juego y moneda (contador A); ya no existe como parámetro de entidad | — |
 | `limite_maximo_apuesta` | decimal | banca → grupo → taquilla (hoy `JuegoLimite`) | ceiling | hijo ≤ padre | banca 100 → grupo 80 → taquilla 50 |
 | `limite_minimo_apuesta` | decimal | banca → grupo → taquilla | floor | hijo ≥ padre | banca 10 → grupo 20 → taquilla 30 |
 | `participacion` | decimal | banca → grupo → taquilla | ceiling | hijo ≤ padre (a confirmar) | banca 20 → grupo 15 → taquilla 10 |

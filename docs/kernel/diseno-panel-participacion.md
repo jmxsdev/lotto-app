@@ -1,9 +1,12 @@
 # Diseño — Panel “Participación” (F3b-11)
 
-**Estado:** propuesta de diseño (2026-12-08), pendiente de aprobación.
+**Estado:** implementado (F3b-11) y reforzado en la remediación F3b
+(2026-12-15): historial con actor/motivo/porcentaje anterior, aviso y bloqueo
+de entidad inactiva, modo lectura, detalle de 422 con `maximo_permitido_bps` y
+`hijos_afectados`, y consulta escalada por `asignado/10000` en raíces
+no-super.
 **Decisiones:** D-05 (panel), D-13 (participación).
 **Depende de:** F3b-10 (kernel + API de participación).
-**No implementado.**
 
 ## 1. Objetivo
 

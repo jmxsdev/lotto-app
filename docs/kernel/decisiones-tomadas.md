@@ -352,7 +352,7 @@ decisión propia” (marca o campo de origen) y auditar ambos casos.
 
 ---
 
-## D-12 — Clave operativa por entidad (no heredable)
+## D-12 — Clave operativa por entidad (la taquilla usa la del ancestro)
 
 **Estado:** Tomada (2026-12-08); corregida 2026-12-09 y reajustada 2026-12-12.
 **Decisión:** la clave de cierre pertenece a una entidad operativa
@@ -385,6 +385,7 @@ clave propia de la entidad y no atiende a taquilla.
 ## Pendientes
 
 No quedan decisiones de negocio abiertas. D-02 a D-07, D-11, D-12 y D-13
-quedaron implementadas en F3b. Quedan deudas de F4 (F2-01, F2-a, F2-b), el
-trigger de CI (D-08) y la auditoría A13 diferida. Ver
+quedaron implementadas en F3b. Quedan deudas de F4 (F2-01, F2-a, F2-b) y el
+trigger de CI (D-08). La deuda A13 (`max_ventas_totales` en el catálogo
+kernel) quedó resuelta en la remediación F3b (2026-12-15). Ver
 [`decisiones-pendientes.md`](decisiones-pendientes.md).
