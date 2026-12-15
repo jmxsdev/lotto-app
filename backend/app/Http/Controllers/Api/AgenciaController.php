@@ -10,11 +10,13 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agencia;
 use App\Models\Grupo;
+use App\Services\ParticipacionMovimientoService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 /**
  * CRUD de agencias (locales físicos) con alcance jerárquico por rol.
@@ -43,6 +45,7 @@ class AgenciaController extends Controller
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
+        private readonly ParticipacionMovimientoService $movimientos,
     ) {}
 
     /**
@@ -203,10 +206,27 @@ class AgenciaController extends Controller
         $before = $this->agenciaSnapshot($agencia);
         $grupoIdBefore = $agencia->grupo_id !== null ? (int) $agencia->grupo_id : null;
         $bancaIdBefore = $this->scopeResolver->forModel($agencia)->bancaId;
+        $nuevoGrupoId = array_key_exists('grupo_id', $data) && $data['grupo_id'] !== null
+            ? (int) $data['grupo_id']
+            : (array_key_exists('grupo_id', $data) ? null : $grupoIdBefore);
+        $mueveGrupo = array_key_exists('grupo_id', $data) && $nuevoGrupoId !== $grupoIdBefore;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($agencia, $data, $before, $grupoIdBefore, $bancaIdBefore, $reason, $reasonText): void {
+        DB::transaction(function () use ($agencia, $data, $before, $grupoIdBefore, $bancaIdBefore, $reason, $reasonText, $mueveGrupo, $nuevoGrupoId, $user): void {
             $agencia->update($data);
+
+            // Diseño participaciones §C: mover la agencia revalida su
+            // participación contra el disponible del nuevo grupo.
+            if ($mueveGrupo && $nuevoGrupoId !== null) {
+                $this->movimientos->mover(
+                    new EntidadRef('agencia', (int) $agencia->id),
+                    new EntidadRef('grupo', $nuevoGrupoId),
+                    $agencia,
+                    $reason,
+                    $reasonText,
+                    (int) $user->id,
+                );
+            }
 
             // P1 best-effort: a failed audit write never blocks the update.
             $this->recordAgenciaUpdated($agencia, $before, $reason, $reasonText);
