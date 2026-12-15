@@ -215,14 +215,14 @@ final class ContadorVentasTest extends TestCase
         ])->value('acumulado_centavos'));
     }
 
-    public function test_revertir_ignora_limites_sin_maximo(): void
+    public function test_revertir_es_independiente_del_limite_actual_con_piso_cero(): void
     {
         $banca = Banca::where('code', 'BT001')->firstOrFail();
         $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
         $juego = $this->juego();
         $service = app(ContadorVentasService::class);
 
-        // Venta anterior con máximo: acumuló 5.000 centavos.
+        // Venta anterior: acumuló 5.000 centavos.
         JuegoLimite::updateOrCreate([
             'juego_id' => $juego->id,
             'banca_id' => $banca->id,
@@ -233,7 +233,8 @@ final class ContadorVentasTest extends TestCase
 
         $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 5_000, 100_000);
 
-        // Al límite se le quita el máximo: la venta siguiente no se acumula.
+        // Al límite se le quita el máximo: la anulación revierte igual
+        // (S9: la reversión no depende del límite actual) y el piso es 0.
         JuegoLimite::where([
             'juego_id' => $juego->id,
             'banca_id' => $banca->id,
@@ -257,8 +258,7 @@ final class ContadorVentasTest extends TestCase
 
         app(ApuestaService::class)->revertirContadores($apuesta);
 
-        // La anulación no debe restar un acumulado que esa venta nunca sumó.
-        $this->assertSame(5_000, (int) ContadorVenta::where([
+        $this->assertSame(0, (int) ContadorVenta::where([
             'entidad_tipo' => 'banca',
             'entidad_id' => $banca->id,
             'juego_id' => $juego->id,

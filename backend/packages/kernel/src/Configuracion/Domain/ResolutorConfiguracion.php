@@ -57,7 +57,7 @@ final class ResolutorConfiguracion
         return match (CatalogoConfiguracion::modo($parametro)) {
             ModoHerencia::Coalesce => ResultadoConfiguracion::permitido($padre),
             ModoHerencia::Subset => $this->validarSubset($valor, $padre),
-            ModoHerencia::Techo => $this->validarTecho($valor, $padre),
+            ModoHerencia::Techo => $this->validarTecho($parametro, $valor, $padre),
             ModoHerencia::Piso => $this->validarPiso($valor, $padre),
         };
     }
@@ -85,6 +85,21 @@ final class ResolutorConfiguracion
         }
 
         foreach ($valor as $clave => $permitida) {
+            // S3: el subset solo admite las monedas del catálogo.
+            if (! in_array($clave, ['bs', 'usd'], true)) {
+                return ResultadoConfiguracion::denegado(
+                    "La moneda {$clave} no es válida.",
+                    $padre,
+                );
+            }
+
+            if (! is_bool($permitida)) {
+                return ResultadoConfiguracion::denegado(
+                    "El valor de {$clave} debe ser un booleano.",
+                    $padre,
+                );
+            }
+
             if ($permitida === true && ($padre[$clave] ?? false) !== true) {
                 return ResultadoConfiguracion::denegado(
                     "La moneda {$clave} no está permitida por el nivel superior.",
@@ -96,10 +111,33 @@ final class ResolutorConfiguracion
         return ResultadoConfiguracion::permitido($padre);
     }
 
-    private function validarTecho(mixed $valor, mixed $padre): ResultadoConfiguracion
-    {
+    private function validarTecho(
+        ParametroConfiguracion $parametro,
+        mixed $valor,
+        mixed $padre,
+    ): ResultadoConfiguracion {
         if (! is_numeric($valor)) {
             return ResultadoConfiguracion::denegado('El valor debe ser numérico.', $padre);
+        }
+
+        // S3: vigencia y tiempo son enteros positivos; el tiempo se acota a 120.
+        if (in_array($parametro, [
+            ParametroConfiguracion::VigenciaPremios,
+            ParametroConfiguracion::TiempoEliminacion,
+        ], true)) {
+            if (filter_var($valor, FILTER_VALIDATE_INT) === false || (int) $valor < 1) {
+                return ResultadoConfiguracion::denegado(
+                    'El valor debe ser un entero positivo.',
+                    $padre,
+                );
+            }
+
+            if ($parametro === ParametroConfiguracion::TiempoEliminacion && (int) $valor > 120) {
+                return ResultadoConfiguracion::denegado(
+                    'El valor no puede superar 120 minutos.',
+                    $padre,
+                );
+            }
         }
 
         if ($padre !== null && is_numeric($padre) && (float) $valor > (float) $padre) {

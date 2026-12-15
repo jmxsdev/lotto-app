@@ -13,7 +13,6 @@ final class CatalogoConfiguracion
             ParametroConfiguracion::MonedasPermitidas => ModoHerencia::Subset,
             ParametroConfiguracion::VigenciaPremios,
             ParametroConfiguracion::TiempoEliminacion,
-            ParametroConfiguracion::MaxVentasTotales,
             ParametroConfiguracion::LimiteMaximo,
             ParametroConfiguracion::LimiteTiempo => ModoHerencia::Techo,
             ParametroConfiguracion::LimiteMinimo => ModoHerencia::Piso,

@@ -103,6 +103,17 @@ final class ConfiguracionEntidadService
 
         DB::transaction(function () use ($tipo, $entidad, $valores, $actor): void {
             foreach ($valores as $clave => $valor) {
+                // S3: null borra el override y la entidad vuelve a heredar.
+                if ($valor === null) {
+                    ConfiguracionEntidad::query()
+                        ->where('entidad_tipo', $tipo)
+                        ->where('entidad_id', (int) $entidad->getKey())
+                        ->where('clave', $clave)
+                        ->delete();
+
+                    continue;
+                }
+
                 ConfiguracionEntidad::updateOrCreate(
                     [
                         'entidad_tipo' => $tipo,
@@ -123,7 +134,13 @@ final class ConfiguracionEntidadService
                 $parametro = ParametroConfiguracion::tryFrom($clave);
 
                 if ($parametro !== null) {
-                    $this->aplicarCascada($tipo, $entidad, $parametro, $valor);
+                    // Cascada B contra el valor efectivo posterior al cambio:
+                    // al borrar un override, el nuevo techo es el del padre.
+                    $nuevoPadre = $this->resolutor
+                        ->resolver($this->nodos($tipo, $entidad), $parametro)
+                        ->valor;
+
+                    $this->aplicarCascada($tipo, $entidad, $parametro, $nuevoPadre);
                 }
             }
         });
