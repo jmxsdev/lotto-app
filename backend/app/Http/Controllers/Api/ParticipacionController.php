@@ -10,6 +10,7 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Participacion;
 use App\Models\User;
+use App\Services\ParticipacionAsignacionInvalida;
 use App\Services\ParticipacionConsultaService;
 use App\Services\ParticipacionService;
 use App\Support\Scope\AlcanceService;
@@ -56,6 +57,7 @@ final class ParticipacionController extends Controller
 
         return response()->json([
             'entidad' => ['tipo' => $tipo, 'id' => $id],
+            'activa' => (bool) $modelo->getAttribute('active'),
             'fecha' => $fecha->format('Y-m-d'),
             'juego_id' => $juegoId,
             'asignado_bps' => $estado['asignado']->bps,
@@ -161,6 +163,8 @@ final class ParticipacionController extends Controller
                     $juegoId,
                     Porcentaje::desdePorcentaje($validated['porcentaje']),
                     $request->user()->id,
+                    (string) $validated['reason_code'],
+                    isset($validated['reason_text']) ? (string) $validated['reason_text'] : null,
                 );
 
                 $porcentajeNuevoBps = 0;
@@ -197,6 +201,8 @@ final class ParticipacionController extends Controller
 
                 return $nodo;
             });
+        } catch (ParticipacionAsignacionInvalida $e) {
+            return $e->render($request);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -231,13 +237,23 @@ final class ParticipacionController extends Controller
             ->orderByDesc('vigente_desde')
             ->orderByDesc('id');
 
+        $filas = $query->get();
+
+        $actores = User::query()
+            ->whereIn('id', $filas->pluck('created_by')->filter()->unique()->values())
+            ->pluck('name', 'id');
+
         return response()->json([
-            'data' => $query->get()->map(fn (Participacion $fila): array => [
+            'data' => $filas->map(fn (Participacion $fila): array => [
                 'id' => $fila->id,
                 'padre' => ['tipo' => $fila->padre_tipo, 'id' => $fila->padre_id],
                 'hijo' => ['tipo' => $fila->hijo_tipo, 'id' => $fila->hijo_id],
                 'juego_id' => $fila->juego_id,
                 'porcentaje_bps' => $fila->porcentaje_bps,
+                'porcentaje_anterior_bps' => $fila->porcentaje_anterior_bps,
+                'reason_code' => $fila->reason_code,
+                'reason_text' => $fila->reason_text,
+                'actor' => $fila->created_by !== null ? ($actores[$fila->created_by] ?? null) : null,
                 'porcentaje' => Porcentaje::desdeBps($fila->porcentaje_bps)->aPorcentaje(),
                 'vigente_desde' => $fila->vigente_desde?->toIso8601String(),
                 'vigente_hasta' => $fila->vigente_hasta?->toIso8601String(),

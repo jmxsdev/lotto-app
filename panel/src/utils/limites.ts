@@ -50,6 +50,12 @@ export interface OpcionesTablaLimites {
     scope?: { tipo: string; id: number } | null;
     limites: Record<string, any>[];
   }) => Promise<any>;
+  /**
+   * Valor de `% Participación` (fuente `participaciones` del schema) por juego.
+   * Si se provee, la tabla muestra la columna en solo lectura; los límites se
+   * guardan en `juego_limites` y la participación en su propio módulo.
+   */
+  participacionDe?: (juegoId: number) => string | null;
 }
 
 interface Linea {
@@ -63,14 +69,14 @@ interface Linea {
   mixto: boolean;
 }
 
-// La participación ya no es una columna de límites: vive en el módulo de
-// participaciones y se edita en “Mi entidad > Participación”. Las columnas
-// restantes salen del `limites_schema` del tipo de juego; si el catálogo aún
-// no define schema, se mantiene la matriz mínima histórica.
+// Las columnas salen del `limites_schema` del tipo de juego. Los campos con
+// `source = participaciones` (p. ej. `% Participación`) no viven en
+// `juego_limites`: se muestran como columna de solo lectura con el proveedor
+// `participacionDe` y se editan en “Mi entidad > Participación”.
 interface ColumnaLimite {
   campo: string;
   etiqueta: string;
-  tipo: 'decimal' | 'integer';
+  tipo: 'decimal' | 'integer' | 'participacion';
 }
 
 // Columnas con almacenamiento real en `juego_limites`. El schema del tipo
@@ -82,21 +88,47 @@ const COLUMNAS_FALLBACK: ColumnaLimite[] = [
   { campo: 'limite_maximo', etiqueta: 'Máximo', tipo: 'decimal' },
 ];
 
-function columnasDe(datos: DatosTablaLimites): ColumnaLimite[] {
-  const columnas = new Map<string, ColumnaLimite>();
+function columnasDeJuego(
+  juego: DatosTablaLimites['juegos'][number],
+  conParticipacion: boolean,
+): ColumnaLimite[] {
+  const columnas: ColumnaLimite[] = [];
+  const vistos = new Set<string>();
 
-  for (const juego of datos.juegos) {
-    for (const campo of juego.tipo?.limites_schema ?? []) {
-      if (!campo?.key || campo.source === 'participaciones' || !CAMPOS_SOPORTADOS.has(campo.key) || columnas.has(campo.key)) continue;
-      columnas.set(campo.key, {
+  for (const campo of juego.tipo?.limites_schema ?? []) {
+    if (!campo?.key || vistos.has(campo.key)) continue;
+
+    if (campo.source === 'participaciones') {
+      if (!conParticipacion) continue;
+      vistos.add(campo.key);
+      columnas.push({
         campo: campo.key,
-        etiqueta: campo.label || campo.key,
-        tipo: campo.type === 'integer' ? 'integer' : 'decimal',
+        etiqueta: campo.label || '% Participación',
+        tipo: 'participacion',
       });
+      continue;
     }
+
+    if (!CAMPOS_SOPORTADOS.has(campo.key)) continue;
+    vistos.add(campo.key);
+    columnas.push({
+      campo: campo.key,
+      etiqueta: campo.label || campo.key,
+      tipo: campo.type === 'integer' ? 'integer' : 'decimal',
+    });
   }
 
-  return columnas.size > 0 ? [...columnas.values()] : COLUMNAS_FALLBACK;
+  if (columnas.length > 0) return columnas;
+
+  const fallback = [...COLUMNAS_FALLBACK];
+  if (conParticipacion) {
+    fallback.push({
+      campo: 'porcentaje_participacion',
+      etiqueta: '% Participación',
+      tipo: 'participacion',
+    });
+  }
+  return fallback;
 }
 
 export function crearTablaLimites(opts: OpcionesTablaLimites) {
@@ -169,7 +201,15 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
       return '<div class="loading">No hay juegos para mostrar.</div>';
     }
 
-    const columnas = columnasDe(datos);
+    const conParticipacion = typeof opts.participacionDe === 'function';
+    const juegoPorId = new Map(datos.juegos.map((j) => [j.id, j]));
+    const union = new Map<string, ColumnaLimite>();
+    for (const juego of datos.juegos) {
+      for (const c of columnasDeJuego(juego, conParticipacion)) {
+        if (!union.has(c.campo)) union.set(c.campo, c);
+      }
+    }
+    const columnas = [...union.values()];
 
     let html = pintarPaginacion(true);
     html += `<div class="table-wrap"><table><thead><tr><th>Juego</th><th>Moneda</th>`;
@@ -189,9 +229,32 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
         ? '<span class="moneda-badge moneda-bs">BS</span>'
         : '<span class="moneda-badge moneda-usd">USD</span>';
 
+      const juego = juegoPorId.get(linea.juegoId);
+      const columnasJuego = juego ? columnasDeJuego(juego, conParticipacion) : [];
+
       html += `<tr>${nombreJuego}<td>${badge}</td>`;
 
       for (const c of columnas) {
+        const aplica = columnasJuego.some((jc) => jc.campo === c.campo);
+
+        if (c.tipo === 'participacion') {
+          if (!aplica) {
+            html += '<td class="muted">—</td>';
+            continue;
+          }
+          if (!esNuevoJuego) continue; // ya cubierta por el rowspan del juego
+          const valor = opts.participacionDe?.(linea.juegoId) ?? null;
+          html += `<td rowspan="2" class="muted">${valor ?? '—'}</td>`;
+          continue;
+        }
+
+        // El schema del juego manda: una columna que no aplica a este juego
+        // no se muestra como input editable.
+        if (!aplica) {
+          html += '<td class="muted">—</td>';
+          continue;
+        }
+
         const inicial = valorInicial(linea, c.campo);
         const mixto = linea.mixto && !(linea.clave in tocadas);
         const ph = mixto ? 'placeholder="mixto"' : '';
