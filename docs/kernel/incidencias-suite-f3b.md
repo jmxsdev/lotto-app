@@ -181,7 +181,7 @@ Ajustes de la revisión posterior:
   **`1983/1983 tests`, `12,588 assertions`, 0 fallos**; kernel
   **`133/133`** (`306` assertions); panel build verde (28 páginas); pint limpio.
 - Run final con R4 integrada (2026-12-15, merge de `feat/r4-contadores-limites`):
-  **`2033/2033 tests`, `12,962 assertions`, 0 fallos**; kernel **`133/133`**;
+  **`2034/2034 tests`, `12,968 assertions`, 0 fallos**; kernel **`133/133`**;
   panel build verde (28 páginas); `migrate:fresh --seed` OK. Matriz de permisos:
   agencia 21 (`manage_limites` por R4), resto igual (master 34, banca 28, grupo 24,
   taquilla 14).

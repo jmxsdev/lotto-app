@@ -14,6 +14,8 @@ class TipoJuego extends Model
         'nombre',
         'activo',
         'limites_schema',
+        'created_by',
+        'updated_by',
     ];
 
     protected $casts = [

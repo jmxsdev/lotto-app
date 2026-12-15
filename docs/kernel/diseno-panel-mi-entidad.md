@@ -192,8 +192,8 @@ acción masiva solo escribe el mismo valor en cada fila, una por una.
   es `juego_limites.limite_maximo` por juego y moneda.
 - La primera ola de F3b-05/05b incluyó `max_ventas_totales` como parámetro de
   entidad; este diseño lo **corrige**: queda fuera de `configuraciones_entidad`
-  y el panel no lo muestra. La limpieza de filas existentes se hace en
-  F3b-05d.
+  y el panel no lo muestra. Se retiró del catálogo kernel (A13); en base nueva
+  no hay filas existentes que limpiar.
 - Los parámetros `limite_minimo`, `limite_maximo` y `limite_tiempo` del catálogo
   del kernel son **por juego**; se resuelven desde `JuegoLimite`, no desde
   `ConfiguracionEntidad`.
@@ -380,8 +380,10 @@ techo del padre, input y “volver a heredar”.
 
 - columnas desde `limites_schema` del tipo de cada juego;
 - `% Participación` se carga desde el módulo de participaciones;
-- en modo entidad el hijo la ve en solo lectura; en modo scope el padre la
-  edita por hijo;
+- en modo entidad el hijo la ve en solo lectura (`participacionDe` en la
+  tabla). Nota de implementación (2026-12-15): la edición por hijo/juego vive
+  en la pestaña “Participación” (endpoint de participaciones); la edición
+  inline de `% Participación` en modo scope queda como evolución posterior;
 - indicador de origen y techo para los límites operativos;
 - botón “Aplicar a todos los juegos” (copia el valor a todas las filas);
 - paginación y búsqueda;
@@ -406,9 +408,9 @@ techo del padre, input y “volver a heredar”.
   (fail-closed: si el evento falla, no se guarda nada). El catálogo
   `AuditAction` lo clasifica P1; el controller lo persiste por la vía crítica
   igual que el perfil (`entity.profile_updated`).
-- Límites operativos: el update individual ya es P0 fail-closed. El batch
-  actual es P1 best-effort; se propone alinearlo a fail-closed en F3b-08a
-  (decisión pendiente por el volumen del lote).
+- Límites operativos: el update individual es P0 fail-closed. Decisión
+  (2026-12-15): el batch permanece P1 best-effort por el volumen del lote (el
+  resumen antes/después se registra sin bloquear la operación).
 - `% Participación`: la auditoría la emite el módulo de participaciones
   (`participacion.updated` / `participacion.reset`), P0 fail-closed.
 - No se guardan hashes ni secretos; la configuración no los contiene.

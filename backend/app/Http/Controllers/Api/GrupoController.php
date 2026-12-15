@@ -129,7 +129,7 @@ class GrupoController extends Controller
                 'monedas_permitidas' => $request->input('monedas_permitidas'),
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
-            ], static fn (mixed $valor): bool => $valor !== null), $user);
+            ], static fn (mixed $valor): bool => $valor !== null), $user, $reason, $reasonText);
 
             // P1 best-effort: creation evidence never blocks the entity.
             $this->audit->record(AuditAction::GrupoCreated, (new AuditEventData(
@@ -266,7 +266,7 @@ class GrupoController extends Controller
 
             $this->configuracion->guardarLegacy('grupo', $grupo, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])), $user);
+            ])), $user, $reason, $reasonText);
 
             $auditedKeys = array_values(array_unique(array_intersect(
                 $auditedKeys,

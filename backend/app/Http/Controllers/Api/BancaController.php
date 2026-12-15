@@ -139,7 +139,7 @@ class BancaController extends Controller
                 'monedas_permitidas' => $request->input('monedas_permitidas'),
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
-            ], static fn (mixed $valor): bool => $valor !== null), $authUser);
+            ], static fn (mixed $valor): bool => $valor !== null), $authUser, $reason, $reasonText);
 
             // P1 best-effort: creation evidence never blocks the entity.
             $this->audit->record(AuditAction::BancaCreated, (new AuditEventData(
@@ -305,7 +305,7 @@ class BancaController extends Controller
 
             $this->configuracion->guardarLegacy('banca', $banca, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])), $user);
+            ])), $user, $reason, $reasonText);
 
             $auditedKeys = array_values(array_unique(array_intersect(
                 $auditedKeys,

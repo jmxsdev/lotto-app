@@ -49,7 +49,7 @@ FichaFiscal
   - razonSocial: ?string
   - direccionFiscal: ?string
   - pais: ?string
-  - regimenFiscal: ?string   // opcional; valores a definir
+  - regimenFiscal: ?string   // opcional; sin catálogo de valores en F3b
 
 PerfilEntidad
   - nombre: string

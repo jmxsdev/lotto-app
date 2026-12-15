@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Agencia;
+use App\Models\AuditEvent;
 use App\Models\Banca;
 use App\Models\ConfiguracionEntidad;
 use App\Models\Grupo;
@@ -213,6 +214,34 @@ final class F3bFixConfigRuntimeTest extends TestCase
             'entidad_id' => $banca->id,
             'clave' => 'tiempo_eliminacion',
         ]);
+    }
+
+    public function test_cascada_b_audita_cada_descendiente_afectado(): void
+    {
+        $master = User::where('email', 'master@lotto.com')->firstOrFail();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $banca->update(['vigencia_premios' => 30]);
+
+        $this->actingAs($master, 'sanctum')
+            ->putJson('/api/v1/entidades/master/'.$master->operador->entidad->id.'/configuracion', [
+                'valores' => ['vigencia_premios' => 20],
+                'reason_code' => 'business_decision',
+                'reason_text' => 'Cierre de temporada',
+            ])
+            ->assertOk();
+
+        $evento = AuditEvent::query()
+            ->where('action', 'entity.config_updated')
+            ->where('entity_type', 'banca')
+            ->where('entity_id', $banca->id)
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame(['vigencia_premios' => 30], $evento->before);
+        $this->assertSame(['vigencia_premios' => 20], $evento->after);
+        $this->assertSame('business_decision', $evento->reason_code);
+        $this->assertSame('Cierre de temporada', $evento->reason_text);
+        $this->assertTrue((bool) ($evento->context['cascada'] ?? false));
     }
 
     public function test_delete_de_override_inexistente_404(): void
