@@ -198,9 +198,14 @@ bloqueantes y hallazgos que la suite no cubría. Se corrigieron en esta rama:
 - **Participación y panel (S7/S8):** consulta de raíz no-super escalada por `asignado/10000`; hijo inactivo 422; `maximo_permitido_bps`/`hijos_afectados`; historial con actor/motivo; movimiento de entidad revalida y re-parenta con auditoría; panel con límites embebidos, `% Participación` por schema, historial, inactivo, solo lectura, `?tab=` y detalle de 422.
 - **Docs y OpenSpec (S10/S11):** A13 (`max_ventas_totales` retirado del catálogo kernel); specs sincronizados (`clave-cierre`, `limites`, `catalogo-permisos`, `alcance-super-banca`, `alcance-jerarquico`, `auditoria-lectura`, `comisiones`, `cierre-caja`, `panel-jerarquia`) y docs de fase corregidos.
 
-Tests de regresión nuevos: `F3bFixAlcanceMutationTest`, `F3bFixMovimientoTest`,
-`F3bFixConfigRuntimeTest`, `F3bFixLimitesContadorTest`, `F3bFixFichaClaveTest`,
-`F3bFixParticipacionTest`, `OverrideRestriccionesTest` (kernel).
+Tests de regresión nuevos: `SuperAlcanceEscrituraTest`, `MovimientoParticipacionTest`,
+`ConfiguracionHerenciaRuntimeTest`, `LimitesSchemaContadorTest`,
+`EntidadPerfilAuditoriaTest`, `ClaveOperativaAuditoriaTest`,
+`ParticipacionReglasTest`, `OverrideRestriccionesTest` (kernel); integración R4:
+`ContadoresSeisNivelesTest`, `LimitesRestrictividadCadenaTest`,
+`LimitesSeisNivelesTest`, `MovimientosEntidadTest`, `MovimientosAuditoriaTest`,
+`MovimientosConcurrenciaTest`, `MovimientosLockOrderTest`,
+`PermisosLimitesPorRolTest`, `RecontarContadoresTest`.
 
 ## Lección de fixture
 

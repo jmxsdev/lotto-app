@@ -22,7 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-final class R4MovimientosProbeTest extends TestCase
+final class MovimientosConcurrenciaTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -63,8 +63,8 @@ final class R4MovimientosProbeTest extends TestCase
     }
 
     /**
-     * @return array<string, mixed>
-     */
+ * Probes de concurrencia: venta/anulación serializadas contra movimientos de entidad.
+ */
     private function arbol(): array
     {
         $super = SuperMaster::firstOrFail();

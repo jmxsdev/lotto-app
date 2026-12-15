@@ -17,15 +17,10 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
- * F3b fixes — S4 backend (limites_schema fail-closed) y S9 (contador:
- * creación atómica sin carrera + reversión independiente del límite).
- *
- * - Juego sin `tipoJuego`: una clave desconocida se rechaza con 422, nunca
- *   se ignora silenciosamente.
- * - Dos ventas concurrentes creando el primer contador no fallan y dejan
- *   UNA fila.
+ * Schema de límites fail-closed por tipo de juego y creación/reversión
+ * atómica de contadores de ventas (always-register, sin depender del límite).
  */
-final class F3bFixLimitesContadorTest extends TestCase
+final class LimitesSchemaContadorTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -45,7 +40,7 @@ final class F3bFixLimitesContadorTest extends TestCase
 
     /**
      * Creado DESPUÉS del seeding: TiposJuegoSeeder no le asigna `tipo_id`,
-     * así que `tipoJuego` queda null (el escenario del hallazgo F3b-05c).
+     * así que `tipoJuego` queda null (el escenario de juego sin tipo).
      */
     private function juegoSinTipo(): Juego
     {

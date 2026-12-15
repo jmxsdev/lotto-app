@@ -7,7 +7,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Reparación completa de contadores de ventas (R4, S9).
+ * Reparación completa de contadores de ventas.
  *
  * Reconstruye `contadores_ventas` desde las apuestas no anuladas y el árbol
  * actual. Es idempotente y seguro de correr repetidamente.

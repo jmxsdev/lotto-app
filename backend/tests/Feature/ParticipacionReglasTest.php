@@ -22,16 +22,11 @@ use Lotto\Kernel\Participaciones\Domain\Porcentaje;
 use Tests\TestCase;
 
 /**
- * Remediación F3b (S7) — participación de ganancias.
- *
- * - La consulta de una raíz no-super escala el monto por asignado/10000.
- * - La raíz super_master conserva exactamente la distribución actual.
- * - Un hijo inactivo no puede recibir asignación (422).
- * - El rechazo de suma cero lleva `maximo_permitido_bps`; el de nietos,
- *   `hijos_afectados`.
- * - El historial incluye actor, motivo y porcentaje anterior.
+ * Reglas de participación de ganancias: consulta escalada por el asignado de
+ * la raíz, rechazo de hijos inactivos, detalle de 422 (máximo permitido y
+ * nietos afectados) e historial con actor y motivo.
  */
-final class F3bFixParticipacionTest extends TestCase
+final class ParticipacionReglasTest extends TestCase
 {
     use RefreshDatabase;
 

@@ -14,16 +14,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * F3b S7 (movimiento) — mover una entidad revalida su participación contra
- * el disponible del nuevo padre (diseño participaciones §B/§C).
- *
- * - Sin disponible: 422 con `maximo_permitido_bps` y `ajustes`; el resto de
- *   la misma request también se revierte (misma transacción).
- * - Con disponible: 200, la fila de participación se re-parenta al nuevo
- *   padre y el movimiento se audita con porcentaje antes/después + motivo.
- * - Entidad inactiva: 422, no se mueve.
+ * Mover una entidad revalida su participación contra el disponible del nuevo
+ * padre: rechaza con 422 (maximo_permitido_bps) si no cabe, re-parenta la
+ * fila y audita si cabe; una entidad inactiva no se mueve.
  */
-final class F3bFixMovimientoTest extends TestCase
+final class MovimientoParticipacionTest extends TestCase
 {
     use RefreshDatabase;
 

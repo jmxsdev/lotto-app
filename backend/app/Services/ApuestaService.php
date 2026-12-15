@@ -193,8 +193,8 @@ class ApuestaService
     }
 
     /**
-     * R4: la venta valida contra TODOS los niveles con máximo y acumula
-     * SIEMPRE en todos los niveles aplicables (haya o no límite).
+     * La venta valida contra TODOS los niveles con máximo y acumula SIEMPRE
+     * en todos los niveles aplicables (haya o no límite).
      */
     private function validarYRegistrarContadores(
         int $taquillaId,
@@ -223,7 +223,7 @@ class ApuestaService
                     $moneda,
                 );
 
-                // S9/R4: se acumula siempre en todos los niveles; el límite
+                // Se acumula siempre en todos los niveles; el límite
                 // solo decide si la venta cabe (sin máximo = siempre permitida).
                 $maximoCentavos = $limite?->limite_maximo !== null
                     ? (int) round((float) $limite->limite_maximo * 100)

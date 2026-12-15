@@ -23,12 +23,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
- * R4 — correcciones de auditoría de movimientos de entidad:
- * A1 locks del subárbol completo de bancas de los ancestros viejos/nuevos,
- * A2 validación de los límites del subárbol movido contra los ancestros
- * nuevos y A4 validación de overrides de configuración de los descendientes.
+ * Correcciones de auditoría de movimientos: locks del subárbol de bancas, validación de límites y de overrides contra los ancestros nuevos.
  */
-final class R4MovimientosAuditoriaTest extends TestCase
+final class MovimientosAuditoriaTest extends TestCase
 {
     use RefreshDatabase;
 

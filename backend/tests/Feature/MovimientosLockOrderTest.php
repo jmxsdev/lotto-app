@@ -23,11 +23,9 @@ use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 /**
- * Probe durable (S10): el lock de mantenimiento debe preceder a cualquier
- * lectura de cadena dentro de la transacción de venta/anulación. Bajo
- * REPEATABLE READ una lectura previa fija el snapshot y el move no se ve.
+ * Probe durable: el lock de mantenimiento precede a cualquier lectura de cadena dentro de la transacción de venta/anulación.
  */
-final class R4MovimientoLockOrderTest extends TestCase
+final class MovimientosLockOrderTest extends TestCase
 {
     use RefreshDatabase;
 

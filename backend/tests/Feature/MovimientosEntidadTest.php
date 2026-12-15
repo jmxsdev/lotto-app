@@ -22,14 +22,9 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * R4 — movimientos de entidad entre árboles con validación y recuento
- * atómicos (specs S7–S11).
- *
- * Cada move se ejerce por la API real (hooks de los controllers) y verifica
- * los contadores de los ancestros viejos y nuevos, el contador propio de la
- * entidad movida y el contrato de rechazo 422 sin mutaciones.
+ * Movimientos de entidad entre árboles con validación y recuento atómicos, ejercidos por la API real.
  */
-final class R4MovimientosTest extends TestCase
+final class MovimientosEntidadTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -79,7 +74,7 @@ final class R4MovimientosTest extends TestCase
         $master2 = Master::create([
             'super_master_id' => $super->id,
             'name' => 'Master Dos',
-            'code' => 'M-R4-2',
+            'code' => 'M-MV2',
             'active' => true,
         ]);
 
@@ -322,7 +317,7 @@ final class R4MovimientosTest extends TestCase
             'code' => 'TT002',
             'grupo_id' => $arbol['grupo2']->id,
             'agencia_id' => $arbol['agencia2']->id,
-            'activation_code' => 'R4TT002',
+            'activation_code' => 'MVT002',
             'active' => true,
             'created_by' => $this->superUser()->id,
         ]);

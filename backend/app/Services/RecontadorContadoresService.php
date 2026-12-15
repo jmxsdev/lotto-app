@@ -10,7 +10,7 @@ use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 /**
  * Recuento de los contadores de ventas desde las apuestas no anuladas.
  *
- * Semántica R4 (S9/S11): el contador de cada nivel es el agregado de su
+ * Semántica: el contador de cada nivel es el agregado de su
  * subárbol en el árbol ACTUAL. El recuento REEMPLAZA los valores (upsert) en
  * lugar de ajustarlos incrementalmente, por lo que es idempotente y los
  * ancestros compartidos entre la cadena vieja y la nueva no se doble-cuentan.

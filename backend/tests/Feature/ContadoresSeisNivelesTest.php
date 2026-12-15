@@ -21,9 +21,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * R4 — contadores always-register sobre la cadena completa de seis niveles.
+ * Contadores always-register sobre la cadena completa de seis niveles.
  */
-final class R4ContadoresSeisNivelesTest extends TestCase
+final class ContadoresSeisNivelesTest extends TestCase
 {
     use RefreshDatabase;
 

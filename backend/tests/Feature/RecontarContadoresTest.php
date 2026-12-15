@@ -22,12 +22,9 @@ use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use Tests\TestCase;
 
 /**
- * R4 — recuento de contadores desde apuestas no anuladas (S9).
- *
- * Cubre el comando de reparación completa `contadores:recontar` (idempotente)
- * y el recuento scoped que usa el movimiento de entidades.
+ * Recuento de contadores desde apuestas no anuladas (comando contadores:recontar idempotente y recuento scoped del movimiento).
  */
-final class R4RecontarTest extends TestCase
+final class RecontarContadoresTest extends TestCase
 {
     use RefreshDatabase;
 
