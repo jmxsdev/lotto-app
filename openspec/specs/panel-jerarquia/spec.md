@@ -100,13 +100,13 @@ El panel MUST exponer `/auditoria` con un link en `AdminLayout` visible solo si 
 
 #### Scenario: Link visible por permiso
 
-- GIVEN un `master` con `view_audit`
+- GIVEN un usuario con `view_audit` (cualquiera de los seis roles, D-06)
 - WHEN ve `AdminLayout`
 - THEN ve el link a `/auditoria`
 
 #### Scenario: Link oculto sin permiso
 
-- GIVEN un `banca`/`grupo`/`agencia`/`taquilla`
+- GIVEN un usuario sin `view_audit`
 - WHEN ve `AdminLayout`
 - THEN no ve el link a `/auditoria`
 

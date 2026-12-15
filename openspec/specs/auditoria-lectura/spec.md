@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Define la capa de lectura de auditoría: `GET /api/v1/audit-events` con cursor pagination y filtros, autorización `view_audit` + scope `AlcanceService` (super_master global, master su banca, demás 403), redacción por rol, export CSV con `export_audit` (emite `audit.exported`), visor panel `/auditoria` sin XSS y la corrección de `/logs` operativo (contrato `logs.data`, paginación, escape, banner "operativo", acceso con `view_logs` para master y super_master, filtrado a acciones operativas).
+Define la capa de lectura de auditoría: `GET /api/v1/audit-events` con cursor pagination y filtros, autorización `view_audit` + scope `AlcanceService` por nivel (D-06: los seis roles leen; super_master su árbol más eventos globales; master sus bancas; banca/grupo/agencia/taquilla su columna denormalizada), redacción por rol, export CSV con `export_audit` (emite `audit.exported`), visor panel `/auditoria` sin XSS y la corrección de `/logs` operativo (contrato `logs.data`, paginación, escape, banner "operativo", acceso con `view_logs` para master y super_master, filtrado a acciones operativas).
 
 ## Requirements
 
@@ -32,23 +32,29 @@ Define la capa de lectura de auditoría: `GET /api/v1/audit-events` con cursor p
 
 ### Requirement: Autorización por scope
 
-La lectura MUST exigir `permission:view_audit`. El alcance MUST delegarse en `AlcanceService`: `super_master` ve global (todas las bancas), `master` ve solo sus bancas, y cualquier otro rol MUST recibir 403.
+La lectura MUST exigir `permission:view_audit`. El alcance MUST delegarse en `AlcanceService::applyToAuditoria` (D-06): los seis roles leen con filtro por nivel; `super_master` ve los eventos de su árbol más los globales (`banca_id = null`, reservados a él); `master` sus bancas; `banca`/`grupo`/`agencia`/`taquilla` su columna denormalizada. Un usuario sin `view_audit` MUST recibir 403.
 
-#### Scenario: super_master global
+#### Scenario: super_master acotado a su árbol
 
 - GIVEN un `super_master`
 - WHEN consulta `audit-events`
-- THEN ve eventos de todas las bancas
+- THEN ve eventos de las bancas de su árbol y los globales
 
 #### Scenario: master acotado a sus bancas
 
 - GIVEN un `master`
 - WHEN consulta
-- THEN ve solo eventos de las bancas que administra
+- THEN ve solo eventos de las bancas que administra (no globales)
+
+#### Scenario: niveles inferiores por su columna
+
+- GIVEN usuarios `banca`, `grupo`, `agencia` y `taquilla`
+- WHEN consultan `audit-events`
+- THEN cada uno ve solo los eventos de su columna denormalizada
 
 #### Scenario: rol sin permiso 403
 
-- GIVEN un `banca`, `grupo`, `agencia` o `taquilla`
+- GIVEN un usuario sin `view_audit`
 - WHEN consulta `audit-events`
 - THEN recibe 403
 
@@ -124,7 +130,7 @@ El panel MUST exponer `/auditoria` con filtros, tabla, cursor pagination, detall
 
 ### Requirement: Permisos en catálogo
 
-`view_audit` y `export_audit` MUST existir en el catálogo y la matriz de `catalogo-permisos` (solo `master`; `super_master` por bypass). El cambio MUST mantener coherente `PermissionCatalogTest` (sus conteos exactos se actualizan a 36 permisos y `master` 35, sin relajar sus invariantes).
+`view_audit` y `export_audit` MUST existir en el catálogo (34 permisos) y la matriz de `catalogo-permisos` para master, banca, grupo, agencia y taquilla (`super_master` por bypass). El alcance de cada rol lo acota `applyToAuditoria`. El cambio MUST mantener coherente `PermissionCatalogTest` (conteos 34 de catálogo; master 34, banca 28, grupo 24, agencia 20, taquilla 14).
 
 #### Scenario: Catálogo coherente
 
