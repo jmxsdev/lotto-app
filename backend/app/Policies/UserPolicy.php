@@ -75,6 +75,12 @@ class UserPolicy
             return false;
         }
 
+        // Ajuste 6 (F2-b/D-02): el alta de usuarios master queda 403 hasta
+        // que F4 cree la entidad `masters` y su operador de árbol.
+        if ($role === 'master') {
+            return false;
+        }
+
         $actorRank = $this->roleRank($actor->primaryRole());
 
         // Solo rangos estrictamente menores: sin pares ni superiores.

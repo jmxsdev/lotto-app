@@ -13,12 +13,14 @@ use App\Models\Grupo;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
+use App\Services\ParticipacionMovimientoService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 class GrupoController extends Controller
 {
@@ -40,6 +42,7 @@ class GrupoController extends Controller
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
+        private readonly ParticipacionMovimientoService $movimientos,
     ) {}
 
     /**
@@ -221,10 +224,27 @@ class GrupoController extends Controller
         $data = $request->only(['name', 'code', 'banca_id', 'active', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
         $before = $this->grupoSnapshot($grupo);
         $bancaIdBefore = $grupo->banca_id !== null ? (int) $grupo->banca_id : null;
+        $nuevaBancaId = array_key_exists('banca_id', $data) && $data['banca_id'] !== null
+            ? (int) $data['banca_id']
+            : (array_key_exists('banca_id', $data) ? null : $bancaIdBefore);
+        $mueveBanca = array_key_exists('banca_id', $data) && $nuevaBancaId !== $bancaIdBefore;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($grupo, $data, $before, $bancaIdBefore, $reason, $reasonText, $user): void {
+        DB::transaction(function () use ($grupo, $data, $before, $bancaIdBefore, $reason, $reasonText, $user, $mueveBanca, $nuevaBancaId): void {
             $grupo->update($data);
+
+            // Diseño participaciones §C: mover el grupo revalida su
+            // participación contra el disponible de la nueva banca.
+            if ($mueveBanca && $nuevaBancaId !== null) {
+                $this->movimientos->mover(
+                    new EntidadRef('grupo', (int) $grupo->id),
+                    new EntidadRef('banca', $nuevaBancaId),
+                    $grupo,
+                    $reason,
+                    $reasonText,
+                    (int) $user->id,
+                );
+            }
 
             $this->configuracion->guardarLegacy('grupo', $grupo, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',

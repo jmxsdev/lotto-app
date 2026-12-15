@@ -9,15 +9,18 @@ use App\Audit\AuditRecorder;
 use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Banca;
+use App\Models\Master;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
+use App\Services\ParticipacionMovimientoService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 class BancaController extends Controller
 {
@@ -39,6 +42,7 @@ class BancaController extends Controller
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
+        private readonly ParticipacionMovimientoService $movimientos,
     ) {}
 
     public function index(Request $request)
@@ -92,6 +96,13 @@ class BancaController extends Controller
             'reason_code' => 'nullable|string|max:64',
             'reason_text' => 'nullable|string|max:500',
         ]);
+
+        if ($authUser->hasRole('super_master')) {
+            $this->autorizarMasterDeSuper(
+                $authUser,
+                $request->filled('master_id') ? (int) $request->master_id : null,
+            );
+        }
 
         $banca = null;
         $user = null;
@@ -240,12 +251,38 @@ class BancaController extends Controller
 
             $data = $request->only(['name', 'code', 'config', 'active', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'master_id', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
         }
+
+        $masterIdBefore = $banca->master_id !== null ? (int) $banca->master_id : null;
+        $nuevoMasterId = array_key_exists('master_id', $data) && $data['master_id'] !== null
+            ? (int) $data['master_id']
+            : (array_key_exists('master_id', $data) ? null : $masterIdBefore);
+        $mueveMaster = array_key_exists('master_id', $data) && $nuevoMasterId !== $masterIdBefore;
+
+        // D-02: el super solo mueve/reasigna bancas a masters de su árbol.
+        if ($mueveMaster && $user->hasRole('super_master')) {
+            $this->autorizarMasterDeSuper($user, $nuevoMasterId);
+        }
+
         $before = $this->bancaSnapshot($banca);
         [$reason, $reasonText] = $this->auditReason($request);
 
         // P1 best-effort: a failed audit write never blocks the update.
-        DB::transaction(function () use ($banca, $data, $before, $reason, $reasonText, $user): void {
+        DB::transaction(function () use ($banca, $data, $before, $reason, $reasonText, $user, $mueveMaster, $nuevoMasterId): void {
             $banca->update($data);
+
+            // Diseño participaciones §C: el movimiento revalida la
+            // participación vigente contra el nuevo master en la misma
+            // transacción (422 con maximo_permitido_bps si no cabe).
+            if ($mueveMaster && $nuevoMasterId !== null) {
+                $this->movimientos->mover(
+                    new EntidadRef('banca', (int) $banca->id),
+                    new EntidadRef('master', $nuevoMasterId),
+                    $banca,
+                    $reason,
+                    $reasonText,
+                    (int) $user->id,
+                );
+            }
 
             $this->configuracion->guardarLegacy('banca', $banca, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
@@ -387,6 +424,27 @@ class BancaController extends Controller
             is_string($code) ? AuditReason::tryFrom($code) : null,
             is_string($text) ? $text : null,
         ];
+    }
+
+    /**
+     * D-02: un super_master sin operador activo no tiene árbol (fail-closed)
+     * y solo puede ubicar bancas bajo masters de su propio árbol.
+     */
+    private function autorizarMasterDeSuper(User $super, ?int $masterId): void
+    {
+        if ($super->operador === null) {
+            abort(403, 'No tienes acceso a este master.');
+        }
+
+        if ($masterId === null) {
+            return;
+        }
+
+        $master = Master::find($masterId);
+
+        if ($master === null || ! $this->alcance->puedeGestionar($super, 'master', $master)) {
+            abort(403, 'No tienes acceso a este master.');
+        }
     }
 
     /**

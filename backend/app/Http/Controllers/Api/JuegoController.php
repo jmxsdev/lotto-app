@@ -523,18 +523,19 @@ class JuegoController extends Controller
             abort(422, 'El juego_id del cuerpo no coincide con el juego de la ruta.');
         }
 
-        // El schema del tipo de juego manda sobre las claves aceptadas.
-        $this->limites->validarClavesEsquema(['juego_id' => $juego->id] + $request->all());
-
-        // Verificar alcance de escritura ANTES de validar restrictividad:
-        // un actor fuera de alcance recibe 403 y nunca 422 con datos del
-        // padre ajeno (spec limites, "Autorización antes que validación").
+        // Verificar alcance de escritura ANTES de cualquier validación de
+        // dominio: un actor fuera de alcance recibe 403 y nunca 422 con
+        // datos del padre ajeno (spec limites, "Autorización antes que
+        // validación").
         $this->authorizeEscrituraLimite(
             $user,
             (int) $request->banca_id,
             $request->grupo_id !== null ? (int) $request->grupo_id : null,
             $request->taquilla_id !== null ? (int) $request->taquilla_id : null,
         );
+
+        // El schema del tipo de juego manda sobre las claves aceptadas.
+        $this->limites->validarClavesEsquema(['juego_id' => $juego->id] + $request->all());
 
         // Validar jerarquía de restricción: hijo ≤ padre
         if ($request->grupo_id || $request->taquilla_id) {
@@ -892,8 +893,9 @@ class JuegoController extends Controller
      * Eliminar un límite configurado.
      * DELETE /api/limites/{limite}
      *
-     * super_master/master eliminan cualquier límite; banca solo los de su
-     * banca; grupo solo los de su grupo o sus taquillas.
+     * super_master solo elimina límites de su árbol (fail-closed sin
+     * operador activo); master las bancas que administra; banca solo los de
+     * su banca; grupo solo los de su grupo o sus taquillas.
      * El modelo se resuelve por binding implícito (404 si no existe).
      */
     public function destroyLimite(Request $request, JuegoLimite $limite)
@@ -902,6 +904,10 @@ class JuegoController extends Controller
 
         if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value])) {
             return response()->json(['message' => 'No tienes permiso para eliminar límites.'], 403);
+        }
+
+        if ($user->hasRole('super_master')) {
+            $this->authorizeBancaLimitAccess($user, (int) $limite->banca_id);
         }
 
         if ($user->hasRole('master') && ! $user->masterCanAccessBanca((int) $limite->banca_id)) {
