@@ -118,4 +118,4 @@ Cada mutación (`clave_operativa.updated` / `.reset` / `.deactivated`) y cada va
 
 ### Requirement: Permisos y matriz
 
-`manage_clave_cierre` MUST existir para `master`, `banca`, `grupo` y `agencia`; la taquilla no lo tiene (matriz 34/34/28/24/20/14). La fachada legacy `/usuarios/clave-cierre` MUST operar sobre la clave de la entidad del operador activo y no atender a taquilla.
+`manage_clave_cierre` MUST existir para `master`, `banca`, `grupo` y `agencia`; la taquilla no lo tiene (matriz 34/34/28/24/21/14). La fachada legacy `/usuarios/clave-cierre` MUST operar sobre la clave de la entidad del operador activo y no atender a taquilla.

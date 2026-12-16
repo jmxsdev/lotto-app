@@ -127,8 +127,13 @@ bloqueantes y hallazgos que la suite no cubría. Quedaron corregidos:
 - **Clave (R7/F3b-09):** validación auditada fail-closed; `E2eSeeder` crea `claves_operativas` del ancestro.
 - **Participación (F3b-10b/11):** consulta de raíz no-super escala por `asignado/10000`; hijo inactivo 422; 422 con `maximo_permitido_bps`/`hijos_afectados`; historial con actor/motivo; movimiento revalida y re-parenta con auditoría; panel con límites embebidos, `% Participación`, historial, inactivo, solo lectura, `?tab=` y detalle de 422.
 - **Deuda A13:** `max_ventas_totales` retirado del catálogo kernel.
+<<<<<<< ours
 - **Integración pendiente:** la rama R4 (contadores/límites de seis niveles) no está integrada en esta base; al rebasarla hay que combinar la matriz de permisos (R4 agrega `manage_limites` a agencia) y los tests en conflicto.
 - **Gates:** suite completa **1983/1983** (`12,588` assertions), kernel **133/133**, panel build 28 páginas, pint limpio, `migrate:fresh --seed` OK.
+=======
+- **Integración R4 (2026-12-15):** `feat/r4-contadores-limites` (e748f67) fue integrada por merge en `feat/f3b-fixes-auditoria`: `juego_limites` genérica por `entidad_tipo`/`entidad_id` en los seis niveles, contadores y movimientos atómicos con lock de banca y recuento (`contadores:recontar`), y `manage_limites` para agencia (matriz 34/34/28/24/21/14). Los conflictos se resolvieron manteniendo ambos lados (remediación + R4) y la suite completa quedó verde.
+- **Gates (árbol integrado + auditoría de cascada):** suite completa **2034/2034** (`12,968` assertions), kernel **133/133**, panel build 28 páginas, pint limpio, `migrate:fresh --seed` OK.
+>>>>>>> theirs
 
 ## Orden recomendado
 
