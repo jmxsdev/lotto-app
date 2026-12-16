@@ -5,6 +5,7 @@ namespace App\Audit;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\JuegoLimite;
 use App\Models\Taquilla;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -60,6 +61,15 @@ final class AuditScopeResolver
                 grupoId: $this->attribute($model, 'grupo_id'),
                 agenciaId: $this->attribute($model, 'agencia_id'),
                 taquillaId: $this->key($model),
+            );
+        }
+
+        if ($model instanceof JuegoLimite) {
+            return new AuditScope(
+                bancaId: $model->banca_id,
+                grupoId: $model->grupo_id,
+                agenciaId: $model->agencia_id,
+                taquillaId: $model->taquilla_id,
             );
         }
 

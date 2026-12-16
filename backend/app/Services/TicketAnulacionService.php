@@ -15,7 +15,6 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Policies\ApuestaPolicy;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Anulación pre-sorteo con devolución (D9/AD-1).
@@ -56,113 +55,122 @@ final class TicketAnulacionService
      */
     public function anularTicket(Ticket $ticket, User $user, array $opciones = []): array
     {
-        return DB::transaction(function () use ($ticket, $user, $opciones): array {
-            $motivo = $this->motivoRequerido($opciones);
+        try {
+            return $this->apuestaService->conBancaDeVentaBloqueada(
+                (int) $ticket->taquilla_id,
+                function () use ($ticket, $user, $opciones): array {
+                    $motivo = $this->motivoRequerido($opciones);
 
-            // Sin `withTrashed`: un ticket ya anulado no puede re-ejecutar la
-            // transición, aunque el modelo venga de una instancia vieja.
-            $bloqueado = Ticket::whereKey($ticket->id)->lockForUpdate()->first();
+                    // Sin `withTrashed`: un ticket ya anulado no puede re-ejecutar la
+                    // transición, aunque el modelo venga de una instancia vieja.
+                    $bloqueado = Ticket::whereKey($ticket->id)->lockForUpdate()->first();
 
-            if (! $bloqueado) {
-                throw TicketAnulacionException::noEncontrado('Ticket no encontrado.');
-            }
+                    if (! $bloqueado) {
+                        throw TicketAnulacionException::noEncontrado('Ticket no encontrado.');
+                    }
 
-            if ($bloqueado->estado !== 'pendiente') {
-                throw TicketAnulacionException::rechazado(
-                    'Solo se pueden anular tickets pendientes.',
-                    ApuestaPolicy::MOTIVO_ESTADO
-                );
-            }
+                    if ($bloqueado->estado !== 'pendiente') {
+                        throw TicketAnulacionException::rechazado(
+                            'Solo se pueden anular tickets pendientes.',
+                            ApuestaPolicy::MOTIVO_ESTADO
+                        );
+                    }
 
-            // El scope de SoftDeletes deja solo las líneas vivas.
-            $apuestas = Apuesta::where('ticket_id', $bloqueado->id)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
+                    // El scope de SoftDeletes deja solo las líneas vivas.
+                    $apuestas = Apuesta::where('ticket_id', $bloqueado->id)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get();
 
-            if ($apuestas->isEmpty()) {
-                throw TicketAnulacionException::rechazado('El ticket no tiene jugadas activas para anular.');
-            }
+                    if ($apuestas->isEmpty()) {
+                        throw TicketAnulacionException::rechazado('El ticket no tiene jugadas activas para anular.');
+                    }
 
-            $minutos = $this->apuestaService
-                ->getEffectiveTiempoEliminacion($bloqueado->taquilla_id);
+                    $minutos = $this->apuestaService
+                        ->getEffectiveTiempoEliminacion($bloqueado->taquilla_id);
 
-            // All-or-nothing: se valida toda la colección antes de la primera
-            // escritura; cualquier falla aborta la transacción completa.
-            $this->assertAnulable($apuestas, $user, $minutos);
+                    // All-or-nothing: se valida toda la colección antes de la primera
+                    // escritura; cualquier falla aborta la transacción completa.
+                    $this->assertAnulable($apuestas, $user, $minutos);
 
-            $ventas = $this->metodosVenta($apuestas);
+                    $ventas = $this->metodosVenta($apuestas);
 
-            $devoluciones = [];
-            $totalBs = 0.0;
-            $totalUsd = 0.0;
-            $ticketAntes = $this->ticketSnapshot($bloqueado);
+                    $devoluciones = [];
+                    $totalBs = 0.0;
+                    $totalUsd = 0.0;
+                    $ticketAntes = $this->ticketSnapshot($bloqueado);
 
-            foreach ($apuestas as $apuesta) {
-                $venta = $ventas[$apuesta->id] ?? null;
-                $apuestaAntes = $this->apuestaSnapshot($apuesta);
-                $pago = $this->registrarDevolucion($apuesta, $user, $venta, $opciones);
+                    foreach ($apuestas as $apuesta) {
+                        $venta = $ventas[$apuesta->id] ?? null;
+                        $apuestaAntes = $this->apuestaSnapshot($apuesta);
+                        $pago = $this->registrarDevolucion($apuesta, $user, $venta, $opciones);
 
-                $devolucion = $this->detalleDevolucion($pago, $apuesta, $venta);
-                $devoluciones[] = $devolucion;
-                $totalBs += (float) $apuesta->amount_bs;
-                $totalUsd += (float) $apuesta->amount_usd;
+                        $devolucion = $this->detalleDevolucion($pago, $apuesta, $venta);
+                        $devoluciones[] = $devolucion;
+                        $totalBs += (float) $apuesta->amount_bs;
+                        $totalUsd += (float) $apuesta->amount_usd;
 
-                $this->marcarAnulada($apuesta);
-                $this->apuestaService->revertirContadores($apuesta);
+                        $this->marcarAnulada($apuesta);
+                        $this->apuestaService->revertirContadores($apuesta);
 
-                $this->recorder->critical(
-                    AuditAction::BetVoided,
-                    (new AuditEventData(
-                        action: AuditAction::BetVoided,
-                        entityType: 'apuesta',
-                        entityId: (int) $apuesta->getKey(),
-                        scope: $this->scopeResolver->forModel($apuesta),
-                        before: $apuestaAntes,
-                        after: $this->apuestaSnapshot($apuesta),
-                        context: [
-                            'ticket_id' => (int) $bloqueado->id,
-                            'ticket_code' => $bloqueado->ticket_code,
-                            'devolucion' => $devolucion,
-                            'total_bs' => round((float) $apuesta->amount_bs, 2),
-                            'total_usd' => round((float) $apuesta->amount_usd, 2),
-                        ],
-                    ))->withReason(AuditReason::Other, $motivo)
-                );
-            }
+                        $this->recorder->critical(
+                            AuditAction::BetVoided,
+                            (new AuditEventData(
+                                action: AuditAction::BetVoided,
+                                entityType: 'apuesta',
+                                entityId: (int) $apuesta->getKey(),
+                                scope: $this->scopeResolver->forModel($apuesta),
+                                before: $apuestaAntes,
+                                after: $this->apuestaSnapshot($apuesta),
+                                context: [
+                                    'ticket_id' => (int) $bloqueado->id,
+                                    'ticket_code' => $bloqueado->ticket_code,
+                                    'devolucion' => $devolucion,
+                                    'total_bs' => round((float) $apuesta->amount_bs, 2),
+                                    'total_usd' => round((float) $apuesta->amount_usd, 2),
+                                ],
+                            ))->withReason(AuditReason::Other, $motivo)
+                        );
+                    }
 
-            $this->marcarAnulada($bloqueado);
+                    $this->marcarAnulada($bloqueado);
 
-            // P0 fail-closed dentro de la MISMA transacción: si el INSERT de
-            // auditoría falla, se revierten devoluciones, estados y soft-delete.
-            $this->recorder->critical(
-                AuditAction::TicketVoided,
-                (new AuditEventData(
-                    action: AuditAction::TicketVoided,
-                    entityType: 'ticket',
-                    entityId: (int) $bloqueado->getKey(),
-                    scope: $this->scopeResolver->forModel($bloqueado),
-                    before: $ticketAntes,
-                    after: $this->ticketSnapshot($bloqueado),
-                    context: [
+                    // P0 fail-closed dentro de la MISMA transacción: si el INSERT de
+                    // auditoría falla, se revierten devoluciones, estados y soft-delete.
+                    $this->recorder->critical(
+                        AuditAction::TicketVoided,
+                        (new AuditEventData(
+                            action: AuditAction::TicketVoided,
+                            entityType: 'ticket',
+                            entityId: (int) $bloqueado->getKey(),
+                            scope: $this->scopeResolver->forModel($bloqueado),
+                            before: $ticketAntes,
+                            after: $this->ticketSnapshot($bloqueado),
+                            context: [
+                                'apuestas' => $apuestas->pluck('id')->all(),
+                                'devoluciones_count' => count($devoluciones),
+                                'total_bs' => round($totalBs, 2),
+                                'total_usd' => round($totalUsd, 2),
+                            ],
+                        ))->withReason(AuditReason::Other, $motivo)
+                    );
+
+                    return [
+                        'ticket_id' => $bloqueado->id,
                         'apuestas' => $apuestas->pluck('id')->all(),
+                        'apuestas_count' => $apuestas->count(),
+                        'devoluciones' => $devoluciones,
                         'devoluciones_count' => count($devoluciones),
                         'total_bs' => round($totalBs, 2),
                         'total_usd' => round($totalUsd, 2),
-                    ],
-                ))->withReason(AuditReason::Other, $motivo)
+                    ];
+                },
             );
-
-            return [
-                'ticket_id' => $bloqueado->id,
-                'apuestas' => $apuestas->pluck('id')->all(),
-                'apuestas_count' => $apuestas->count(),
-                'devoluciones' => $devoluciones,
-                'devoluciones_count' => count($devoluciones),
-                'total_bs' => round($totalBs, 2),
-                'total_usd' => round($totalUsd, 2),
-            ];
-        });
+        } catch (BancaDeVentaCambiadaException $e) {
+            throw TicketAnulacionException::rechazado(
+                'La jerarquía de la taquilla cambió durante la anulación. Reintente la operación.'
+            );
+        }
     }
 
     /**
@@ -177,65 +185,74 @@ final class TicketAnulacionService
      */
     public function anularApuestaSuelta(Apuesta $apuesta, User $user, array $opciones = []): Pago
     {
-        return DB::transaction(function () use ($apuesta, $user, $opciones): Pago {
-            $motivo = $this->motivoRequerido($opciones);
+        try {
+            return $this->apuestaService->conBancaDeVentaBloqueada(
+                (int) $apuesta->taquilla_id,
+                function () use ($apuesta, $user, $opciones): Pago {
+                    $motivo = $this->motivoRequerido($opciones);
 
-            $bloqueada = Apuesta::whereKey($apuesta->id)->lockForUpdate()->first();
+                    $bloqueada = Apuesta::whereKey($apuesta->id)->lockForUpdate()->first();
 
-            if (! $bloqueada) {
-                throw TicketAnulacionException::noEncontrado('Apuesta no encontrada.');
-            }
+                    if (! $bloqueada) {
+                        throw TicketAnulacionException::noEncontrado('Apuesta no encontrada.');
+                    }
 
-            if ($bloqueada->ticket_id !== null) {
-                throw TicketAnulacionException::rechazado(
-                    "La anulación se realiza a nivel de ticket: use DELETE /api/v1/tickets/{$bloqueada->ticket_id}."
-                );
-            }
+                    if ($bloqueada->ticket_id !== null) {
+                        throw TicketAnulacionException::rechazado(
+                            "La anulación se realiza a nivel de ticket: use DELETE /api/v1/tickets/{$bloqueada->ticket_id}."
+                        );
+                    }
 
-            $minutos = $this->apuestaService
-                ->getEffectiveTiempoEliminacion($bloqueada->taquilla_id);
+                    $minutos = $this->apuestaService
+                        ->getEffectiveTiempoEliminacion($bloqueada->taquilla_id);
 
-            $motivoPolicy = $this->apuestaPolicy->motivoNoAnulable($user, $bloqueada, $minutos);
+                    $motivoPolicy = $this->apuestaPolicy->motivoNoAnulable($user, $bloqueada, $minutos);
 
-            if ($motivoPolicy !== null) {
-                if ($motivoPolicy === ApuestaPolicy::MOTIVO_SIN_OWNERSHIP) {
-                    throw TicketAnulacionException::noAutorizado('No autorizado.', $motivoPolicy);
-                }
+                    if ($motivoPolicy !== null) {
+                        if ($motivoPolicy === ApuestaPolicy::MOTIVO_SIN_OWNERSHIP) {
+                            throw TicketAnulacionException::noAutorizado('No autorizado.', $motivoPolicy);
+                        }
 
-                throw TicketAnulacionException::rechazado(
-                    $this->mensajeRechazo($motivoPolicy, $minutos),
-                    $motivoPolicy
-                );
-            }
+                        throw TicketAnulacionException::rechazado(
+                            $this->mensajeRechazo($motivoPolicy, $minutos),
+                            $motivoPolicy
+                        );
+                    }
 
-            $venta = $this->metodosVenta(new Collection([$bloqueada]))[$bloqueada->id] ?? null;
-            $apuestaAntes = $this->apuestaSnapshot($bloqueada);
-            $pago = $this->registrarDevolucion($bloqueada, $user, $venta, $opciones);
+                    $venta = $this->metodosVenta(new Collection([$bloqueada]))[$bloqueada->id] ?? null;
+                    $apuestaAntes = $this->apuestaSnapshot($bloqueada);
+                    $pago = $this->registrarDevolucion($bloqueada, $user, $venta, $opciones);
 
-            $this->marcarAnulada($bloqueada);
-            $this->apuestaService->revertirContadores($bloqueada);
+                    $this->marcarAnulada($bloqueada);
+                    $this->apuestaService->revertirContadores($bloqueada);
 
-            // P0 fail-closed: la devolución y la evidencia se confirman juntas.
-            $this->recorder->critical(
-                AuditAction::BetVoided,
-                (new AuditEventData(
-                    action: AuditAction::BetVoided,
-                    entityType: 'apuesta',
-                    entityId: (int) $bloqueada->getKey(),
-                    scope: $this->scopeResolver->forModel($bloqueada),
-                    before: $apuestaAntes,
-                    after: $this->apuestaSnapshot($bloqueada),
-                    context: [
-                        'ticket_code' => $bloqueada->ticket_code,
-                        'devolucion' => $this->detalleDevolucion($pago, $bloqueada, $venta),
-                        'total_bs' => round((float) $bloqueada->amount_bs, 2),
-                        'total_usd' => round((float) $bloqueada->amount_usd, 2),
-                    ],
-                ))->withReason(AuditReason::Other, $motivo)
+                    // P0 fail-closed: la devolución y la evidencia se confirman juntas.
+                    $this->recorder->critical(
+                        AuditAction::BetVoided,
+                        (new AuditEventData(
+                            action: AuditAction::BetVoided,
+                            entityType: 'apuesta',
+                            entityId: (int) $bloqueada->getKey(),
+                            scope: $this->scopeResolver->forModel($bloqueada),
+                            before: $apuestaAntes,
+                            after: $this->apuestaSnapshot($bloqueada),
+                            context: [
+                                'ticket_code' => $bloqueada->ticket_code,
+                                'devolucion' => $this->detalleDevolucion($pago, $bloqueada, $venta),
+                                'total_bs' => round((float) $bloqueada->amount_bs, 2),
+                                'total_usd' => round((float) $bloqueada->amount_usd, 2),
+                            ],
+                        ))->withReason(AuditReason::Other, $motivo)
+                    );
+
+                    return $pago;
+                },
             );
-
-            return $pago;
-        });
+        } catch (BancaDeVentaCambiadaException $e) {
+            throw TicketAnulacionException::rechazado(
+                'La jerarquía de la taquilla cambió durante la anulación. Reintente la operación.'
+            );
+        }
     }
 
     /**

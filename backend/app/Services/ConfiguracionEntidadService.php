@@ -251,6 +251,180 @@ final class ConfiguracionEntidadService
     }
 
     /**
+     * Validación de solo lectura: ¿los overrides propios de la entidad y de
+     * todos sus descendientes caben dentro de la configuración efectiva de su
+     * NUEVA cadena de ancestros?
+     *
+     * Se usa en el movimiento de entidades (S7/S12). La cadena se arma con
+     * una copia en memoria de la entidad con los padres destino ya aplicados,
+     * de modo que no se muta nada antes de validar. Para cada descendiente se
+     * reconstruye su cadena nueva: cadena nueva de la entidad movida + su
+     * camino por debajo de ella (hasta el propio descendiente).
+     *
+     * @param  array<string, mixed>  $cambios
+     *
+     * @throws ValidationException
+     */
+    public function validarTraslado(string $tipo, Model $entidad, array $cambios): void
+    {
+        if ($cambios === []) {
+            return;
+        }
+
+        $copia = clone $entidad;
+        $copia->forceFill($cambios);
+        $copia->unsetRelations();
+
+        $nodos = $this->nodos($tipo, $copia);
+        $errores = [];
+
+        foreach ($this->valoresDe($copia) as $clave => $valor) {
+            $parametro = ParametroConfiguracion::tryFrom($clave);
+
+            if ($parametro === null || ! in_array($parametro, self::PARAMETROS_ENTIDAD, true)) {
+                continue;
+            }
+
+            $resultado = $this->resolutor->validarOverride($nodos, $parametro, $valor);
+
+            if (! $resultado->esPermitido()) {
+                $errores[$clave] = $this->mensajeValidacion($tipo, $clave, $valor, $resultado);
+            }
+        }
+
+        $movedRef = new EntidadRef($tipo, (int) $entidad->getKey());
+        $idMovida = (int) $entidad->getKey();
+
+        foreach ($this->participaciones->descendientes($movedRef) as $descendiente) {
+            $modelo = $this->participaciones->entidad($descendiente);
+
+            if ($modelo === null) {
+                continue;
+            }
+
+            $cadena = $this->cadenaDescendiente($nodos, $tipo, $idMovida, $descendiente, $modelo);
+
+            if ($cadena === null) {
+                continue;
+            }
+
+            foreach ($this->valoresDe($modelo) as $clave => $valor) {
+                $parametro = ParametroConfiguracion::tryFrom($clave);
+
+                if ($parametro === null || ! in_array($parametro, self::PARAMETROS_ENTIDAD, true)) {
+                    continue;
+                }
+
+                $resultado = $this->resolutor->validarOverride($cadena, $parametro, $valor);
+
+                if ($resultado->esPermitido()) {
+                    continue;
+                }
+
+                $mensaje = $this->mensajeValidacionDescendiente(
+                    $descendiente,
+                    $modelo,
+                    $clave,
+                    $valor,
+                    $resultado,
+                );
+
+                $errores[$clave] = isset($errores[$clave])
+                    ? $errores[$clave].' '.$mensaje
+                    : $mensaje;
+            }
+        }
+
+        if ($errores !== []) {
+            throw ValidationException::withMessages($errores);
+        }
+    }
+
+    /**
+     * Cadena completa de un descendiente en el árbol NUEVO: la cadena ya
+     * resuelta de la entidad movida + el camino del descendiente por debajo de
+     * ella (sin incluir de nuevo a la entidad movida) + su propio nodo.
+     *
+     * @param  ConfiguracionNodo[]  $cadenaMovida
+     * @return ConfiguracionNodo[]|null
+     */
+    private function cadenaDescendiente(
+        array $cadenaMovida,
+        string $tipoMovido,
+        int $idMovido,
+        EntidadRef $descendiente,
+        Model $modelo,
+    ): ?array {
+        $camino = [];
+        $encontrado = false;
+
+        foreach ($this->participaciones->ancestros($descendiente) as $ancestro) {
+            if ($ancestro->tipo === $tipoMovido && $ancestro->id === $idMovido) {
+                $encontrado = true;
+                break;
+            }
+
+            $camino[] = $ancestro;
+        }
+
+        if (! $encontrado) {
+            return null;
+        }
+
+        $cadena = $cadenaMovida;
+
+        foreach (array_reverse($camino) as $refCamino) {
+            $modeloCamino = $this->participaciones->entidad($refCamino);
+
+            if ($modeloCamino === null) {
+                continue;
+            }
+
+            $cadena[] = new ConfiguracionNodo(
+                $this->nivel($modeloCamino),
+                $this->valoresDe($modeloCamino),
+            );
+        }
+
+        $cadena[] = new ConfiguracionNodo(
+            $this->nivel($modelo),
+            $this->valoresDe($modelo),
+        );
+
+        return $cadena;
+    }
+
+    private function mensajeValidacionDescendiente(
+        EntidadRef $ref,
+        Model $modelo,
+        string $clave,
+        mixed $valor,
+        ResultadoConfiguracion $resultado,
+    ): string {
+        $nombre = (string) ($modelo->getAttribute('name')
+            ?? $modelo->getAttribute('code')
+            ?? $ref->id);
+        $sujeto = match ($ref->tipo) {
+            'super_master' => 'El super master',
+            'master' => 'El master',
+            'banca' => 'La banca',
+            'grupo' => 'El grupo',
+            'agencia' => 'La agencia',
+            'taquilla' => 'La taquilla',
+            default => ucfirst($ref->tipo),
+        };
+
+        return sprintf(
+            '%s %s (id %d, tipo %s): %s',
+            $sujeto,
+            $nombre,
+            $ref->id,
+            $ref->tipo,
+            $this->mensajeValidacion($ref->tipo, $clave, $valor, $resultado),
+        );
+    }
+
+    /**
      * @return ConfiguracionNodo[]
      */
     private function nodos(string $tipo, Model $entidad): array

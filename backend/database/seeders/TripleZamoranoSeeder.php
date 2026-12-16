@@ -52,10 +52,9 @@ class TripleZamoranoSeeder extends Seeder
             JuegoLimite::firstOrCreate(
                 [
                     'juego_id' => $juego->id,
-                    'banca_id' => $bancaId,
+                    'entidad_tipo' => 'banca',
+                    'entidad_id' => $bancaId,
                     'moneda' => 'bs',
-                    'grupo_id' => null,
-                    'taquilla_id' => null,
                 ],
                 ['limite_minimo' => 3600]
             );

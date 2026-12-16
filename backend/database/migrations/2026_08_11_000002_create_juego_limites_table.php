@@ -2,14 +2,17 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     /**
-     * Crea la tabla juego_limites con herencia jerárquica
-     * (banca → grupo → taquilla) y restricción única por entidad.
+     * Crea la tabla genérica de límites por juego y entidad.
+     *
+     * Cada fila pertenece a una entidad de la jerarquía completa
+     * (super_master | master | banca | grupo | agencia | taquilla) y a una
+     * moneda. La unicidad es por juego + entidad + moneda; los índices
+     * cubren la búsqueda por entidad y por juego/moneda.
      *
      * Idempotente: si la tabla ya existe (deploy interrumpido en un DDL no
      * transaccional, o BD pre-provisionada sin registro de migración), se
@@ -24,25 +27,24 @@ return new class extends Migration
         Schema::create('juego_limites', function (Blueprint $table) {
             $table->id();
             $table->foreignId('juego_id')->constrained('juegos')->onDelete('cascade');
-            $table->foreignId('banca_id')->constrained('bancas')->onDelete('cascade');
-            $table->foreignId('grupo_id')->nullable()->constrained('grupos')->onDelete('cascade');
-            $table->foreignId('taquilla_id')->nullable()->constrained('taquillas')->onDelete('cascade');
-            $table->enum('moneda', ['bs', 'usd']);
+            $table->string('entidad_tipo', 32);
+            $table->unsignedBigInteger('entidad_id');
+            $table->string('moneda', 8);
             $table->decimal('limite_minimo', 12, 2)->nullable();
             $table->decimal('limite_maximo', 12, 2)->nullable();
-            $table->decimal('porcentaje_pago', 5, 2)->nullable();
-            $table->decimal('participacion', 10, 2)->nullable();
-            $table->tinyInteger('fraccion')->default(0);
             $table->integer('limite_tiempo')->nullable()->comment('minutes');
             $table->timestamps();
-        });
 
-        // Índice único con COALESCE para permitir múltiples NULL en columnas
-        // de la jerarquía sin violar la restricción de unicidad.
-        DB::statement(
-            'CREATE UNIQUE INDEX idx_jl_entity_level ON juego_limites'
-            .' (juego_id, moneda, banca_id, (COALESCE(grupo_id, 4294967295)), (COALESCE(taquilla_id, 4294967295)))'
-        );
+            $table->unique(
+                ['juego_id', 'entidad_tipo', 'entidad_id', 'moneda'],
+                'juego_limites_entidad_unique',
+            );
+            $table->index(
+                ['entidad_tipo', 'entidad_id', 'juego_id', 'moneda'],
+                'juego_limites_entidad_scope_index',
+            );
+            $table->index(['juego_id', 'moneda'], 'juego_limites_juego_moneda_index');
+        });
     }
 
     public function down(): void
