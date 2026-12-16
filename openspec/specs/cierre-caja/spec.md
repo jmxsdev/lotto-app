@@ -61,7 +61,7 @@ El cierre MUST desglosar `total_ventas` y `total_egresos` (y el efectivo derivad
 
 ### Requirement: Un cierre por día calendario (re-cierre idempotente con clave)
 
-El sistema MUST permitir a lo sumo UN cierre por día calendario `America/Caracas` por taquilla. El primer cierre del día MUST crear la fila (201, `reclosed:false`) y SHALL ser libre de clave. Un cierre posterior del mismo día MUST actualizar la fila existente (200, `reclosed:true`) en lugar de crear otra: extiende `fecha_fin` a `now()`, recalcula totales, desglose y faltante/sobrante desde el `fecha_inicio` original, y registra `reclosed_by`/`reclosed_at` (la clave MUST NOT guardarse). El re-cierre MUST exigir `clave_cierre` válida contra la cadena de ESA taquilla (capability `clave-cierre`); su ausencia o invalidez MUST responder 422. La detección del día MUST usar el rango `[startOfDay, +1d)` sobre `fecha_fin` en `America/Caracas` (no `whereDate`). El re-cierre MUST ser idempotente: repetir con clave válida re-actualiza `fecha_fin` a `now()` sin crear fila adicional. La autorización MUST seguir la jerarquía existente (403 fuera de alcance).
+El sistema MUST permitir a lo sumo UN cierre por día calendario `America/Caracas` por taquilla. El primer cierre del día MUST crear la fila (201, `reclosed:false`) y SHALL ser libre de clave. Un cierre posterior del mismo día MUST actualizar la fila existente (200, `reclosed:true`) en lugar de crear otra: extiende `fecha_fin` a `now()`, recalcula totales, desglose y faltante/sobrante desde el `fecha_inicio` original, y registra `reclosed_by`/`reclosed_at` (la clave MUST NOT guardarse). El re-cierre MUST exigir `clave_cierre` válida contra la **clave operativa activa del ancestro más cercano** de la taquilla (agencia → grupo → banca → master → super_master; la taquilla no tiene clave propia, R7); su ausencia o invalidez MUST responder 422. La detección del día MUST usar el rango `[startOfDay, +1d)` sobre `fecha_fin` en `America/Caracas` (no `whereDate`). El re-cierre MUST ser idempotente: repetir con clave válida re-actualiza `fecha_fin` a `now()` sin crear fila adicional. La autorización MUST seguir la jerarquía existente (403 fuera de alcance).
 
 #### Scenario: Primer cierre del día crea
 
@@ -94,9 +94,9 @@ El sistema MUST permitir a lo sumo UN cierre por día calendario `America/Caraca
 - WHEN se ejecuta otro cierre con una clave que no coincide con la cadena
 - THEN responde 422
 
-#### Scenario: Sin candidato con clave configurada
+#### Scenario: Sin clave en la cadena de ancestros
 
-- GIVEN un cierre ya registrado hoy y ningún usuario de la cadena con clave configurada
+- GIVEN un cierre ya registrado hoy y ningún ancestro de la taquilla con clave operativa activa
 - WHEN se ejecuta otro cierre con `clave_cierre`
 - THEN responde 422 (bloqueo del re-cierre)
 
@@ -303,27 +303,15 @@ La UI `cierre.astro` MUST permitir imprimir el resultado de un cierre usando la 
 - WHEN el cajero solicita imprimir el reporte
 - THEN se envía a la impresora el reporte con totales y el listado de cierres con desglose, con montos formateados
 
-### Requirement: Desglose de comisión en el cuadre/cierre
+### Requirement: Sin desglose de comisión (retirado en F3b-10c)
 
-El cierre/cuadre MUST exponer un desglose de comisión (bs-equivalente) calculado según la capability `comisiones`. El total MUST incluir a todos los niveles que cobran sobre las ventas de la taquilla: **banca + grupo + taquilla**, cada uno a su tasa liquidable (D11), y SHALL ser aditivo: MUST NOT alterar `ventas − egresos`, el arqueo ni la diferencia por moneda existentes.
+El modelo de comisiones fue retirado y reemplazado por la participación de ganancias (D-13). El cierre/cuadre MUST NOT calcular ni exponer un desglose de comisión; `cierres_caja.comision_bs_equivalent` permanece como snapshot histórico en 0 para cierres nuevos. El reparto de ganancias vive en el módulo `participaciones`, fuera del cierre.
 
-#### Scenario: Desglose de comisión presente
+#### Scenario: Cierre sin comisión
 
 - GIVEN un cierre/cuadre para un período
 - WHEN se calcula
-- THEN la respuesta incluye el desglose de comisión bs-equivalente
-
-#### Scenario: El total incluye la banca
-
-- GIVEN banca 10, grupo 20 y taquilla 100 (misma moneda) con ventas en el período
-- WHEN se calcula el cierre de la taquilla
-- THEN el total de comisión es la suma de los liquidables de la cadena (10 + 20 + 70 = 100)
-
-#### Scenario: Totales existentes intactos
-
-- GIVEN el cálculo de cierre existente
-- WHEN se añade el desglose de comisión
-- THEN `total_efectivo`, arqueo y faltante/sobrante no cambian
+- THEN no se calcula ni expone desglose de comisión y `comision_bs_equivalent` es 0
 
 ### Requirement: Reversal-pair exclusion in cierre totals
 

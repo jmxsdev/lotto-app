@@ -1,8 +1,10 @@
 # Diseño — Panel “Mi entidad” (F3b-08)
 
-**Estado:** propuesta de diseño (2026-12-08), pendiente de aprobación.
+**Estado:** implementado (F3b-08) y reforzado en la remediación F3b
+(2026-12-15): pestaña de límites embebida con `% Participación` en solo
+lectura, historial/inactivo/modo lectura/detalle 422 en Participación, `?tab=`
+sincronizado y auditoría de perfil solo de campos cambiados con PII redactada.
 **Decisiones:** D-05 (panel), D-11 (ficha), D-04 (configuración), D-06 (auditoría).
-**No implementado.**
 
 ## 1. Objetivo
 
@@ -190,8 +192,8 @@ acción masiva solo escribe el mismo valor en cada fila, una por una.
   es `juego_limites.limite_maximo` por juego y moneda.
 - La primera ola de F3b-05/05b incluyó `max_ventas_totales` como parámetro de
   entidad; este diseño lo **corrige**: queda fuera de `configuraciones_entidad`
-  y el panel no lo muestra. La limpieza de filas existentes se hace en
-  F3b-05d.
+  y el panel no lo muestra. Se retiró del catálogo kernel (A13); en base nueva
+  no hay filas existentes que limpiar.
 - Los parámetros `limite_minimo`, `limite_maximo` y `limite_tiempo` del catálogo
   del kernel son **por juego**; se resuelven desde `JuegoLimite`, no desde
   `ConfiguracionEntidad`.
@@ -378,8 +380,10 @@ techo del padre, input y “volver a heredar”.
 
 - columnas desde `limites_schema` del tipo de cada juego;
 - `% Participación` se carga desde el módulo de participaciones;
-- en modo entidad el hijo la ve en solo lectura; en modo scope el padre la
-  edita por hijo;
+- en modo entidad el hijo la ve en solo lectura (`participacionDe` en la
+  tabla). Nota de implementación (2026-12-15): la edición por hijo/juego vive
+  en la pestaña “Participación” (endpoint de participaciones); la edición
+  inline de `% Participación` en modo scope queda como evolución posterior;
 - indicador de origen y techo para los límites operativos;
 - botón “Aplicar a todos los juegos” (copia el valor a todas las filas);
 - paginación y búsqueda;
@@ -400,19 +404,24 @@ techo del padre, input y “volver a heredar”.
 
 ### 6.8 Auditoría (fail-closed)
 
-- Config de entidad: evento `entity.config_updated`, P0 fail-closed; si el
-  evento falla, no se guarda nada.
-- Límites operativos: el update individual ya es P0 fail-closed. El batch
-  actual es P1 best-effort; se propone alinearlo a fail-closed en F3b-08a
-  (decisión pendiente por el volumen del lote).
+- Config de entidad: evento `entity.config_updated` escrito con `critical()`
+  (fail-closed: si el evento falla, no se guarda nada). El catálogo
+  `AuditAction` lo clasifica P1; el controller lo persiste por la vía crítica
+  igual que el perfil (`entity.profile_updated`).
+- Límites operativos: el update individual es P0 fail-closed. Decisión
+  (2026-12-15): el batch permanece P1 best-effort por el volumen del lote (el
+  resumen antes/después se registra sin bloquear la operación).
 - `% Participación`: la auditoría la emite el módulo de participaciones
   (`participacion.updated` / `participacion.reset`), P0 fail-closed.
 - No se guardan hashes ni secretos; la configuración no los contiene.
 
 ## 7. Pestaña Participación
 
-- En F3b-08 se muestra un placeholder: “Disponible cuando cierre D-13
-  (F3b-11)”.
+- Implementada en F3b-11: tarjetas (asignado/retenido/disponible), tabla de
+  hijos directos con edición, historial (actor, motivo, porcentaje anterior),
+  consulta de ganancias, aviso de entidad inactiva, modo lectura y detalle del
+  422 (`maximo_permitido_bps`/`hijos_afectados`); `?tab=participacion`
+  sincronizado en la URL.
 - Para `taquilla` la pestaña no existe (no tiene hijos).
 - El diseño funcional completo está en
   [`diseno-panel-participacion.md`](diseno-panel-participacion.md).
@@ -426,7 +435,8 @@ Se reutilizan los endpoints de F3b-04b/05b con dos extensiones:
 | `GET /api/v1/entidades/{tipo}/{id}/perfil` | Sin cambios. |
 | `PUT /api/v1/entidades/{tipo}/{id}/perfil` | Acepta `reason_code`/`reason_text`; emite evento P1. |
 | `GET /api/v1/entidades/{tipo}/{id}/configuracion` | Sin cambios. |
-| `PUT /api/v1/entidades/{tipo}/{id}/configuracion` | Exige `reason_code`; emite evento P1; cascada B en F3b-08a. |
+| `PUT /api/v1/entidades/{tipo}/{id}/configuracion` | Exige `reason_code`; audita fail-closed (`critical()`); `null` borra el override (hereda); restricción por nivel y validación de valores; cascada B en F3b-08a. |
+| `DELETE /api/v1/entidades/{tipo}/{id}/configuracion/{clave}` | Borra el override y vuelve a heredar; exige `reason_code`; audita fail-closed. |
 
 - Autorización: `AlcanceService` (ver/editar propio o descendiente). El panel
   solo edita la entidad propia.

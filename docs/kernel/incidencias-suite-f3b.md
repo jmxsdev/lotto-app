@@ -114,9 +114,9 @@ que se corrigieron en el mismo lote:
 
 - **R1 fachada de clave:** `/usuarios/clave-cierre` ya no escribe
   `users.clave_cierre`; opera sobre la clave de la entidad del operador
-  (con migración para claves legacy de master/banca/grupo/agencia/taquilla).
-  La taquilla configura su clave de cierre desde esa fachada y el re-cierre
-  HTTP la valida (`ClaveCierreTest`).
+  (con migración para claves legacy de master/banca/grupo/agencia). La
+  taquilla no tiene clave propia ni la configura: el re-cierre usa la clave
+  del ancestro más cercano (reajuste R7, §9).
 - **R2 bypass de límites:** `PUT /limites/{juego}` rechaza un `juego_id`
   distinto en el cuerpo; schema y restrictividad usan el juego de la ruta.
 - **R3 configuración legacy:** `guardarLegacy()` valida contra el padre
@@ -177,6 +177,35 @@ Ajustes de la revisión posterior:
 - Run final con los ajustes de revisión (upsert de migración, 423 HTTP y
   auditoría fail-closed): **`1924/1924 tests`, `12,356 assertions`, 0 fallos**;
   kernel **`121/121`**; panel build verde.
+- Run final con la remediación de auditoría (2026-12-15):
+  **`1983/1983 tests`, `12,588 assertions`, 0 fallos**; kernel
+  **`133/133`** (`306` assertions); panel build verde (28 páginas); pint limpio.
+- Run final con R4 integrada (2026-12-15, merge de `feat/r4-contadores-limites`):
+  **`2034/2034 tests`, `12,968 assertions`, 0 fallos**; kernel **`133/133`**;
+  panel build verde (28 páginas); `migrate:fresh --seed` OK. Matriz de permisos:
+  agencia 21 (`manage_limites` por R4), resto igual (master 34, banca 28, grupo 24,
+  taquilla 14).
+
+## 10. Remediación de auditoría (2026-12-15, `feat/f3b-fixes-auditoria`)
+
+La auditoría independiente de `feat/f3b-remaining` @ `b031c72` encontró
+bloqueantes y hallazgos que la suite no cubría. Se corrigieron en esta rama:
+
+- **Alcance (S1):** `destroyLimite` acotado al árbol del super; `BancaController` store/update validan `master_id`; `POST /users role=master` 403; `updateLimites` autoriza antes de validar schema.
+- **Configuración (S2/S3):** runtime sobre la cadena completa; `null` borra el override; `DELETE /entidades/{tipo}/{id}/configuracion/{clave}`; restricción por nivel; validación de enteros y monedas.
+- **Límites y contador (S4/S9):** `limites_schema` fail-closed sin tipo; creación del contador sin carrera (`INSERT ... ON DUPLICATE KEY UPDATE` + `lockForUpdate`); venta always-register y reversión independiente del límite con piso 0.
+- **Ficha y clave (S5/S6):** 422 en input anidado; auditoría solo de campos cambiados con email/teléfono/RIF redactados; `ValidadorFicha` con longitudes, caracteres de control y requeridos por tipo; validación de clave fail-closed; `E2eSeeder` siembra `claves_operativas` de la banca (R7).
+- **Participación y panel (S7/S8):** consulta de raíz no-super escalada por `asignado/10000`; hijo inactivo 422; `maximo_permitido_bps`/`hijos_afectados`; historial con actor/motivo; movimiento de entidad revalida y re-parenta con auditoría; panel con límites embebidos, `% Participación` por schema, historial, inactivo, solo lectura, `?tab=` y detalle de 422.
+- **Docs y OpenSpec (S10/S11):** A13 (`max_ventas_totales` retirado del catálogo kernel); specs sincronizados (`clave-cierre`, `limites`, `catalogo-permisos`, `alcance-super-banca`, `alcance-jerarquico`, `auditoria-lectura`, `comisiones`, `cierre-caja`, `panel-jerarquia`) y docs de fase corregidos.
+
+Tests de regresión nuevos: `SuperAlcanceEscrituraTest`, `MovimientoParticipacionTest`,
+`ConfiguracionHerenciaRuntimeTest`, `LimitesSchemaContadorTest`,
+`EntidadPerfilAuditoriaTest`, `ClaveOperativaAuditoriaTest`,
+`ParticipacionReglasTest`, `OverrideRestriccionesTest` (kernel); integración R4:
+`ContadoresSeisNivelesTest`, `LimitesRestrictividadCadenaTest`,
+`LimitesSeisNivelesTest`, `MovimientosEntidadTest`, `MovimientosAuditoriaTest`,
+`MovimientosConcurrenciaTest`, `MovimientosLockOrderTest`,
+`PermisosLimitesPorRolTest`, `RecontarContadoresTest`.
 
 ## Lección de fixture
 

@@ -104,33 +104,34 @@ ancestro puede resetear la de un descendiente; un hijo no edita al padre.
 
 # Decisiones de diseño propuestas (2026-12-08)
 
-**Estado:** propuesta completa, pendiente de aprobación. No implementado.
-
-Estas decisiones cierran las preguntas abiertas de la sección 4. Se presentan
-como recomendación; ninguna se considera tomada hasta la aprobación.
+**Estado:** aprobado e implementado (F3b-09, 2026-12-09); reajustado por R7
+(2026-12-12) y la remediación F3b (2026-12-15): la taquilla no tiene clave
+propia y la evidencia de validación es fail-closed.
 
 ## A. Alcance por nivel
 
-**Propuesta:** la clave operativa puede definirse en **cualquier nivel de
-negocio**: `super_master`, `master`, `banca`, `grupo`, `agencia` y `taquilla`.
-La clave efectiva de una entidad se resuelve por la cadena actual, desde la
-entidad hacia la raíz:
+**Decisión (reajustada por R7):** la clave operativa puede definirse en
+`super_master`, `master`, `banca`, `grupo` y `agencia`. La **taquilla no tiene
+clave propia** ni puede gestionarla. La clave efectiva de una taquilla se
+resuelve por la cadena actual, desde el ancestro más cercano hacia la raíz:
 
 ```text
-taquilla → agencia → grupo → banca → master → super_master
+agencia → grupo → banca → master → super_master
 ```
 
-- Si la taquilla define su clave, esa gana.
-- Si no, usa la de su agencia; si tampoco, la del grupo; y así hasta el super.
+- La taquilla nunca define clave: el cierre usa la primera clave activa de la
+  cadena de sus ancestros.
 - El tipo de clave (`cierre_caja`, `operacion_sensible`, …) forma parte de la
   búsqueda: una clave de un tipo no sirve para otro.
 - Un nivel sin clave no bloquea la búsqueda; se salta al siguiente ancestro.
 - Si ningún ancestro tiene clave del tipo pedido, la operación que la requiere
   falla con “No hay una clave operativa configurada”.
+- El lockout se cuenta por actor + taquilla + tipo, aunque la clave pertenezca
+  a un ancestro.
 
-**Alternativa descartada:** limitar la clave a banca/grupo/taquilla. Se
-descarta porque D-12 pide que cualquier entidad padre/hijo pueda tenerla y
-porque master/super también operan.
+**Alternativa descartada:** clave propia por taquilla (modelo inicial de la
+propuesta). Se descarta porque el cierre debe usar la clave del ancestro más
+cercano (R7).
 
 ## B. Administración
 
@@ -142,7 +143,7 @@ porque master/super también operan.
 
 **Permisos:** `manage_clave_cierre` se mantiene en master, banca, grupo y
 agencia; se **retira de taquilla**. `super_master` sigue por bypass. La matriz
-queda 34/28/24/20/14.
+queda 34/28/24/21/14 (master/banca/grupo/agencia/taquilla; catálogo 34).
 
 ## C. Intentos y bloqueo
 
@@ -162,10 +163,12 @@ bloquea T2 para el mismo usuario. La auditoría registra el dueño de la clave.
 - Los umbrales viven en el kernel como política configurable
   (`PoliticaIntentosClave`), con 5/15 como default.
 
-**Auditoría:** cada intento emite un evento P1
-(`clave_operativa.validation_failed` / `_succeeded`) con actor, entidad, tipo y
-resultado, nunca la clave ni el hash. El bloqueo emite P0
-(`clave_operativa.locked`). Los eventos no contienen `clave`, `hash` ni
+**Auditoría:** cada validación emite un evento **P0 fail-closed**
+(`clave_operativa.validated` / `clave_operativa.validation_failed` /
+`clave_operativa.blocked`) con actor, entidad, tipo y resultado, nunca la clave
+ni el hash; si la auditoría no se puede escribir, la operación falla. El
+intento fallido queda registrado en `intentos_clave_operativa` aunque la
+auditoría falle. Los eventos no contienen `clave`, `hash` ni
 `clave_actual`/`clave_nueva`.
 
 ## D. Exigencia

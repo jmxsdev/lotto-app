@@ -25,7 +25,7 @@ La capa de bajo nivel sigue viviendo en `App\Models\User`:
 
 | Rol | Ancla | Dónde vive |
 |---|---|---|
-| `super_master` | ninguna | rol de spatie (`model_has_roles`); alcance global |
+| `super_master` | operador `super_master` activo | rol de spatie (`model_has_roles`); alcance acotado a su árbol (D-02). Sin operador activo el alcance es vacío y fail-closed |
 | `master` | `bancas.master_id` | relación 1→N: un master administra varias bancas |
 | `banca` | `users.banca_id` | |
 | `grupo` | `users.grupo_id` | `grupos.banca_id` |
@@ -37,8 +37,8 @@ Notas del modelo:
 - Los roles **no** viven en `users.role`: esa columna se eliminó y la autoridad
   es spatie (`HasRoles`, guard `api`). Un usuario puede tener varios roles.
 - `users.created_by` es **metadata de fila** (quién creó al usuario), no una
-  capability. Solo `applyToUsuarios` la usa para ampliar la visibilidad del
-  creador; nunca autoriza acciones.
+  capability. No otorga visibilidad ni autoriza acciones (D-01/A7): la
+  autorización sigue el árbol actual.
 - La cadena es `super_master ⊃ master ⊃ banca ⊃ grupo ⊃ agencia ⊃ taquilla`.
   `agencia` cuelga de `grupo`; `taquilla` cuelga de `grupo` y, cuando existe,
   de `agencia`.
@@ -52,8 +52,8 @@ se debe "simplificar" a un orden único.
 
 | Constante | Orden | Consumidores | Cuándo usarla |
 |---|---|---|---|
-| `APUESTAS` | `taquilla → agencia → grupo → banca → master → super_master` | `applyToApuestas`: `ApuestaController`, `EstadisticaController`, `ReporteController` | listados de apuestas; `super_master` sin filtro |
-| `TICKETS` | `taquilla → grupo → banca → master` | `applyToTickets`: `TicketController` | listados y ganadores de tickets; `agencia` y `super_master` quedan sin filtro (el fail-closed vive en `autorizarScope`) |
+| `APUESTAS` | `taquilla → agencia → grupo → banca → master → super_master` | `applyToApuestas`: `ApuestaController`, `EstadisticaController`, `ReporteController` | listados de apuestas; `super_master` ve su árbol |
+| `TICKETS` | `taquilla → agencia → grupo → banca → master → super_master` | `applyToTickets`: `TicketController` | listados y ganadores de tickets (D-03/F3b-02); los seis roles filtran por su árbol; `sinRol` se deniega |
 | `POLICY` | `super_master → taquilla → agencia → grupo → banca → master` | `ApuestaPolicy` (`view`, `motivoNoAnulable`) | decisión sobre una apuesta concreta |
 | `ENTIDADES` | `super_master → master → banca → grupo → agencia → taquilla` | `applyToEntidades`, `applyToUsuarios`, `applyToCierres`, `alcanceDeEntidad` (banca/grupo/agencia/taquilla/limite/cierre) | listados y CRUD de entidades, usuarios y cierres |
 | `CIERRE_ITEM` | `taquilla → super_master → master → agencia → banca → grupo` | `puedeOperarTaquilla`, `TaquillaPolicy::operar` | operar una taquilla concreta (cierre de caja); la rama `agencia` acepta agencias del mismo grupo |
@@ -91,9 +91,10 @@ constante.
   "fallback global" para masters sin bancas.
 - **`created_by` es metadata, no capability.** Sirve para que un usuario vea a
   quien creó; no lo uses para autorizar acciones ni para filtrar entidades.
-- **`super_master` es global** únicamente en los contextos donde la constante
-  lo incluye. En `TICKETS` y `JUEGO_VIS` la rama significa "sin filtro", no un
-  chequeo explícito.
+- **`super_master` NO es global** (D-02): ve y gestiona solo su árbol y
+  fail-closed sin operador activo; los eventos de auditoría globales
+  (`banca_id` nulo) quedan reservados a su lectura (D-06). El bypass de
+  `Gate::before` cubre capabilities, nunca el scope de filas.
 - **Fail-closed.** Un rol fuera del contrato termina en `denegar()` (403).
   Si falta el vínculo (banca/grupo/agencia/taquilla) se usa la constante
   `MENSAJE_SIN_*` correspondiente; si el rol no está soportado, el mensaje lo

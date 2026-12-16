@@ -28,7 +28,7 @@ mezclar módulos nuevos con el cierre de F3.
 | **F3b-06** | D-04b | Contador A: entidad + juego + moneda; módulo `Lotto\Kernel\Limites`; adaptador atómico | F3b-05 | tests de contador y concurrencia | ~250 |
 | **F3b-07** | D-07 | Seeder como fuente de verdad + comando `permissions:sync` idempotente | F3 | `PermissionCatalogTest`, comando | ~120 |
 | **F3b-08** | D-05a | Panel “Mi entidad”: ficha (D-11) + configuración (D-04); identidad read-only | F3b-04, F3b-05, F3b-07 | API + panel | ~300 |
-| **F3b-09** | D-12 | Clave operativa heredada: kernel, hash, intentos/lockout, reset auditado | F3b-04 | tests puros + API | ~250 |
+| **F3b-09** | D-12 | Clave operativa por entidad (la taquilla usa la del ancestro): kernel, hash, intentos/lockout, reset auditado | F3b-04 | tests puros + API | ~250 |
 | **F3b-10** | D-13 | Participación de ganancias: árbol suma cero, distribución, redondeo | F3b-04 | tests puros + contrato | ~300 |
 | **F3b-11** | D-05b | Panel “Participación”: asignar porcentajes a hijos directos, disponible/retenido | F3b-08, F3b-10 | API + panel | ~150 |
 
@@ -46,14 +46,15 @@ presupuesto, se corta por recurso, no se mezcla con otro módulo.
 | **F3b-01** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): bypasses, listados, visibilidad y fixtures de dos árboles |
 | **F3b-02** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): ramas agencia/super, `sinRol` y gates de lectura |
 | **F3b-03** | **Completo** | [Mini-diseño](diseno-alcance-3b.md): filtros por nivel, permisos e índices |
-| **F3b-09** | **Propuesta completa** | [Diseño](diseno-clave-operativa.md): alcance, herencia, intentos/lockout, reset, migración y API. Pendiente de aprobación |
-| **F3b-10** | **Propuesta completa** | [Diseño](diseno-participaciones.md): historial, desactivación, movimiento, redondeo y API. Pendiente de aprobación |
-| **F3b-08** | **Propuesta completa** | [Diseño](diseno-panel-mi-entidad.md): ficha, config de entidad, reutilización del panel de límites por juego, tipos de juego data-driven, fail-closed y cascada B. Pendiente de aprobación |
-| **F3b-11** | **Propuesta completa** | [Diseño](diseno-panel-participacion.md): UI, validaciones y fases. Pendiente de aprobación |
+| **F3b-09** | **Implementado** | [Diseño](diseno-clave-operativa.md): clave por entidad; la taquilla usa la del ancestro más cercano (R7), intentos/lockout, reset, migración y API |
+| **F3b-10** | **Implementado** | [Diseño](diseno-participaciones.md): árbol suma cero, consulta, asignación, historial, movimiento, redondeo y API |
+| **F3b-08** | **Implementado** | [Diseño](diseno-panel-mi-entidad.md): ficha, config de entidad, pestaña de límites embebida, tipos de juego data-driven, fail-closed y cascada B |
+| **F3b-11** | **Implementado** | [Diseño](diseno-panel-participacion.md): pestaña de participación, historial, modo lectura, consulta de ganancias y detalle de 422 |
 
-**Resumen:** los 11 slices tienen diseño. F3b-01/02/03/04/05/06/07 están
-implementados o en PR; F3b-08/09/10/11 tienen propuesta completa. F3b-09 y
-F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
+**Resumen:** los 11 slices están implementados (F3b-01/02/03/04/05/06/07 en
+PRs previos; F3b-08/09/10/11 dentro de `feat/f3b-remaining`). La remediación
+de la auditoría (2026-12-15) corrigió los hallazgos abiertos — ver
+“Remediación de auditoría” más abajo.
 
 ## Slices adicionales detectados (2026-12-09)
 
@@ -78,7 +79,7 @@ F3b-10 se implementan dentro de F3b (aprobado 2026-12-09).
 | **F3b-05d** | Config de entidad limitada a monedas/vigencia/tiempo; `% Pago` retirado de límites y panel |
 | **F3b-08a** | Auditoría fail-closed de perfil/config + cascada B de configuración y de límites por juego |
 | **F3b-08b** | Página “Mi entidad” (ficha/configuración/límites/participación) |
-| **F3b-09** | Clave operativa no heredable (kernel, tablas, API, migración de `users.clave_cierre`, integración con `CierreService`) |
+| **F3b-09** | Clave operativa por entidad en `claves_operativas` (la taquilla no tiene clave: el cierre resuelve la del ancestro más cercano, R7; migración de `users.clave_cierre` e integración con `CierreService`) |
 | **F3b-10a/10b** | Kernel, consulta, distribución y asignación de participación |
 | **F3b-10c** | `ComisionService`, `ComisionDefault`, `/comisiones`, `porcentaje_pago` y reportes/cierre de comisión retirados |
 | **F3b-11** | Pestaña de participación con árbol, asignación por juego, consulta de ganancias y auditoría con motivo |
@@ -114,6 +115,21 @@ super_master), con auditoría del dueño de la clave y lockout por taquilla.
 
 Matriz completa: [`auditoria-fase-3b.md`](auditoria-fase-3b.md).
 
+## Remediación de auditoría (2026-12-15, rama `feat/f3b-fixes-auditoria`)
+
+La auditoría independiente de `feat/f3b-remaining` @ `b031c72` detectó
+bloqueantes y hallazgos que la suite no cubría. Quedaron corregidos:
+
+- **Alcance (F3b-01/D-02):** `destroyLimite` acotado al árbol del super (fail-closed sin operador); `BancaController` store/update validan `master_id` dentro del árbol; `POST /users role=master` responde 403 siempre (Ajuste 6); `updateLimites` autoriza antes de validar schema.
+- **Configuración (D-04):** runtime (`ApuestaService`) resuelve la cadena completa super→master→banca→grupo→agencia→taquilla; `null` borra el override (hereda); `DELETE /entidades/{tipo}/{id}/configuracion/{clave}`; restricción por nivel (agencia solo `tiempo_eliminacion`); validación de enteros/monedas.
+- **Límites y contador (F3b-05c/06):** `limites_schema` fail-closed sin tipo; creación on-demand sin carrera; venta siempre acumula y anulación revierte con piso 0 (simetría aunque cambie el límite).
+- **Ficha y auditoría (D-11/F3b-04/08a):** input anidado inválido → 422; auditoría solo de campos cambiados con email/teléfono/RIF redactados; validador con longitudes, caracteres de control y requeridos por tipo.
+- **Clave (R7/F3b-09):** validación auditada fail-closed; `E2eSeeder` crea `claves_operativas` del ancestro.
+- **Participación (F3b-10b/11):** consulta de raíz no-super escala por `asignado/10000`; hijo inactivo 422; 422 con `maximo_permitido_bps`/`hijos_afectados`; historial con actor/motivo; movimiento revalida y re-parenta con auditoría; panel con límites embebidos, `% Participación`, historial, inactivo, solo lectura, `?tab=` y detalle de 422.
+- **Deuda A13:** `max_ventas_totales` retirado del catálogo kernel.
+- **Integración R4 (2026-12-15):** `feat/r4-contadores-limites` (e748f67) fue integrada por merge en `feat/f3b-fixes-auditoria`: `juego_limites` genérica por `entidad_tipo`/`entidad_id` en los seis niveles, contadores y movimientos atómicos con lock de banca y recuento (`contadores:recontar`), y `manage_limites` para agencia (matriz 34/34/28/24/21/14). Los conflictos se resolvieron manteniendo ambos lados (remediación + R4) y la suite completa quedó verde.
+- **Gates (árbol integrado + auditoría de cascada):** suite completa **2034/2034** (`12,968` assertions), kernel **133/133**, panel build 28 páginas, pint limpio, `migrate:fresh --seed` OK.
+
 ## Orden recomendado
 
 1. **Ajustes de alcance:** F3b-01, F3b-02, F3b-03.
@@ -138,5 +154,6 @@ espera a F3b-10b. El modelo de tasas/comisiones se retira en F3b-05d/F3b-10c.
 ## Fuera de F3b
 
 - **F4:** F2-01 (`master_id` NOT NULL), F2-a (borrado/desactivación de
-  operadores), F2-b (`POST /users role=master`).
+  operadores), F2-b (`POST /users role=master`; hasta entonces el alta responde
+  403 fail-closed).
 - **Proceso:** D-08 (CI PR) y D-09 (suite) se ejecutan en el cierre de F3b.

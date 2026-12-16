@@ -1,6 +1,6 @@
 # Diseño — Ficha de contacto y fiscal de entidades
 
-**Estado:** D-11 tomada (2026-12-07); implementación pendiente.
+**Estado:** D-11 tomada (2026-12-07); implementada (F3b-04/04b/08) y reforzada en la remediación F3b (2026-12-15): longitudes, caracteres de control y requeridos por tipo en `ValidadorFicha`, input anidado inválido → 422 y auditoría de perfil solo de campos cambiados con PII redactada.
 **Fecha:** 2026-12-07.
 **Decisión relacionada:** `decisiones-pendientes.md` D-11.
 **Objetivo:** módulo de kernel reutilizable para la ficha de contacto y fiscal
@@ -49,7 +49,7 @@ FichaFiscal
   - razonSocial: ?string
   - direccionFiscal: ?string
   - pais: ?string
-  - regimenFiscal: ?string   // opcional; valores a definir
+  - regimenFiscal: ?string   // opcional; sin catálogo de valores en F3b
 
 PerfilEntidad
   - nombre: string

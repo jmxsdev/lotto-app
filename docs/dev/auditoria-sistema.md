@@ -78,9 +78,12 @@ determinista (`sha1('logs:<id>')`, `sha1('juego_auditoria:<id>')`). Un duplicado
 
 Filtros: `action`, `domain`, `actor_id`, `actor_type`, `entity_type`, `entity_id`,
 `from`, `to`, `request_id`, `reason_code`; `per_page` default 25, máximo 100.
-Filtros desconocidos → 422. El scope lo aplica `AlcanceService::applyToAuditoria`:
-`super_master` ve todo; `master` solo sus bancas; un evento con `banca_id = null`
-es invisible para `master`.
+Filtros desconocidos → 422. El scope lo aplica `AlcanceService::applyToAuditoria`
+(D-06): los seis roles leen auditoría con filtro por nivel; `super_master` ve
+los eventos de su árbol más los globales (`banca_id = null`, reservados a él);
+`master` sus bancas; `banca`/`grupo`/`agencia`/`taquilla` su columna
+denormalizada. Un evento con `banca_id = null` es invisible para los roles
+inferiores. El export usa el mismo scope.
 
 Export CSV: `AUDIT_EXPORT_MAX_ROWS` (default 50000), streaming por chunks, BOM
 UTF-8 y prefijo `'` en celdas que empiezan con `=`, `+`, `-`, `@`, tab o CR.
