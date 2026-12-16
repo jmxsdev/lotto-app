@@ -15,17 +15,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * F3b S1 — mutaciones acotadas al árbol del super (T1/W1).
- *
- * - DELETE /limites/{limite}: el super solo elimina límites de su árbol y
- *   fail-closed sin operador activo (403, fila intacta).
- * - POST /bancas y PUT /bancas/{id}: `master_id` fuera del árbol del super
- *   (o super sin operador) ⇒ 403.
- * - POST /users con role=master queda 403 siempre (Ajuste 6, hasta F4).
- * - PUT /limites/{juego}: la autorización corre ANTES de la validación de
- *   schema (un payload fuera de alcance recibe 403, nunca 422 de schema).
+ * Mutaciones de escritura del super_master acotadas a su árbol: eliminar
+ * límites, crear/mover bancas bajo masters propios, alta de usuarios master
+ * bloqueada (403) y autorización previa a la validación de schema.
  */
-final class F3bFixAlcanceMutationTest extends TestCase
+final class SuperAlcanceEscrituraTest extends TestCase
 {
     use RefreshDatabase;
 
