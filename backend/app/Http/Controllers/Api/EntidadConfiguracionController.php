@@ -68,6 +68,8 @@ final class EntidadConfiguracionController extends Controller
                 $entidad,
                 $validated['valores'],
                 $request->user(),
+                AuditReason::from($validated['reason_code']),
+                $validated['reason_text'] ?? null,
             );
 
             $event = (new AuditEventData(
@@ -129,6 +131,8 @@ final class EntidadConfiguracionController extends Controller
                 $entidad,
                 [$clave => null],
                 $request->user(),
+                AuditReason::from($validated['reason_code']),
+                $validated['reason_text'] ?? null,
             );
 
             $event = (new AuditEventData(
