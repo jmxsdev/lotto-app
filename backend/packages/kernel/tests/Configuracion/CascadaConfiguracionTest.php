@@ -31,20 +31,6 @@ final class CascadaConfiguracionTest extends TestCase
         $this->assertFalse($ajustes[2]->ajustado);
     }
 
-    public function test_piso_eleva_hijos_por_debajo(): void
-    {
-        $ajustes = $this->cascada->ajustar(
-            ParametroConfiguracion::LimiteMinimo,
-            20,
-            [15, 25],
-        );
-
-        $this->assertSame(20, $ajustes[0]->valor);
-        $this->assertTrue($ajustes[0]->ajustado);
-        $this->assertSame(25, $ajustes[1]->valor);
-        $this->assertFalse($ajustes[1]->ajustado);
-    }
-
     public function test_subset_recorta_monedas_no_permitidas(): void
     {
         $ajustes = $this->cascada->ajustar(

@@ -55,10 +55,8 @@ final class ResolutorConfiguracion
         }
 
         return match (CatalogoConfiguracion::modo($parametro)) {
-            ModoHerencia::Coalesce => ResultadoConfiguracion::permitido($padre),
             ModoHerencia::Subset => $this->validarSubset($valor, $padre),
             ModoHerencia::Techo => $this->validarTecho($parametro, $valor, $padre),
-            ModoHerencia::Piso => $this->validarPiso($valor, $padre),
         };
     }
 
@@ -143,22 +141,6 @@ final class ResolutorConfiguracion
         if ($padre !== null && is_numeric($padre) && (float) $valor > (float) $padre) {
             return ResultadoConfiguracion::denegado(
                 "El valor {$valor} no puede superar el límite del nivel superior ({$padre}).",
-                $padre,
-            );
-        }
-
-        return ResultadoConfiguracion::permitido($padre);
-    }
-
-    private function validarPiso(mixed $valor, mixed $padre): ResultadoConfiguracion
-    {
-        if (! is_numeric($valor)) {
-            return ResultadoConfiguracion::denegado('El valor debe ser numérico.', $padre);
-        }
-
-        if ($padre !== null && is_numeric($padre) && (float) $valor < (float) $padre) {
-            return ResultadoConfiguracion::denegado(
-                "El valor {$valor} no puede ser menor que el límite del nivel superior ({$padre}).",
                 $padre,
             );
         }

@@ -9,6 +9,4 @@ enum ModoHerencia: string
 {
     case Subset = 'subset';
     case Techo = 'techo';
-    case Piso = 'piso';
-    case Coalesce = 'coalesce';
 }

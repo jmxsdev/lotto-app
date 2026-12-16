@@ -4,7 +4,7 @@ namespace Lotto\Kernel\Configuracion\Domain;
 
 /**
  * Ajusta overrides de hijos cuando cambia el valor efectivo del padre
- * (política B de D-04): techo/piso se recortan, subset se intersecta.
+ * (política B de D-04): techo se recorta y subset se intersecta.
  */
 final class CascadaConfiguracion
 {
@@ -36,10 +36,8 @@ final class CascadaConfiguracion
         }
 
         return match (CatalogoConfiguracion::modo($parametro)) {
-            ModoHerencia::Coalesce => new AjusteConfiguracion($valor, false),
             ModoHerencia::Subset => $this->ajustarSubset($valor, $nuevoPadre),
             ModoHerencia::Techo => $this->ajustarTecho($valor, $nuevoPadre),
-            ModoHerencia::Piso => $this->ajustarPiso($valor, $nuevoPadre),
         };
     }
 
@@ -68,14 +66,5 @@ final class CascadaConfiguracion
         }
 
         return new AjusteConfiguracion($padre, true, 'Valor recortado al techo del padre.');
-    }
-
-    private function ajustarPiso(mixed $valor, mixed $padre): AjusteConfiguracion
-    {
-        if (! is_numeric($valor) || ! is_numeric($padre) || (float) $valor >= (float) $padre) {
-            return new AjusteConfiguracion($valor, false);
-        }
-
-        return new AjusteConfiguracion($padre, true, 'Valor elevado al piso del padre.');
     }
 }
