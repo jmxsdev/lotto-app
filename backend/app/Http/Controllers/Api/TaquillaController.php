@@ -14,6 +14,7 @@ use App\Models\Taquilla;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
+use App\Services\MovimientoEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -44,6 +45,7 @@ class TaquillaController extends Controller
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
+        private readonly MovimientoEntidadService $movimientos,
     ) {}
 
     /**
@@ -306,23 +308,50 @@ class TaquillaController extends Controller
         $agenciaIdBefore = $taquilla->agencia_id !== null ? (int) $taquilla->agencia_id : null;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($taquilla, $data, $before, $grupoIdBefore, $agenciaIdBefore, $reason, $reasonText, $user): void {
-            $taquilla->update($data);
+        // Cambiar grupo y/o local es un movimiento de entidad: validación +
+        // recuento atómicos dentro del servicio, en la misma transacción.
+        $nuevoGrupoId = $grupoIdBefore;
+        $nuevaAgenciaId = $agenciaIdBefore;
+        $moverPadres = false;
+
+        if (array_key_exists('grupo_id', $data)) {
+            $nuevoGrupoId = (int) $data['grupo_id'];
+            $moverPadres = $moverPadres || $grupoIdBefore !== $nuevoGrupoId;
+            unset($data['grupo_id']);
+        }
+
+        if (array_key_exists('agencia_id', $data)) {
+            $nuevaAgenciaId = $data['agencia_id'] !== null ? (int) $data['agencia_id'] : null;
+            $moverPadres = $moverPadres || $agenciaIdBefore !== $nuevaAgenciaId;
+            unset($data['agencia_id']);
+        }
+
+        DB::transaction(function () use ($taquilla, $data, $before, $grupoIdBefore, $agenciaIdBefore, $reason, $reasonText, $user, $moverPadres, $nuevoGrupoId, $nuevaAgenciaId): void {
+            $cambios = [];
+
+            if ($moverPadres) {
+                $this->movimientos->moverTaquilla($taquilla, $nuevoGrupoId, $nuevaAgenciaId);
+                $cambios = array_keys($taquilla->getChanges());
+            }
+
+            if ($data !== []) {
+                $taquilla->update($data);
+                $cambios = array_merge($cambios, array_keys($taquilla->getChanges()));
+            }
+
+            $taquilla->unsetRelation('grupo');
 
             $this->configuracion->guardarLegacy('taquilla', $taquilla, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
             ])), $user, $reason, $reasonText);
-            $taquilla->unsetRelation('grupo');
 
             // P1 best-effort: a failed audit write never blocks the update.
-            $this->recordTaquillaUpdated($taquilla, $before, $reason, $reasonText);
+            $this->recordTaquillaUpdated($taquilla, $before, $reason, $reasonText, $cambios);
 
             // P0 fail-closed: moving the taquilla to another grupo and/or
             // agencia changes its hierarchy/access chain and requires a reason;
             // a missing reason or write failure rolls the whole update back.
-            $changed = $taquilla->getChanges();
-
-            if (array_key_exists('grupo_id', $changed) || array_key_exists('agencia_id', $changed)) {
+            if ($moverPadres) {
                 $this->audit->critical(AuditAction::TaquillaGroupChanged, (new AuditEventData(
                     action: AuditAction::TaquillaGroupChanged,
                     entityType: 'taquilla',
@@ -438,15 +467,20 @@ class TaquillaController extends Controller
     /**
      * Record the P1 `taquilla.updated` event for the fields that actually
      * changed, when at least one auditable field changed.
+     *
+     * @param  array<int, string>|null  $cambios  Claves ya capturadas cuando el
+     *                                            update se partió en varias
+     *                                            escrituras (move + resto).
      */
     private function recordTaquillaUpdated(
         Taquilla $taquilla,
         array $before,
         ?AuditReason $reason,
         ?string $reasonText,
+        ?array $cambios = null,
     ): void {
         $auditedKeys = array_values(array_intersect(
-            array_keys($taquilla->getChanges()),
+            $cambios ?? array_keys($taquilla->getChanges()),
             self::TAQUILLA_AUDIT_FIELDS,
         ));
 

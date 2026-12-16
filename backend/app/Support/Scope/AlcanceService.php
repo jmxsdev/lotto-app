@@ -945,6 +945,7 @@ final class AlcanceService
         $query = match ($tipo) {
             'banca' => Banca::query(),
             'grupo' => Grupo::query(),
+            'agencia' => Agencia::query(),
             'taquilla' => Taquilla::query(),
         };
 
@@ -953,6 +954,8 @@ final class AlcanceService
                 $query->whereKey($actor->banca_id);
             } elseif ($tipo === 'grupo') {
                 $query->where('banca_id', $actor->banca_id);
+            } elseif ($tipo === 'agencia') {
+                $query->whereHas('grupo', fn ($q) => $q->where('banca_id', $actor->banca_id));
             } else {
                 $query->whereHas('grupo', fn ($q) => $q->where('banca_id', $actor->banca_id));
             }
@@ -966,6 +969,8 @@ final class AlcanceService
                 $query->whereIn('id', $ids);
             } elseif ($tipo === 'grupo') {
                 $query->whereIn('banca_id', $ids);
+            } elseif ($tipo === 'agencia') {
+                $query->whereHas('grupo', fn ($q) => $q->whereIn('banca_id', $ids));
             } else {
                 $query->whereHas('grupo', fn ($q) => $q->whereIn('banca_id', $ids));
             }
@@ -982,6 +987,12 @@ final class AlcanceService
                 $query->whereKey($actor->grupo_id);
             } elseif ($tipo === 'banca') {
                 $query->whereKey($actor->banca_id);
+            } elseif ($tipo === 'agencia') {
+                if ($actor->agencia_id === null) {
+                    $query->whereRaw('1=0');
+                } else {
+                    $query->whereKey($actor->agencia_id);
+                }
             } else {
                 $query->where('agencia_id', $actor->agencia_id);
             }
@@ -994,6 +1005,8 @@ final class AlcanceService
                 $query->whereHas('master', fn ($q) => $q->where('super_master_id', $superId));
             } elseif ($tipo === 'grupo') {
                 $query->whereHas('banca.master', fn ($q) => $q->where('super_master_id', $superId));
+            } elseif ($tipo === 'agencia') {
+                $query->whereHas('grupo.banca.master', fn ($q) => $q->where('super_master_id', $superId));
             } else {
                 $query->whereHas('grupo.banca.master', fn ($q) => $q->where('super_master_id', $superId));
             }
@@ -1008,11 +1021,17 @@ final class AlcanceService
         if ($raiz !== null && $raiz['tipo'] === 'banca') {
             if ($tipo === 'grupo') {
                 $query->where('banca_id', $raiz['id']);
+            } elseif ($tipo === 'agencia') {
+                $query->whereHas('grupo', fn ($q) => $q->where('banca_id', $raiz['id']));
             } elseif ($tipo === 'taquilla') {
                 $query->whereHas('grupo', fn ($q) => $q->where('banca_id', $raiz['id']));
             }
-        } elseif ($raiz !== null && $raiz['tipo'] === 'grupo' && $tipo === 'taquilla') {
-            $query->where('grupo_id', $raiz['id']);
+        } elseif ($raiz !== null && $raiz['tipo'] === 'grupo') {
+            if ($tipo === 'agencia') {
+                $query->where('grupo_id', $raiz['id']);
+            } elseif ($tipo === 'taquilla') {
+                $query->where('grupo_id', $raiz['id']);
+            }
         }
 
         return $query->orderBy('id')->get(['id', 'name']);
@@ -1088,6 +1107,42 @@ final class AlcanceService
                 // El `else` original cubría grupo y agencia (ambos cuelgan
                 // de un grupo); agencia no alcanza este endpoint por ruta.
                 return collect([$actor->grupo_id]);
+            }
+
+            $this->denegar('No tienes acceso a la entidad raíz del alcance.');
+        }
+
+        if ($singular === 'agencia') {
+            if ($actor->hasRole('super_master')) {
+                $superId = $this->superId($actor);
+
+                return $superId === null
+                    ? collect()
+                    : Agencia::query()
+                        ->whereHas('grupo.banca.master', fn ($q) => $q->where('super_master_id', $superId))
+                        ->pluck('id');
+            }
+
+            if ($actor->hasRole('master')) {
+                $masterIds = $this->bancasDeMaster($actor);
+
+                return $masterIds->isEmpty()
+                    ? collect()
+                    : Agencia::whereHas('grupo', fn ($q) => $q->whereIn('banca_id', $masterIds))->pluck('id');
+            }
+
+            if ($actor->hasRole('banca')) {
+                return Agencia::whereHas('grupo', fn ($q) => $q->where('banca_id', $actor->banca_id))->pluck('id');
+            }
+
+            if ($actor->hasRole('grupo')) {
+                return Agencia::where('grupo_id', $actor->grupo_id)->pluck('id');
+            }
+
+            if ($actor->hasRole('agencia')) {
+                return $actor->agencia_id !== null
+                    ? collect([(int) $actor->agencia_id])
+                    : collect();
             }
 
             $this->denegar('No tienes acceso a la entidad raíz del alcance.');
@@ -1293,47 +1348,114 @@ final class AlcanceService
     {
         $rol = $this->primerRol($actor, self::LIMITES);
 
+        if ($rol === null) {
+            return $this->denegar($mensaje);
+        }
+
+        $porTipo = [];
+
         if ($rol === 'super_master') {
-            return $this->aplicarSuperScope($q, $actor, 'banca.master');
+            $superId = $this->superId($actor);
+
+            if ($superId === null) {
+                return $this->denegar($mensaje);
+            }
+
+            $masters = Master::query()->where('super_master_id', $superId)->pluck('id')->all();
+            $bancas = Banca::query()->whereIn('master_id', $masters)->pluck('id')->all();
+            $grupos = Grupo::query()->whereIn('banca_id', $bancas)->pluck('id')->all();
+            $agencias = Agencia::query()->whereIn('grupo_id', $grupos)->pluck('id')->all();
+            $taquillas = Taquilla::query()->whereIn('grupo_id', $grupos)->pluck('id')->all();
+
+            $porTipo = [
+                'super_master' => [$superId],
+                'master' => $masters,
+                'banca' => $bancas,
+                'grupo' => $grupos,
+                'agencia' => $agencias,
+                'taquilla' => $taquillas,
+            ];
+        } elseif ($rol === 'master') {
+            $bancas = $actor->masterBancaIds()->all();
+            $grupos = Grupo::query()->whereIn('banca_id', $bancas)->pluck('id')->all();
+            $agencias = Agencia::query()->whereIn('grupo_id', $grupos)->pluck('id')->all();
+            $taquillas = Taquilla::query()->whereIn('grupo_id', $grupos)->pluck('id')->all();
+            $masterId = $actor->master_entity_id;
+
+            $porTipo = [
+                'master' => $masterId !== null ? [$masterId] : [],
+                'banca' => $bancas,
+                'grupo' => $grupos,
+                'agencia' => $agencias,
+                'taquilla' => $taquillas,
+            ];
+        } elseif ($rol === 'banca') {
+            if ($actor->banca_id === null) {
+                return $this->denegar($mensaje);
+            }
+
+            $grupos = Grupo::query()->where('banca_id', $actor->banca_id)->pluck('id')->all();
+            $agencias = Agencia::query()->whereIn('grupo_id', $grupos)->pluck('id')->all();
+            $taquillas = Taquilla::query()->whereIn('grupo_id', $grupos)->pluck('id')->all();
+
+            $porTipo = [
+                'banca' => [(int) $actor->banca_id],
+                'grupo' => $grupos,
+                'agencia' => $agencias,
+                'taquilla' => $taquillas,
+            ];
+        } elseif ($rol === 'agencia') {
+            if ($actor->agencia_id === null) {
+                return $this->denegar($mensaje);
+            }
+
+            $porTipo = [
+                'banca' => $actor->banca_id !== null ? [(int) $actor->banca_id] : [],
+                'grupo' => $actor->grupo_id !== null ? [(int) $actor->grupo_id] : [],
+                'agencia' => [(int) $actor->agencia_id],
+                'taquilla' => Taquilla::query()->where('agencia_id', $actor->agencia_id)->pluck('id')->all(),
+            ];
+        } elseif ($rol === 'grupo') {
+            if ($actor->grupo_id === null) {
+                return $this->denegar($mensaje);
+            }
+
+            $porTipo = [
+                'banca' => $actor->banca_id !== null ? [(int) $actor->banca_id] : [],
+                'grupo' => [(int) $actor->grupo_id],
+                'agencia' => Agencia::query()->where('grupo_id', $actor->grupo_id)->pluck('id')->all(),
+                'taquilla' => Taquilla::query()->where('grupo_id', $actor->grupo_id)->pluck('id')->all(),
+            ];
         }
 
-        if ($rol === 'master') {
-            return $this->aplicarMasterBancaScope($q, $actor);
+        return $this->whereLimitesPorEntidad($q, $porTipo);
+    }
+
+    /**
+     * Acotar límites por pares (entidad_tipo, entidad_id) ya resueltos.
+     *
+     * @param  array<string, array<int, int>>  $porTipo
+     */
+    private function whereLimitesPorEntidad(Builder $q, array $porTipo): Builder
+    {
+        $porTipo = array_filter($porTipo, static fn (array $ids): bool => $ids !== []);
+
+        if ($porTipo === []) {
+            return $q->whereRaw('1=0');
         }
 
-        if ($rol === 'banca') {
-            return $q->where('banca_id', $actor->banca_id);
-        }
+        return $q->where(function (Builder $query) use ($porTipo): void {
+            $primero = true;
 
-        if ($rol === 'agencia') {
-            return $q->where(function (Builder $query) use ($actor) {
-                $query->where(function (Builder $banca) use ($actor) {
-                    $banca->where('banca_id', $actor->banca_id)
-                        ->whereNull('grupo_id')
-                        ->whereNull('taquilla_id');
-                })->orWhere('grupo_id', $actor->grupo_id)
-                    ->orWhereIn(
-                        'taquilla_id',
-                        Taquilla::where('agencia_id', $actor->agencia_id)->pluck('id')
-                    );
-            });
-        }
-
-        if ($rol === 'grupo') {
-            return $q->where(function (Builder $query) use ($actor) {
-                $query->where('grupo_id', $actor->grupo_id)
-                    ->orWhere(function (Builder $banca) use ($actor) {
-                        $banca->whereNull('grupo_id')
-                            ->whereNull('taquilla_id')
-                            ->whereHas(
-                                'grupo',
-                                fn (Builder $g) => $g->where('banca_id', $actor->banca_id)
-                            );
-                    });
-            });
-        }
-
-        return $this->denegar($mensaje);
+            foreach ($porTipo as $tipo => $ids) {
+                $metodo = $primero ? 'where' : 'orWhere';
+                $query->{$metodo}(function (Builder $sub) use ($tipo, $ids): void {
+                    $sub->where('entidad_tipo', $tipo)
+                        ->whereIn('entidad_id', array_values(array_unique($ids)));
+                });
+                $primero = false;
+            }
+        });
     }
 
     // -----------------------------------------------------------------
@@ -1515,11 +1637,17 @@ final class AlcanceService
             $superId = $this->superId($actor);
 
             return $superId !== null
-                && (int) $modelo->banca?->master?->super_master_id === $superId;
+                && (int) $modelo->super_master_id === $superId;
         }
 
         if ($rol === 'master') {
-            return $actor->masterCanAccessBanca((int) $modelo->banca_id);
+            if ($modelo->entidad_tipo === 'master') {
+                return $actor->master_entity_id !== null
+                    && (int) $modelo->entidad_id === (int) $actor->master_entity_id;
+            }
+
+            return $modelo->banca_id !== null
+                && $actor->masterCanAccessBanca((int) $modelo->banca_id);
         }
 
         if ($rol === 'banca') {
@@ -1532,18 +1660,26 @@ final class AlcanceService
                 return false;
             }
 
+            if ($modelo->entidad_tipo === 'agencia') {
+                return (int) $modelo->entidad_id === (int) $actor->agencia_id;
+            }
+
             if ($modelo->taquilla_id !== null) {
                 return Taquilla::whereKey($modelo->taquilla_id)
                     ->where('agencia_id', $actor->agencia_id)
                     ->exists();
             }
 
-            if ($modelo->grupo_id !== null) {
-                return (int) $modelo->grupo_id === (int) $actor->grupo_id;
+            if ($modelo->entidad_tipo === 'grupo') {
+                return (int) $modelo->entidad_id === (int) $actor->grupo_id;
             }
 
-            return $actor->banca_id !== null
-                && (int) $modelo->banca_id === (int) $actor->banca_id;
+            if ($modelo->entidad_tipo === 'banca') {
+                return $actor->banca_id !== null
+                    && (int) $modelo->entidad_id === (int) $actor->banca_id;
+            }
+
+            return false;
         }
 
         if ($rol === 'grupo') {
@@ -1872,11 +2008,17 @@ final class AlcanceService
             $superId = $this->superId($actor);
 
             return $superId !== null
-                && (int) $modelo->banca?->master?->super_master_id === $superId;
+                && (int) $modelo->super_master_id === $superId;
         }
 
         if ($rol === 'master') {
-            return $actor->masterCanAccessBanca((int) $modelo->banca_id);
+            if ($modelo->entidad_tipo === 'master') {
+                return $actor->master_entity_id !== null
+                    && (int) $modelo->entidad_id === (int) $actor->master_entity_id;
+            }
+
+            return $modelo->banca_id !== null
+                && $actor->masterCanAccessBanca((int) $modelo->banca_id);
         }
 
         if ($rol === 'banca') {
@@ -1889,6 +2031,13 @@ final class AlcanceService
                 && $actor->grupo_id !== null
                 && (int) $actor->banca_id === (int) $modelo->banca_id
                 && (int) $actor->grupo_id === (int) $modelo->grupo_id;
+        }
+
+        if ($rol === 'agencia') {
+            return $actor->agencia_id !== null
+                && in_array($modelo->entidad_tipo, ['agencia', 'taquilla'], true)
+                && $modelo->agencia_id !== null
+                && (int) $modelo->agencia_id === (int) $actor->agencia_id;
         }
 
         return false;

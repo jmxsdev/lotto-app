@@ -85,9 +85,8 @@ final class SuperAlcanceEscrituraTest extends TestCase
     {
         return JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_maximo' => 100,
         ]);

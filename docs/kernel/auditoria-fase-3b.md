@@ -41,7 +41,7 @@ padre, PII en auditoría de perfil, schema fail-open sin tipo, `E2eSeeder` roto
 por R7) y cobertura sobredeclarada (`SuperAlcanceTest` sin mutaciones,
 `CreatedByTest` solo metadata, `EntidadConfiguracionApiTest` sin runtime).
 Todo quedó corregido en `feat/f3b-fixes-auditoria` con tests de regresión
-(`F3bFix*Test`), detalle en `phase-3b.md` § Remediación de auditoría.
+(tests de regresión descriptivos, ver `incidencias-suite-f3b.md` §10), detalle en `phase-3b.md` § Remediación de auditoría.
 
 ## Segunda pasada (2026-12-10) — hallazgos residuales
 

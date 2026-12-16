@@ -98,7 +98,7 @@ final class PerfilLoteria
             'view_resultados',
             'view_apuestas', 'delete_apuesta',
             'view_cierre', 'create_cierre',
-            'view_limites',
+            'view_limites', 'manage_limites',
             'view_reports',
             'view_audit', 'export_audit',
             'download_release',

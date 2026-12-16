@@ -53,9 +53,8 @@ class JuegoLimiteServiceTest extends TestCase
     {
         return [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
         ];
     }
@@ -104,7 +103,7 @@ class JuegoLimiteServiceTest extends TestCase
         }
 
         $this->assertDatabaseMissing('juego_limites', [
-            'juego_id' => $juego->id, 'banca_id' => $banca->id, 'moneda' => 'bs',
+            'juego_id' => $juego->id, 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'moneda' => 'bs',
         ]);
     }
 

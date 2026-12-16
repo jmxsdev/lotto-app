@@ -40,6 +40,12 @@ class Agencia extends Model
         return $this->hasMany(User::class);
     }
 
+    public function juegoLimites()
+    {
+        return $this->hasMany(JuegoLimite::class, 'entidad_id')
+            ->where('entidad_tipo', 'agencia');
+    }
+
     public function operador(): MorphOne
     {
         return $this->morphOne(Operador::class, 'entidad', 'entidad_tipo', 'entidad_id')

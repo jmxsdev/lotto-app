@@ -24,7 +24,8 @@ return new class extends Migration
             foreach ($juegosConCosto as $juego) {
                 DB::table('juego_limites')->insert([
                     'juego_id' => $juego->id,
-                    'banca_id' => $bancaId,
+                    'entidad_tipo' => 'banca',
+                    'entidad_id' => $bancaId,
                     'moneda' => 'bs',
                     'limite_minimo' => $juego->costo_minimo,
                     'created_at' => now(),
@@ -46,8 +47,9 @@ return new class extends Migration
             $table->decimal('costo_minimo', 10, 2)->nullable()->after('scraper_url');
         });
 
-        // Restaurar datos desde juego_limites (solo moneda='bs')
+        // Restaurar datos desde juego_limites (solo filas de banca en bs)
         DB::table('juego_limites')
+            ->where('entidad_tipo', 'banca')
             ->where('moneda', 'bs')
             ->whereNotNull('limite_minimo')
             ->orderBy('id')

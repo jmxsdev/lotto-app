@@ -22,11 +22,13 @@ use Carbon\CarbonPeriod;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 class ApuestaService
 {
     public function __construct(
         private readonly ContadorVentasService $contadores,
+        private readonly ParticipacionService $jerarquia = new ParticipacionService,
     ) {}
 
     /**
@@ -152,26 +154,22 @@ class ApuestaService
      * Single query usando COALESCE en orden de precedencia.
      */
     /**
-     * Revierte los contadores de una apuesta anulada, por la misma cadena
-     * banca/grupo/taquilla y moneda usada al vender.
+     * Revierte los contadores de una apuesta anulada sobre la cadena completa
+     * de la taquilla. No depende de que exista un límite ni de su máximo.
      */
     public function revertirContadores(Apuesta $apuesta): void
     {
-        $taquilla = Taquilla::with('grupo.banca')->find($apuesta->taquilla_id);
+        // Misma mantención que la venta: la anulación se serializa contra un
+        // move del subárbol y decrementa la cadena vigente al commitear.
+        $this->bloquearBancaDeVenta((int) $apuesta->taquilla_id);
 
-        if ($taquilla === null || $taquilla->grupo === null || $taquilla->grupo->banca === null) {
+        $objetivos = $this->objetivosContadores((int) $apuesta->taquilla_id);
+
+        if ($objetivos === []) {
             return;
         }
 
-        $banca = $taquilla->grupo->banca;
-        $grupo = $taquilla->grupo;
         $juegoId = (int) $apuesta->juego_id;
-
-        $objetivos = [
-            ['banca', (int) $banca->id, JuegoLimite::where('juego_id', $juegoId)->where('banca_id', $banca->id)->whereNull('grupo_id')->whereNull('taquilla_id')],
-            ['grupo', (int) $grupo->id, JuegoLimite::where('juego_id', $juegoId)->where('grupo_id', $grupo->id)->whereNull('taquilla_id')],
-            ['taquilla', (int) $taquilla->id, JuegoLimite::where('juego_id', $juegoId)->where('taquilla_id', $taquilla->id)],
-        ];
 
         foreach (['bs' => (float) $apuesta->amount_bs, 'usd' => (float) $apuesta->amount_usd] as $moneda => $monto) {
             if ($monto <= 0) {
@@ -180,18 +178,23 @@ class ApuestaService
 
             $montoCentavos = (int) round($monto * 100);
 
-            foreach ($objetivos as [$tipo, $id, $query]) {
+            foreach ($objetivos as $objetivo) {
                 // S9: la reversión no depende del límite actual — la venta se
                 // acumuló siempre y la anulación resta siempre (piso 0).
-                $this->contadores->revertir($tipo, $id, $juegoId, $moneda, $montoCentavos);
+                $this->contadores->revertir(
+                    $objetivo['tipo'],
+                    $objetivo['id'],
+                    $juegoId,
+                    $moneda,
+                    $montoCentavos,
+                );
             }
         }
     }
 
     /**
-     * Opción A de contadores: incrementa el acumulado de la entidad y de los
-     * ancestros que tengan un límite propio para el juego/moneda. Una venta
-     * se rechaza si supera cualquiera de los límites efectivos.
+     * La venta valida contra TODOS los niveles con máximo y acumula SIEMPRE
+     * en todos los niveles aplicables (haya o no límite).
      */
     private function validarYRegistrarContadores(
         int $taquillaId,
@@ -199,20 +202,11 @@ class ApuestaService
         float $amountBs,
         float $amountUsd,
     ): void {
-        $taquilla = Taquilla::with('grupo.banca')->find($taquillaId);
+        $objetivos = $this->objetivosContadores($taquillaId);
 
-        if ($taquilla === null || $taquilla->grupo === null || $taquilla->grupo->banca === null) {
+        if ($objetivos === []) {
             return;
         }
-
-        $banca = $taquilla->grupo->banca;
-        $grupo = $taquilla->grupo;
-
-        $objetivos = [
-            ['banca', (int) $banca->id, JuegoLimite::where('juego_id', $juegoId)->where('banca_id', $banca->id)->whereNull('grupo_id')->whereNull('taquilla_id')],
-            ['grupo', (int) $grupo->id, JuegoLimite::where('juego_id', $juegoId)->where('grupo_id', $grupo->id)->whereNull('taquilla_id')],
-            ['taquilla', (int) $taquilla->id, JuegoLimite::where('juego_id', $juegoId)->where('taquilla_id', $taquilla->id)],
-        ];
 
         foreach (['bs' => $amountBs, 'usd' => $amountUsd] as $moneda => $monto) {
             if ($monto <= 0) {
@@ -221,18 +215,23 @@ class ApuestaService
 
             $montoCentavos = (int) round($monto * 100);
 
-            foreach ($objetivos as [$tipo, $id, $query]) {
-                $limite = (clone $query)->where('moneda', $moneda)->first();
+            foreach ($objetivos as $objetivo) {
+                $limite = $this->limiteDe(
+                    $objetivo['tipo'],
+                    $objetivo['id'],
+                    $juegoId,
+                    $moneda,
+                );
 
-                // S9: se acumula siempre en todos los niveles; el límite solo
-                // decide si la venta cabe (sin máximo = siempre permitida).
-                $maximoCentavos = ($limite !== null && $limite->limite_maximo !== null)
+                // Se acumula siempre en todos los niveles; el límite
+                // solo decide si la venta cabe (sin máximo = siempre permitida).
+                $maximoCentavos = $limite?->limite_maximo !== null
                     ? (int) round((float) $limite->limite_maximo * 100)
                     : null;
 
                 $resultado = $this->contadores->evaluarYRegistrar(
-                    $tipo,
-                    $id,
+                    $objetivo['tipo'],
+                    $objetivo['id'],
                     $juegoId,
                     $moneda,
                     $montoCentavos,
@@ -246,35 +245,155 @@ class ApuestaService
         }
     }
 
+    /**
+     * Cadena completa de contadores de una taquilla (taquilla → agencia →
+     * grupo → banca → master → super_master), sin niveles faltantes y con
+     * orden determinista para el lock ordering.
+     *
+     * @return array<int, array{tipo: string, id: int}>
+     */
+    private function objetivosContadores(int $taquillaId): array
+    {
+        $ref = new EntidadRef('taquilla', $taquillaId);
+
+        if ($this->jerarquia->entidad($ref) === null) {
+            return [];
+        }
+
+        $objetivos = [['tipo' => 'taquilla', 'id' => $taquillaId]];
+
+        foreach ($this->jerarquia->ancestros($ref) as $ancestro) {
+            $objetivos[] = ['tipo' => $ancestro->tipo, 'id' => $ancestro->id];
+        }
+
+        usort($objetivos, fn (array $a, array $b): int => [$a['tipo'], $a['id']] <=> [$b['tipo'], $b['id']]);
+
+        return $objetivos;
+    }
+
+    /**
+     * Banca actual de una taquilla (taquilla → grupo → banca), con una
+     * lectura NORMAL. Debe invocarse FUERA de la transacción de la venta:
+     * resuelve qué fila bloquear sin fijar antes el snapshot consistente.
+     */
+    public function bancaDeTaquilla(int $taquillaId): ?int
+    {
+        if ($taquillaId <= 0) {
+            return null;
+        }
+
+        $bancaId = DB::table('taquillas')
+            ->join('grupos', 'grupos.id', '=', 'taquillas.grupo_id')
+            ->where('taquillas.id', $taquillaId)
+            ->value('grupos.banca_id');
+
+        return $bancaId !== null ? (int) $bancaId : null;
+    }
+
+    /**
+     * Lock de mantenimiento COMPARTIDO de la banca de una taquilla.
+     *
+     * La PRIMERA sentencia de la transacción debe ser el lock PURO
+     * (`select id from bancas where id = ? for share`, sin joins): un join
+     * leería grupos/taquillas bajo el snapshot pre-move y la venta
+     * commitearía a ancestros viejos aunque espere el lock.
+     *
+     * Después del lock se recalcula `bancaDeTaquilla()`: es la primera
+     * lectura consistente, ya post-lock/post-move. Si la cadena cambió, se
+     * lanza una excepción reintentable que maneja el wrapper de venta.
+     *
+     * @throws BancaDeVentaCambiadaException
+     */
+    public function bloquearBancaDeVenta(int $taquillaId, ?int $bancaEsperada = null): void
+    {
+        $esperada = $bancaEsperada ?? $this->bancaDeTaquilla($taquillaId);
+
+        if ($esperada === null) {
+            $actual = $this->bancaDeTaquilla($taquillaId);
+
+            if ($actual !== null) {
+                throw new BancaDeVentaCambiadaException($taquillaId, null, $actual);
+            }
+
+            return;
+        }
+
+        $this->bloquearBanca($esperada);
+
+        $actual = $this->bancaDeTaquilla($taquillaId);
+
+        if ($actual !== $esperada) {
+            throw new BancaDeVentaCambiadaException($taquillaId, $esperada, $actual);
+        }
+    }
+
+    /**
+     * Ejecuta una operación dentro de una transacción que comienza con el
+     * lock puro de la banca de la taquilla y verifica la cadena. Si un move
+     * cambió la banca mientras se esperaba el lock, reintenta la transacción
+     * completa hasta 3 veces.
+     */
+    public function conBancaDeVentaBloqueada(int $taquillaId, callable $operacion, int $intentos = 3): mixed
+    {
+        $intentos = max(1, $intentos);
+
+        for ($intento = 1; ; $intento++) {
+            // Lectura normal FUERA de la transacción: en el reintento vuelve
+            // a resolver la cadena ya movida.
+            $banca = $this->bancaDeTaquilla($taquillaId);
+
+            try {
+                return DB::transaction(function () use ($taquillaId, $banca, $operacion): mixed {
+                    $this->bloquearBancaDeVenta($taquillaId, $banca);
+
+                    return $operacion();
+                });
+            } catch (BancaDeVentaCambiadaException $e) {
+                if ($intento >= $intentos) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    private function bloquearBanca(int $bancaId): void
+    {
+        DB::selectOne('select `id` from `bancas` where `id` = ? for share', [$bancaId]);
+    }
+
+    private function limiteDe(string $tipo, int $entidadId, int $juegoId, string $moneda): ?JuegoLimite
+    {
+        return JuegoLimite::query()
+            ->where('juego_id', $juegoId)
+            ->where('entidad_tipo', $tipo)
+            ->where('entidad_id', $entidadId)
+            ->where('moneda', $moneda)
+            ->first();
+    }
+
     public function getEffectiveLimit(int $taquillaId, int $juegoId, string $moneda): ?JuegoLimite
     {
-        $taquilla = Taquilla::find($taquillaId);
+        $ref = new EntidadRef('taquilla', $taquillaId);
 
-        if (! $taquilla) {
+        if ($this->jerarquia->entidad($ref) === null) {
             return null;
         }
 
-        $grupoId = $taquilla->grupo_id;
-        $bancaId = $taquilla->grupo?->banca_id;
+        $limite = $this->limiteDe('taquilla', $taquillaId, $juegoId, $moneda);
 
-        if (! $bancaId) {
-            return null;
+        if ($limite !== null) {
+            return $limite;
         }
 
-        // Single query: prefiere taquilla > grupo > banca, mismo juego + moneda
-        return JuegoLimite::where('juego_id', $juegoId)
-            ->where('moneda', $moneda)
-            ->where(function ($q) use ($taquillaId, $grupoId, $bancaId) {
-                $q->where('taquilla_id', $taquillaId)
-                    ->orWhere(function ($q2) use ($grupoId) {
-                        $q2->whereNull('taquilla_id')->where('grupo_id', $grupoId);
-                    })
-                    ->orWhere(function ($q2) use ($bancaId) {
-                        $q2->whereNull('taquilla_id')->whereNull('grupo_id')->where('banca_id', $bancaId);
-                    });
-            })
-            ->orderByRaw('taquilla_id IS NOT NULL DESC, grupo_id IS NOT NULL DESC')
-            ->first();
+        foreach ($this->jerarquia->ancestros($ref) as $ancestro) {
+            $limite = $this->limiteDe($ancestro->tipo, $ancestro->id, $juegoId, $moneda);
+
+            if ($limite !== null) {
+                return $limite;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -553,7 +672,7 @@ class ApuestaService
 
         // El contador y la venta comparten transacción: si la apuesta no se
         // persiste, el acumulado tampoco se incrementa.
-        return DB::transaction(function () use (
+        $operacion = function () use (
             $taquillaId,
             $data,
             $amountBs,
@@ -621,7 +740,24 @@ class ApuestaService
             ]);
 
             return $apuesta;
-        });
+        };
+
+        // Dentro de una transacción externa (p. ej. el ticket) el dueño ya
+        // tomó el lock de la banca al inicio: se repite/verifica dentro del
+        // savepoint, sin wrapper de reintentos.
+        if (DB::transactionLevel() > 0) {
+            // La banca se resuelve ANTES de abrir el savepoint para que el
+            // lock puro sea la primera sentencia de la transacción de venta.
+            $banca = $this->bancaDeTaquilla($taquillaId);
+
+            return DB::transaction(function () use ($taquillaId, $banca, $operacion): Apuesta {
+                $this->bloquearBancaDeVenta($taquillaId, $banca);
+
+                return $operacion();
+            });
+        }
+
+        return $this->conBancaDeVentaBloqueada($taquillaId, $operacion);
     }
 
     /**
@@ -1476,5 +1612,22 @@ class ApuestaService
         }
 
         return $ganadoras + $this->verificarMultiSorteo($resultado);
+    }
+}
+
+/**
+ * Señal interna reintentable: un movimiento de entidad cambió la banca de la
+ * taquilla mientras la transacción de venta/anulación esperaba su lock de
+ * mantenimiento. El wrapper `conBancaDeVentaBloqueada()` reintenta la
+ * transacción completa con la cadena ya movida.
+ */
+final class BancaDeVentaCambiadaException extends \RuntimeException
+{
+    public function __construct(
+        public readonly int $taquillaId,
+        public readonly ?int $bancaEsperada,
+        public readonly ?int $bancaActual,
+    ) {
+        parent::__construct('La banca de la taquilla cambió durante la operación. Reintente.');
     }
 }

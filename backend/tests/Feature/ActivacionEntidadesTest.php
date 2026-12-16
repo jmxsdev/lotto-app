@@ -125,7 +125,7 @@ class ActivacionEntidadesTest extends TestCase
     }
 
     // ==================================================
-    // R4 — Sin escritura en cascada
+    // Sin escritura en cascada
     // ==================================================
 
     public function test_desactivar_grupo_no_modifica_active_de_sus_taquillas()

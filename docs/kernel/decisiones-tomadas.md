@@ -371,7 +371,7 @@ propia**:
 **Intentos:** 5 fallos / 15 min por usuario + taquilla + tipo.
 **Formato:** PIN 4–8; hash bcrypt/Argon2.
 **Permisos:** `manage_clave_cierre` en master/banca/grupo/agencia; retirado de
-taquilla (matriz 34/28/24/20/14).
+taquilla (matriz 34/34/28/24/21/14).
 **Migración:** `users.clave_cierre` → clave de la entidad del operador; las
 claves de taquilla en `claves_operativas` se mueven al ancestro más cercano sin
 clave y quedan inactivas. La fachada `/usuarios/clave-cierre` opera sobre la

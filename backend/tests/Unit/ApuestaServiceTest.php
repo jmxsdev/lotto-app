@@ -124,7 +124,8 @@ class ApuestaServiceTest extends TestCase
 
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_minimo' => $limiteMinimo,
         ]);
@@ -343,10 +344,9 @@ class ApuestaServiceTest extends TestCase
         // Límite banca: max 200
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
-            'grupo_id' => null,
-            'taquilla_id' => null,
             'limite_minimo' => 0,
             'limite_maximo' => 200,
         ]);
@@ -354,10 +354,9 @@ class ApuestaServiceTest extends TestCase
         // Límite grupo: max 100
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
             'moneda' => 'bs',
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => null,
             'limite_minimo' => 0,
             'limite_maximo' => 100,
         ]);
@@ -365,10 +364,9 @@ class ApuestaServiceTest extends TestCase
         // Límite taquilla: max 50
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
             'limite_minimo' => 0,
             'limite_maximo' => 50,
         ]);
@@ -406,10 +404,9 @@ class ApuestaServiceTest extends TestCase
         // Solo límite a nivel banca (sin grupo ni taquilla)
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
-            'grupo_id' => null,
-            'taquilla_id' => null,
             'limite_minimo' => 3600,
             'limite_maximo' => 5000,
         ]);

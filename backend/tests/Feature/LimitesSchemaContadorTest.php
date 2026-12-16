@@ -82,7 +82,10 @@ final class LimitesSchemaContadorTest extends TestCase
         $response->assertStatus(422);
 
         $this->assertDatabaseMissing('juego_limites', [
-            'juego_id' => $juego->id, 'banca_id' => $banca->id, 'moneda' => 'bs',
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'moneda' => 'bs',
         ]);
     }
 
@@ -121,7 +124,10 @@ final class LimitesSchemaContadorTest extends TestCase
         $this->assertCount(1, $resultados);
 
         $limite = JuegoLimite::where([
-            'juego_id' => $juego->id, 'banca_id' => $banca->id, 'moneda' => 'bs',
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'moneda' => 'bs',
         ])->firstOrFail();
 
         $this->assertSame(100.0, (float) $limite->limite_minimo);

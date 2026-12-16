@@ -67,7 +67,7 @@ final class ContadorVentasService
         int $juegoId,
         string $moneda,
         int $montoCentavos,
-        ?int $maximoCentavos,
+        ?int $maximoCentavos = null,
     ): ResultadoVenta {
         $monedaEnum = Moneda::tryFrom($moneda);
 
@@ -112,15 +112,21 @@ final class ContadorVentasService
                 (int) $contador->acumulado_centavos,
             );
 
-            $resultado = $maximoCentavos === null
-                ? ($montoCentavos <= 0
-                    ? ResultadoVenta::denegado('El monto debe ser positivo.')
-                    : ResultadoVenta::permitido(PHP_INT_MAX - (int) $contador->acumulado_centavos))
-                : $this->evaluador->evaluar(
-                    new LimiteVentas($monedaEnum, $maximoCentavos),
-                    $kernel,
-                    $montoCentavos,
-                );
+            if ($maximoCentavos === null) {
+                if ($montoCentavos <= 0) {
+                    return ResultadoVenta::denegado('El monto debe ser positivo.');
+                }
+
+                $contador->increment('acumulado_centavos', $montoCentavos);
+
+                return ResultadoVenta::permitido(0);
+            }
+
+            $resultado = $this->evaluador->evaluar(
+                new LimiteVentas($monedaEnum, $maximoCentavos),
+                $kernel,
+                $montoCentavos,
+            );
 
             if ($resultado->esPermitido()) {
                 $contador->increment('acumulado_centavos', $montoCentavos);

@@ -13,6 +13,7 @@ use App\Models\Grupo;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
+use App\Services\MovimientoEntidadService;
 use App\Services\ParticipacionMovimientoService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -42,7 +43,8 @@ class GrupoController extends Controller
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
-        private readonly ParticipacionMovimientoService $movimientos,
+        private readonly MovimientoEntidadService $movimientos,
+        private readonly ParticipacionMovimientoService $participacionesMovimiento,
     ) {}
 
     /**
@@ -224,19 +226,28 @@ class GrupoController extends Controller
         $data = $request->only(['name', 'code', 'banca_id', 'active', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
         $before = $this->grupoSnapshot($grupo);
         $bancaIdBefore = $grupo->banca_id !== null ? (int) $grupo->banca_id : null;
-        $nuevaBancaId = array_key_exists('banca_id', $data) && $data['banca_id'] !== null
-            ? (int) $data['banca_id']
-            : (array_key_exists('banca_id', $data) ? null : $bancaIdBefore);
-        $mueveBanca = array_key_exists('banca_id', $data) && $nuevaBancaId !== $bancaIdBefore;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($grupo, $data, $before, $bancaIdBefore, $reason, $reasonText, $user, $mueveBanca, $nuevaBancaId): void {
-            $grupo->update($data);
+        // Cambiar de banca es un movimiento de entidad: validación + recuento
+        // atómicos dentro del servicio, en la misma transacción del update.
+        $nuevaBancaId = null;
+        $moverBanca = false;
 
-            // Diseño participaciones §C: mover el grupo revalida su
-            // participación contra el disponible de la nueva banca.
-            if ($mueveBanca && $nuevaBancaId !== null) {
-                $this->movimientos->mover(
+        if (array_key_exists('banca_id', $data)) {
+            $nuevaBancaId = (int) $data['banca_id'];
+            $moverBanca = $bancaIdBefore !== $nuevaBancaId;
+            unset($data['banca_id']);
+        }
+
+        DB::transaction(function () use ($grupo, $data, $before, $bancaIdBefore, $reason, $reasonText, $user, $moverBanca, $nuevaBancaId): void {
+            $auditedKeys = [];
+
+            if ($moverBanca) {
+                $this->movimientos->moverGrupo($grupo, $nuevaBancaId);
+
+                // Diseño participaciones §C: mover el grupo revalida su
+                // participación contra el disponible de la nueva banca.
+                $this->participacionesMovimiento->mover(
                     new EntidadRef('grupo', (int) $grupo->id),
                     new EntidadRef('banca', $nuevaBancaId),
                     $grupo,
@@ -244,16 +255,23 @@ class GrupoController extends Controller
                     $reasonText,
                     (int) $user->id,
                 );
+
+                $auditedKeys = array_keys($grupo->getChanges());
+            }
+
+            if ($data !== []) {
+                $grupo->update($data);
+                $auditedKeys = array_merge($auditedKeys, array_keys($grupo->getChanges()));
             }
 
             $this->configuracion->guardarLegacy('grupo', $grupo, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
             ])), $user, $reason, $reasonText);
 
-            $auditedKeys = array_values(array_intersect(
-                array_keys($grupo->getChanges()),
+            $auditedKeys = array_values(array_unique(array_intersect(
+                $auditedKeys,
                 self::GRUPO_AUDIT_FIELDS,
-            ));
+            )));
 
             if ($auditedKeys !== []) {
                 $after = $this->grupoSnapshot($grupo);
@@ -271,7 +289,7 @@ class GrupoController extends Controller
 
             // P0 fail-closed: moving a grupo to another banca changes access and
             // requires a reason; a missing reason or write failure rolls back.
-            if (array_key_exists('banca_id', $grupo->getChanges())) {
+            if ($moverBanca) {
                 $this->audit->critical(AuditAction::GrupoBancaChanged, (new AuditEventData(
                     action: AuditAction::GrupoBancaChanged,
                     entityType: 'grupo',
