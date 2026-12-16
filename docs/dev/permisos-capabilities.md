@@ -63,7 +63,7 @@ siempre por bypass y no aparece en la matriz.
 | Apuestas | v,c,d | v,c,d | v,c,d | v,d | v,c,d |
 | Pagos | v,c | v,c | v,c | — | v,c |
 | Cierres | v,c | v,c | v,c | v,c | v,c |
-| Límites | v,m | v,m | v,m | v | — |
+| Límites | v,m | v,m | v,m | v,m | — |
 | Exchange rates | v,m | — | — | — | — |
 | Reportes | v | v | v | v | v |
 | Logs | v | — | — | — | — |
@@ -72,7 +72,7 @@ siempre por bypass y no aparece en la matriz.
 | Clave operativa | m | m | m | m | — |
 | Configuración | m | — | — | — | — |
 
-Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **20**,
+Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **21**,
 taquilla **14**, super_master **0**.
 
 `e` en Auditoría representa `export_audit`.
@@ -89,9 +89,10 @@ La matriz preserva el comportamiento previo a BE-04 (no el borrador inicial):
 | Usuarios | `delete_users` en master, banca, grupo y agencia | Conserva el borrado jerárquico de #84 |
 | Usuarios / taquilla | `view_users` | Conserva la lectura de su propia ficha; `store/update/destroy` siguen en 403 |
 | Agencias / agencia | `manage_agencias` | Conserva `PUT /agencias/{self}` (#84) |
+| Límites / agencia | `manage_limites` | R4: agencia gestiona límites de su nodo y de sus taquillas (no de otros) |
 | Pagos / agencia | sin `view_pagos` ni `create_pago` | La ruta excluye a agencia; se preserva el 403 |
 | Exchange rates | solo master | El panel usa `/exchange-rate/active`, que es público |
-| Tickets | `create_apuesta`, sin agencia | `AlcanceService` no filtra tickets para agencia; darle `view_apuestas` abriría una fuga |
+| Tickets | `view_apuestas` para lectura (incluye agencia y super_master, con alcance `TICKETS` por árbol); `create_apuesta` para alta/anulación (agencia fuera) | D-03/F3b-02: `AlcanceService::TICKETS` filtra tickets para los seis roles |
 | Releases / taquilla | `download_release` | Cambio deliberado de BE-04; `releases/serve` firmado no cambia |
 | Configuración | `manage_config` a master | Conserva la ruta de ventana de vencimiento |
 
@@ -146,7 +147,7 @@ Reglas:
 ```
 forgetCachedPermissions()
   → firstOrCreate de los 34 permisos (guard api)
-  → delete de manage_users / manage_apuestas
+  → delete de manage_users / manage_apuestas / view_comisiones / manage_comisiones
   → syncPermissions(matriz) por rol
   → super_master.syncPermissions([])
   → forgetCachedPermissions()
@@ -175,7 +176,7 @@ SELECT COUNT(*) FROM permissions
  WHERE name IN ('manage_users', 'manage_apuestas', 'view_comisiones', 'manage_comisiones'); -- 0
 ```
 
-Conteos esperados por rol: master 34, banca 28, grupo 24, agencia 20,
+Conteos esperados por rol: master 34, banca 28, grupo 24, agencia 21,
 taquilla 14, super_master 0. En dev, `php artisan migrate:fresh --seed`
 reconstruye el estado limpio.
 
@@ -209,13 +210,14 @@ Ante un despliegue con caché viejo, `php artisan optimize:clear` (o
 | `/apuestas*` (lectura) | GET | `permission:view_apuestas` | master, banca, grupo, agencia, taquilla |
 | `/apuestas` | POST | `permission:create_apuesta` | master, banca, grupo, taquilla (agencia 403) |
 | `/apuestas/{apuesta}` | DELETE | `permission:delete_apuesta` | master, banca, grupo, agencia, taquilla |
-| `/tickets*` | GET, POST, DELETE | `permission:create_apuesta` | master, banca, grupo, taquilla |
+| `/tickets*` | GET | `permission:view_apuestas` | master, banca, grupo, agencia, taquilla, super_master (cada uno con su alcance por árbol) |
+| `/tickets*` | POST, DELETE | `permission:create_apuesta` | master, banca, grupo, taquilla (agencia 403) |
 | `/pagos`, `/pagos/{apuesta}` | POST, GET | `create_pago` / `view_pagos` | master, banca, grupo, taquilla |
 | `/cierre*` | POST / GET | `create_cierre` / `view_cierre` | master, banca, grupo, agencia, taquilla |
 | `/limites*` (lectura) | GET | `permission:view_limites` | master, banca, grupo, agencia |
 | `/limites*` (escritura) | PUT, DELETE, POST | `permission:manage_limites` | master, banca, grupo |
 | `/logs` | GET | `permission:view_logs` | master |
-| `/audit-events` | GET | `permission:view_audit` | master (scope por banca) |
+| `/audit-events` | GET | `permission:view_audit` | seis roles con scope por nivel (D-06): super_master su árbol + globales; master sus bancas; banca/grupo/agencia/taquilla su columna denormalizada |
 | `/audit-events/export` | GET | `permission:export_audit` | master (scope por banca) |
 | `/reportes/*`, `/estadisticas/rendimiento` | GET | `permission:view_reports` | master, banca, grupo, agencia, taquilla |
 | `/exchange-rates*` | GET / POST/PUT | `view_exchange_rates` / `manage_exchange_rates` | master |

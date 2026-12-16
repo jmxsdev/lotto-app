@@ -356,7 +356,7 @@ class TerminologiaTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // R4 — Identificadores internos intactos
+    // Identificadores internos intactos
     // ---------------------------------------------------------------
 
     public function test_identificadores_internos_intactos()

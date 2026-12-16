@@ -212,10 +212,9 @@ class RoleAuthorizationTest extends TestCase
         // Configurar límite a nivel banca: max 100 BS
         JuegoLimite::create([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
-            'grupo_id' => null,
-            'taquilla_id' => null,
             'limite_maximo' => 100,
         ]);
 
@@ -275,13 +274,54 @@ class RoleAuthorizationTest extends TestCase
             ->assertStatus(403);
     }
 
-    public function test_agencia_no_configura_limites()
+    public function test_agencia_configura_limites_de_su_agencia_y_sus_taquillas_pero_no_de_la_banca()
     {
         $agencia = User::where('email', 'agencia@lotto.com')->first();
         $agencia->assignRole('agencia');
+        $local = $agencia->agencia;
 
-        $juego = Juego::first();
-        $banca = Banca::where('code', 'BT001')->first();
+        $juego = Juego::where('slug', 'lotto-activo')->firstOrFail();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+
+        $taquilla = Taquilla::factory()->create([
+            'grupo_id' => $local->grupo_id,
+            'agencia_id' => $local->id,
+            'active' => true,
+        ]);
+
+        $this->actingAs($agencia, 'sanctum')
+            ->putJson('/api/v1/limites/'.$juego->id, [
+                'entidad_tipo' => 'agencia',
+                'entidad_id' => $local->id,
+                'moneda' => 'bs',
+                'limite_maximo' => 100,
+            ])
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('juego_limites', [
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'agencia',
+            'entidad_id' => $local->id,
+            'moneda' => 'bs',
+            'limite_maximo' => 100,
+        ]);
+
+        $this->actingAs($agencia, 'sanctum')
+            ->putJson('/api/v1/limites/'.$juego->id, [
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquilla->id,
+                'moneda' => 'bs',
+                'limite_maximo' => 90,
+            ])
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('juego_limites', [
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
+            'moneda' => 'bs',
+            'limite_maximo' => 90,
+        ]);
 
         $this->actingAs($agencia, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
@@ -332,9 +372,8 @@ class RoleAuthorizationTest extends TestCase
 
         $this->assertDatabaseHas('juego_limites', [
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
         ]);
     }

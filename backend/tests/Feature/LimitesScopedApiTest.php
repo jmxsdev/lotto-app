@@ -158,11 +158,10 @@ class LimitesScopedApiTest extends TestCase
         // La fila padre (banca) lleva campos dormidos: no deben filtrarse
         // al origen heredado (WU1, decisión A3 del design).
         JuegoLimite::where('juego_id', $lotto->id)
-            ->where('banca_id', $banca->id)
-            ->whereNull('grupo_id')
-            ->whereNull('taquilla_id')
+            ->where('entidad_tipo', 'banca')
+            ->where('entidad_id', $banca->id)
             ->where('moneda', 'bs')
-            ->update(['fraccion' => true, 'limite_tiempo' => 30]);
+            ->update(['limite_tiempo' => 30]);
 
         // Sin fila propia del grupo: el origen hereda de la banca
         $response = $this->actingAs($this->masterUser(), 'sanctum')
@@ -183,8 +182,8 @@ class LimitesScopedApiTest extends TestCase
         // Con fila propia del grupo: aparece en límites y el origen queda null
         JuegoLimite::create([
             'juego_id' => $lotto->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
             'moneda' => 'bs',
             'limite_maximo' => 500,
         ]);
@@ -210,8 +209,8 @@ class LimitesScopedApiTest extends TestCase
         // Fila a nivel grupo: la taquilla sin fila propia hereda del grupo
         JuegoLimite::create([
             'juego_id' => $lotto->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
             'moneda' => 'bs',
             'limite_minimo' => 5000,
         ]);
@@ -232,9 +231,8 @@ class LimitesScopedApiTest extends TestCase
         // Fila propia de la taquilla: aparece en límites y el origen queda null
         JuegoLimite::create([
             'juego_id' => $lotto->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
             'limite_maximo' => 400,
         ]);
@@ -571,9 +569,8 @@ class LimitesScopedApiTest extends TestCase
         // Fila propia SOLO para la primera agencia
         JuegoLimite::create([
             'juego_id' => $lotto->id,
-            'banca_id' => $grupo->banca_id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
             'moneda' => 'bs',
             'limite_maximo' => 400,
         ]);
@@ -619,9 +616,8 @@ class LimitesScopedApiTest extends TestCase
         foreach (Taquilla::where('grupo_id', $grupo->id)->get() as $tq) {
             JuegoLimite::create([
                 'juego_id' => $lotto->id,
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
-                'taquilla_id' => $tq->id,
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $tq->id,
                 'moneda' => 'bs',
                 'limite_minimo' => 100,
             ]);
@@ -670,10 +666,10 @@ class LimitesScopedApiTest extends TestCase
 
         // Grupo + su agencia (TT001) reciben la fila
         $this->assertDatabaseHas('juego_limites', [
-            'juego_id' => $lotto->id, 'moneda' => 'bs', 'grupo_id' => $grupo->id, 'taquilla_id' => null, 'limite_minimo' => 4000,
+            'juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id, 'limite_minimo' => 4000,
         ]);
         $this->assertDatabaseHas('juego_limites', [
-            'juego_id' => $lotto->id, 'moneda' => 'bs', 'taquilla_id' => $taquilla->id, 'limite_minimo' => 4000,
+            'juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'taquilla', 'entidad_id' => $taquilla->id, 'limite_minimo' => 4000,
         ]);
     }
 
@@ -694,9 +690,9 @@ class LimitesScopedApiTest extends TestCase
 
         $response->assertStatus(201);
 
-        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'banca_id' => $banca->id, 'grupo_id' => null, 'limite_maximo' => 900]);
-        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'grupo_id' => $grupo->id, 'limite_maximo' => 900]);
-        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'taquilla_id' => $taquilla->id, 'limite_maximo' => 900]);
+        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'limite_maximo' => 900]);
+        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id, 'limite_maximo' => 900]);
+        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'taquilla', 'entidad_id' => $taquilla->id, 'limite_maximo' => 900]);
     }
 
     public function test_batch_scope_taquilla_solo_esa()
@@ -715,9 +711,9 @@ class LimitesScopedApiTest extends TestCase
 
         $response->assertStatus(201);
 
-        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'taquilla_id' => $taquilla->id, 'limite_minimo' => 4000]);
+        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'taquilla', 'entidad_id' => $taquilla->id, 'limite_minimo' => 4000]);
         // El grupo NO recibe la fila (a nivel grupo: taquilla_id null)
-        $this->assertDatabaseMissing('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'grupo_id' => $grupo->id, 'taquilla_id' => null, 'limite_minimo' => 4000]);
+        $this->assertDatabaseMissing('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id, 'limite_minimo' => 4000]);
     }
 
     public function test_batch_scope_con_entidad_en_items_422()
@@ -773,7 +769,7 @@ class LimitesScopedApiTest extends TestCase
             ]);
         $response->assertStatus(201);
 
-        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'banca_id' => $banca->id, 'moneda' => 'bs']);
+        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'moneda' => 'bs']);
 
         // Null explícito → elimina la fila (volver a heredar)
         $response = $this->actingAs($this->masterUser(), 'sanctum')
@@ -784,7 +780,7 @@ class LimitesScopedApiTest extends TestCase
             ]);
         $response->assertStatus(201);
 
-        $this->assertDatabaseMissing('juego_limites', ['juego_id' => $lotto->id, 'banca_id' => $banca->id, 'moneda' => 'bs']);
+        $this->assertDatabaseMissing('juego_limites', ['juego_id' => $lotto->id, 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'moneda' => 'bs']);
     }
 
     public function test_batch_campos_ausentes_no_sobreescriben()
@@ -809,7 +805,7 @@ class LimitesScopedApiTest extends TestCase
             ])->assertStatus(201);
 
         $this->assertDatabaseHas('juego_limites', [
-            'juego_id' => $lotto->id, 'banca_id' => $banca->id, 'moneda' => 'bs',
+            'juego_id' => $lotto->id, 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'moneda' => 'bs',
             'limite_minimo' => 200, 'limite_maximo' => 900,
         ]);
     }
@@ -832,9 +828,8 @@ class LimitesScopedApiTest extends TestCase
         $this->assertSame(30, (int) $response->json()[0]['limite_tiempo']);
 
         $limite = JuegoLimite::where('juego_id', $lotto->id)
-            ->where('banca_id', $banca->id)
-            ->whereNull('grupo_id')
-            ->whereNull('taquilla_id')
+            ->where('entidad_tipo', 'banca')
+            ->where('entidad_id', $banca->id)
             ->where('moneda', 'bs')
             ->first();
 
@@ -870,7 +865,7 @@ class LimitesScopedApiTest extends TestCase
         $response->assertStatus(422);
 
         // Rollback: no debe quedar la fila del grupo
-        $this->assertDatabaseMissing('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'grupo_id' => $grupo->id]);
+        $this->assertDatabaseMissing('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id]);
     }
 
     public function test_batch_scope_tipo_plural_todas_las_agencias()
@@ -891,7 +886,7 @@ class LimitesScopedApiTest extends TestCase
 
         // La agencia sembrada TT001 recibe la fila
         $this->assertDatabaseHas('juego_limites', [
-            'juego_id' => $lotto->id, 'moneda' => 'bs', 'taquilla_id' => $taquilla->id, 'limite_maximo' => 800,
+            'juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'taquilla', 'entidad_id' => $taquilla->id, 'limite_maximo' => 800,
         ]);
     }
 
@@ -976,9 +971,9 @@ class LimitesScopedApiTest extends TestCase
 
         $response->assertStatus(201);
 
-        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'grupo_id' => $grupo->id, 'taquilla_id' => null, 'limite_maximo' => 950]);
+        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'grupo', 'entidad_id' => $grupo->id, 'limite_maximo' => 950]);
         // La banca NO recibe fila en este alcance
-        $this->assertDatabaseMissing('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'banca_id' => $banca->id, 'grupo_id' => null, 'limite_maximo' => 950]);
+        $this->assertDatabaseMissing('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'limite_maximo' => 950]);
     }
 
     public function test_batch_scope_taquillas_con_raiz_banca()
@@ -997,6 +992,6 @@ class LimitesScopedApiTest extends TestCase
 
         $response->assertStatus(201);
 
-        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'taquilla_id' => $taquilla->id, 'limite_maximo' => 850]);
+        $this->assertDatabaseHas('juego_limites', ['juego_id' => $lotto->id, 'moneda' => 'bs', 'entidad_tipo' => 'taquilla', 'entidad_id' => $taquilla->id, 'limite_maximo' => 850]);
     }
 }

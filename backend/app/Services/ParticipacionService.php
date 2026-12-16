@@ -54,6 +54,8 @@ final class ParticipacionService
         ?int $juegoId,
         Porcentaje $porcentaje,
         int $actorId,
+        ?string $reasonCode = null,
+        ?string $reasonText = null,
     ): NodoParticipacion {
         $padreModel = $this->entidad($padre);
 
@@ -74,6 +76,20 @@ final class ParticipacionService
             throw new \InvalidArgumentException('La entidad no es hija directa del padre.');
         }
 
+        $modeloHijo = $this->entidad($hijo);
+
+        if ($modeloHijo === null) {
+            throw new ParticipacionAsignacionInvalida('La entidad hija no existe.');
+        }
+
+        // El diseño exige validar el estado activo: un hijo inactivo no
+        // recibe asignación hasta reactivarlo.
+        if (! (bool) $modeloHijo->getAttribute('active')) {
+            throw new ParticipacionAsignacionInvalida(
+                'No se puede asignar participación a una entidad inactiva.',
+            );
+        }
+
         $ahora = new DateTimeImmutable('now');
         $mapa = $this->mapaPorcentajes($juegoId, $ahora);
         $asignadoPadre = $this->asignadoDe($padre, $mapa);
@@ -89,27 +105,57 @@ final class ParticipacionService
         $decision = $this->politica->validarAsignacion($asignadoPadre, $porcentaje, ...$otros);
 
         if ($decision->esDenegado()) {
-            throw new \InvalidArgumentException($decision->motivo() ?? 'Asignación inválida.');
+            $sumaOtrosBps = 0;
+
+            foreach ($otros as $otro) {
+                $sumaOtrosBps += $otro->bps;
+            }
+
+            throw new ParticipacionAsignacionInvalida(
+                $decision->motivo() ?? 'Asignación inválida.',
+                max(0, $asignadoPadre->bps - $sumaOtrosBps),
+                [],
+            );
         }
 
         // Un hijo no puede quedar por debajo de lo que ya reparte a sus
         // propios hijos (los nietos no se reescriben automáticamente).
-        $modeloHijo = $this->entidad($hijo);
         $sumaNietosBps = 0;
+        $hijosAfectados = [];
 
-        if ($modeloHijo !== null) {
-            foreach ($this->hijosDe($hijo, $modeloHijo) as [$nietoRef]) {
-                $sumaNietosBps += $this->porcentajeDe($mapa, $hijo, $nietoRef)->bps;
+        foreach ($this->hijosDe($hijo, $modeloHijo) as [$nietoRef]) {
+            $nietoBps = $this->porcentajeDe($mapa, $hijo, $nietoRef)->bps;
+            $sumaNietosBps += $nietoBps;
+
+            if ($nietoBps > 0) {
+                $hijosAfectados[] = [
+                    'entidad' => ['tipo' => $nietoRef->tipo, 'id' => $nietoRef->id],
+                    'porcentaje_bps' => $nietoBps,
+                ];
             }
         }
 
         if ($porcentaje->bps < $sumaNietosBps) {
-            throw new \InvalidArgumentException(
-                'El porcentaje no puede ser menor que la suma ya asignada a sus hijos directos.'
+            throw new ParticipacionAsignacionInvalida(
+                'El porcentaje no puede ser menor que la suma ya asignada a sus hijos directos.',
+                null,
+                $hijosAfectados,
             );
         }
 
-        DB::transaction(function () use ($padre, $hijo, $juegoId, $porcentaje, $actorId, $ahora): void {
+        DB::transaction(function () use ($padre, $hijo, $juegoId, $porcentaje, $actorId, $ahora, $reasonCode, $reasonText): void {
+            $anterior = Participacion::query()
+                ->where('padre_tipo', $padre->tipo)
+                ->where('padre_id', $padre->id)
+                ->where('hijo_tipo', $hijo->tipo)
+                ->where('hijo_id', $hijo->id)
+                ->where('juego_id', $juegoId)
+                ->whereNull('vigente_hasta')
+                ->orderByDesc('id')
+                ->first();
+
+            $porcentajeAnteriorBps = $anterior !== null ? (int) $anterior->porcentaje_bps : null;
+
             Participacion::query()
                 ->where('padre_tipo', $padre->tipo)
                 ->where('padre_id', $padre->id)
@@ -127,6 +173,9 @@ final class ParticipacionService
                     'hijo_id' => $hijo->id,
                     'juego_id' => $juegoId,
                     'porcentaje_bps' => $porcentaje->bps,
+                    'porcentaje_anterior_bps' => $porcentajeAnteriorBps,
+                    'reason_code' => $reasonCode,
+                    'reason_text' => $reasonText,
                     'vigente_desde' => $ahora,
                     'vigente_hasta' => null,
                     'created_by' => $actorId,
@@ -348,6 +397,24 @@ final class ParticipacionService
     public function politica(): PoliticaParticipacion
     {
         return $this->politica;
+    }
+
+    /**
+     * Ancestros de una entidad, del padre directo hacia la raíz.
+     *
+     * @return EntidadRef[]
+     */
+    public function ancestros(EntidadRef $entidad): array
+    {
+        $ancestros = [];
+        $actual = $entidad;
+
+        while (($padre = $this->padreDe($actual)) !== null) {
+            $ancestros[] = $padre;
+            $actual = $padre;
+        }
+
+        return $ancestros;
     }
 
     /**

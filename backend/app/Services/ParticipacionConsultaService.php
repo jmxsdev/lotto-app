@@ -115,8 +115,14 @@ final class ParticipacionConsultaService
             return ['resumen' => $resumen, 'distribucion' => []];
         }
 
+        // Diseño I: el nodo raíz del subárbol solo recibe su porcentaje del
+        // total (monto_nodo = monto_total * asignado_nodo / 10000). El
+        // distribuidor reparte el 100% del monto que recibe entre el nodo y
+        // sus hijos, así que primero se escala al asignado de la raíz.
+        $montoSubarbol = intdiv($resumen['ganancia_centavos'] * $arbol->asignado->bps, 10_000);
+
         $distribucion = $this->distribuidor->distribuir(
-            new Monto($resumen['ganancia_centavos'], $moneda),
+            new Monto($montoSubarbol, $moneda),
             $arbol,
         );
 

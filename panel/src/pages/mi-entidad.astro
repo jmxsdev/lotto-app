@@ -52,7 +52,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
   </style>
 
   <script>
-    import { apiFetch, mergeReason } from '../utils/api.ts';
+    import { apiFetch, mergeReason, withReasonQuery } from '../utils/api.ts';
+    import { crearTablaLimites } from '../utils/limites.ts';
     import { openReasonModal } from '../utils/reason-modal.ts';
     import { showModal } from '../utils/modal.ts';
 
@@ -60,6 +61,11 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     const tabs = document.getElementById('tabs');
     const identidad = document.getElementById('identidad');
     let entidad = null;
+    let me = null;
+    let permisos = [];
+    let tabActual = 'ficha';
+    let limitesTabla = null;
+    let reasonLimitesPendiente = null;
 
     const FICHA_CAMPOS = {
       contacto: ['email', 'telefono', 'direccion', 'estado', 'municipio'],
@@ -68,7 +74,8 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
     async function init() {
       try {
-        const me = await apiFetch('GET', '/user');
+        me = await apiFetch('GET', '/user');
+        permisos = Array.isArray(me?.permissions) ? me.permissions : [];
         entidad = me?.entidad;
 
         if (!entidad) {
@@ -77,8 +84,17 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           return;
         }
 
+        // El tab de participación no existe para taquilla (no tiene hijos).
+        if (entidad.tipo === 'taquilla') {
+          tabs.querySelector('[data-tab="participacion"]')?.remove();
+        }
+
         identidad.textContent = `${entidad.nombre || entidad.tipo} · ${entidad.codigo || ''}`;
-        render('ficha');
+
+        const params = new URLSearchParams(window.location.search);
+        const tabParam = params.get('tab');
+        const validos = Array.from(tabs.querySelectorAll('.tab')).map((b) => b.dataset.tab);
+        activarTab(tabParam && validos.includes(tabParam) ? tabParam : 'ficha');
       } catch (err) {
         content.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
       }
@@ -87,10 +103,22 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     tabs.addEventListener('click', (event) => {
       const button = event.target.closest('.tab');
       if (!button) return;
-      document.querySelectorAll('.tab').forEach((tab) => tab.classList.remove('active'));
-      button.classList.add('active');
-      render(button.dataset.tab);
+      activarTab(button.dataset.tab);
     });
+
+    function activarTab(tab) {
+      tabActual = tab;
+      tabs.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+
+      // Sincronizar ?tab= en la URL (ficha es el default sin query).
+      const params = new URLSearchParams(window.location.search);
+      if (tab === 'ficha') params.delete('tab');
+      else params.set('tab', tab);
+      const query = params.toString();
+      history.replaceState(null, '', query ? `?${query}` : window.location.pathname);
+
+      render(tab);
+    }
 
     function render(tab) {
       if (!entidad) return;
@@ -229,13 +257,111 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       }
     }
 
-    function renderLimites() {
+    async function renderLimites() {
+      const tipo = entidad.tipo;
+      const puedeVer = permisos.includes('view_limites') || me?.role === 'super_master';
+      const puedeEditar = permisos.includes('manage_limites') || me?.role === 'super_master';
+      const soportada = ['banca', 'grupo'].includes(tipo);
+
+      if (!soportada || !puedeVer) {
+        content.innerHTML = `
+          <div class="card">
+            <h3>Límites por juego</h3>
+            <p class="muted">Los límites por juego se administran en la página de límites (modo entidad y alcance). Allí también se aplica el mismo valor a todos los juegos sin guardar un global de entidad.</p>
+            <div class="actions"><a class="btn btn-primary" href="/limites">Ir a Límites</a></div>
+          </div>`;
+        return;
+      }
+
+      content.innerHTML = '<div class="loading">Cargando límites...</div>';
+
+      // Cadena legacy para persistir ítems en modo entidad.
+      let bancaId = tipo === 'banca' ? entidad.id : null;
+      let grupoId = tipo === 'grupo' ? entidad.id : null;
+
+      if (tipo === 'grupo') {
+        try {
+          const grupo = await apiFetch('GET', `/grupos/${entidad.id}`);
+          bancaId = grupo?.banca_id ?? null;
+        } catch (_) {
+          bancaId = null;
+        }
+      }
+
+      // % Participación por juego (fuente participaciones, solo lectura acá).
+      const juegos = await cargarJuegos();
+      const participacion = {};
+      await Promise.all(juegos.map(async (juego) => {
+        try {
+          const est = await apiFetch('GET', `/entidades/${tipo}/${entidad.id}/participacion?juego_id=${juego.id}`);
+          participacion[juego.id] = `${est.asignado}%`;
+        } catch (_) {
+          participacion[juego.id] = null;
+        }
+      }));
+
       content.innerHTML = `
         <div class="card">
           <h3>Límites por juego</h3>
-          <p class="muted">La matriz de mínimos, máximos y tiempo por juego se administra en la página de límites. Allí también se aplica el mismo valor a todos los juegos sin guardar un global de entidad.</p>
-          <div class="actions"><a class="btn btn-primary" href="/limites">Ir a Límites</a></div>
+          <p class="muted">Vacío = hereda del nivel superior. La columna % Participación es informativa; se edita en la pestaña Participación.</p>
+          <div id="limites-tabla"></div>
+          <div class="actions">
+            ${puedeEditar ? '<button class="btn btn-primary" id="btn-limites-guardar">Guardar límites</button>' : '<span class="badge">solo lectura</span>'}
+            <span id="limites-msg"></span>
+          </div>
         </div>`;
+
+      const contenedor = document.getElementById('limites-tabla');
+      limitesTabla = crearTablaLimites({
+        modo: 'entidad',
+        tipoEntidad: tipo as 'banca' | 'grupo',
+        entidadId: entidad.id,
+        mostrarOrigen: tipo === 'grupo',
+        filasPorPagina: 15,
+        puedeEditar,
+        eliminar: puedeEditar ? (id, reason) => apiFetch('DELETE', withReasonQuery('/limites/' + id, reason)) : undefined,
+        participacionDe: (juegoId) => participacion[juegoId] ?? null,
+        cargarDatos: async () => {
+          const data = await apiFetch('GET', `/limites?${tipo}_id=${entidad.id}`);
+          return data?.data || { juegos: [], limites: {} };
+        },
+        guardar: async (payload) => {
+          const items = payload.limites.map((item) => {
+            const base = { ...item, banca_id: bancaId };
+            if (grupoId !== null) base.grupo_id = grupoId;
+            return base;
+          });
+          return apiFetch('POST', '/limites/batch', mergeReason({ limites: items }, reasonLimitesPendiente));
+        },
+      });
+      limitesTabla.montar(contenedor);
+
+      document.getElementById('btn-limites-guardar')?.addEventListener('click', async () => {
+        const msg = document.getElementById('limites-msg');
+        if (!limitesTabla || !limitesTabla.hayCambios()) {
+          msg.textContent = 'No hay cambios para guardar.';
+          return;
+        }
+        const reason = await openReasonModal({
+          title: 'Guardar límites',
+          action: 'game.limits_batch_updated',
+          required: false,
+        });
+        if (!reason) return;
+        reasonLimitesPendiente = reason;
+        msg.textContent = 'Guardando...';
+        try {
+          await limitesTabla.guardar();
+          msg.className = 'success';
+          msg.textContent = 'Límites guardados.';
+          limitesTabla.montar(contenedor);
+        } catch (err) {
+          msg.textContent = '';
+          await showModal({ message: err.message, type: 'error' });
+        } finally {
+          reasonLimitesPendiente = null;
+        }
+      });
     }
 
     let juegosCache = null;
@@ -266,11 +392,16 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           cargarJuegos(),
         ]);
         const hijos = estado.hijos || [];
+        const activa = estado.activa !== false;
+        const puedeEditarRol = ['banca', 'grupo', 'agencia'].includes(entidad.tipo);
+        const editable = puedeEditarRol && activa;
         const opcionesJuego = juegos
           .map((juego) => `<option value="${juego.id}" ${String(juego.id) === juegoParticipacion ? 'selected' : ''}>${juego.name}</option>`)
           .join('');
 
         content.innerHTML = `
+          ${!activa ? '<div class="card" style="border-left:4px solid #f59e0b"><strong>Entidad inactiva:</strong> la participación está suspendida y no se puede editar hasta reactivarla.</div>' : ''}
+          ${!puedeEditarRol ? '<div class="card"><span class="badge">solo lectura</span> Tu rol ve la participación en modo lectura.</div>' : ''}
           <div class="grid">
             <div class="card"><h3>Asignado por el padre</h3><p>${estado.asignado}%</p></div>
             <div class="card"><h3>Retenido</h3><p>${estado.retenido}%</p></div>
@@ -292,7 +423,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
           <div class="card">
             <h3>Hijos directos</h3>
-            <p class="muted">Solo el padre directo puede asignar. La suma de los hijos no puede superar tu porcentaje y el cambio exige un motivo.</p>
+            <p class="muted">Solo el padre directo puede asignar. La suma de los hijos no puede superar tu porcentaje y el cambio exige un motivo. Disponible: ${estado.disponible}%.</p>
             <div class="field"><label>Árbol de participación</label>
               <select id="participacion-juego">
                 <option value="">Total del sistema (global)</option>
@@ -301,15 +432,23 @@ import AdminLayout from '../layouts/AdminLayout.astro';
             </div>
             ${hijos.length === 0 ? '<p class="muted">Sin hijos directos.</p>' : `
               <div class="table-wrap"><table><thead><tr><th>Entidad</th><th>Tipo</th><th>% asignado</th><th>Estado</th><th></th></tr></thead><tbody>
-                ${hijos.map((hijo) => `<tr>
+                ${hijos.map((hijo) => {
+                  const clave = `${hijo.entidad.tipo}:${hijo.entidad.id}`;
+                  const editableHijo = editable && hijo.activa;
+                  return `<tr>
                   <td>${hijo.nombre || ''} <span class="muted">${hijo.codigo || ''}</span></td>
                   <td>${hijo.entidad.tipo}</td>
-                  <td><input type="number" min="0" max="100" step="0.01" style="width:90px;padding:6px;border:2px solid #e2e8f0;border-radius:6px" data-pct="${hijo.entidad.tipo}:${hijo.entidad.id}" value="${hijo.porcentaje}"></td>
-                  <td>${hijo.activa ? 'Activa' : 'Inactiva'}</td>
-                  <td><button class="btn btn-secondary" data-guardar="${hijo.entidad.tipo}:${hijo.entidad.id}" data-nombre="${hijo.nombre || ''}">Guardar</button></td>
-                </tr>`).join('')}
+                  <td><input type="number" min="0" max="100" step="0.01" style="width:90px;padding:6px;border:2px solid #e2e8f0;border-radius:6px" data-pct="${clave}" value="${hijo.porcentaje}" ${editableHijo ? '' : 'disabled'}></td>
+                  <td>${hijo.activa ? 'Activa' : '<span class="badge">Inactiva · en escrow</span>'}</td>
+                  <td>
+                    ${editableHijo ? `<button class="btn btn-secondary" data-guardar="${clave}" data-nombre="${hijo.nombre || ''}">Guardar</button>` : ''}
+                    <button class="btn btn-secondary" data-historial="${clave}">Historial</button>
+                  </td>
+                </tr>`;
+                }).join('')}
               </tbody></table></div>`}
-          </div>`;
+          </div>
+          <div id="participacion-historial"></div>`;
 
         document.getElementById('btn-consulta').addEventListener('click', consultarParticipacion);
         document.getElementById('consulta-juego').value = juegoParticipacion;
@@ -320,8 +459,39 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         content.querySelectorAll('[data-guardar]').forEach((button) => {
           button.addEventListener('click', () => guardarHijo(button.dataset.guardar, button.dataset.nombre));
         });
+        content.querySelectorAll('[data-historial]').forEach((button) => {
+          button.addEventListener('click', () => verHistorial(button.dataset.historial));
+        });
       } catch (err) {
         content.innerHTML = `<div class="loading">Error: ${err.message}</div>`;
+      }
+    }
+
+    async function verHistorial(clave) {
+      const [tipo, id] = clave.split(':');
+      const cont = document.getElementById('participacion-historial');
+      cont.innerHTML = '<div class="loading">Cargando historial...</div>';
+
+      try {
+        const query = juegoParticipacion ? `?juego_id=${juegoParticipacion}` : '';
+        const data = await apiFetch('GET', `/participaciones/${tipo}/${id}/historial${query}`);
+        const filas = data?.data || [];
+
+        cont.innerHTML = `<div class="card">
+          <h3>Historial de ${tipo} #${id}</h3>
+          ${filas.length === 0 ? '<p class="muted">Sin cambios registrados.</p>' : `
+            <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Actor</th><th>Antes</th><th>Después</th><th>Motivo</th></tr></thead><tbody>
+              ${filas.map((fila) => `<tr>
+                <td>${fila.vigente_desde || ''}</td>
+                <td>${fila.actor || '—'}</td>
+                <td>${fila.porcentaje_anterior_bps != null ? (fila.porcentaje_anterior_bps / 100).toFixed(2) + '%' : '—'}</td>
+                <td>${fila.porcentaje}%</td>
+                <td>${fila.reason_code || '—'}${fila.reason_text ? ' · ' + fila.reason_text : ''}</td>
+              </tr>`).join('')}
+            </tbody></table></div>`}
+        </div>`;
+      } catch (err) {
+        cont.innerHTML = `<div class="card error">Error: ${err.message}</div>`;
       }
     }
 
@@ -349,7 +519,20 @@ import AdminLayout from '../layouts/AdminLayout.astro';
         await apiFetch('PUT', `/participaciones/${tipo}/${id}`, mergeReason(body, reason));
         await renderParticipacion();
       } catch (err) {
-        await showModal({ message: err.message, type: 'error' });
+        const data = err?.data || {};
+        const partes = [String(err?.message || 'Error')];
+
+        if (data.maximo_permitido_bps != null) {
+          partes.push(`Máximo permitido: ${(Number(data.maximo_permitido_bps) / 100).toFixed(2)}%.`);
+        }
+
+        if (Array.isArray(data.hijos_afectados) && data.hijos_afectados.length > 0) {
+          partes.push('Hijos afectados: ' + data.hijos_afectados
+            .map((hijo) => `${hijo.entidad?.tipo || 'entidad'} #${hijo.entidad?.id ?? ''} (${(Number(hijo.porcentaje_bps) / 100).toFixed(2)}%)`)
+            .join(', ') + '.');
+        }
+
+        await showModal({ message: partes.join('<br>'), type: 'error' });
       }
     }
 

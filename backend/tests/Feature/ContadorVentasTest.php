@@ -102,19 +102,12 @@ final class ContadorVentasTest extends TestCase
         $banca = Banca::where('code', 'BT001')->firstOrFail();
         $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
 
-        JuegoLimite::where('juego_id', $juego->id)
-            ->where('banca_id', $banca->id)
-            ->where('moneda', 'bs')
-            ->where(function ($query): void {
-                $query->whereNotNull('grupo_id')->orWhereNotNull('taquilla_id');
-            })
-            ->delete();
+        JuegoLimite::where('juego_id', $juego->id)->delete();
 
         JuegoLimite::updateOrCreate([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
         ], ['limite_minimo' => 0, 'limite_maximo' => 100]);
 
@@ -168,9 +161,8 @@ final class ContadorVentasTest extends TestCase
 
         JuegoLimite::updateOrCreate([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
         ], ['limite_minimo' => 0, 'limite_maximo' => 1_000]);
 
@@ -215,41 +207,49 @@ final class ContadorVentasTest extends TestCase
         ])->value('acumulado_centavos'));
     }
 
-    public function test_revertir_ignora_limites_sin_maximo(): void
+    public function test_venta_y_anulacion_sin_maximo_ajustan_el_contador(): void
     {
         $banca = Banca::where('code', 'BT001')->firstOrFail();
         $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
         $juego = $this->juego();
         $service = app(ContadorVentasService::class);
 
-        // Venta anterior con máximo: acumuló 5.000 centavos.
+        // Venta anterior: acumuló 5.000 centavos.
         JuegoLimite::updateOrCreate([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
         ], ['limite_minimo' => 0, 'limite_maximo' => 1_000]);
 
         $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 5_000, 100_000);
 
-        // Al límite se le quita el máximo: la venta siguiente no se acumula.
+        // Al quitar el máximo, la venta siguiente SÍ se acumula.
         JuegoLimite::where([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
         ])->update(['limite_maximo' => null]);
 
+        $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 1_000, null);
+
+        $this->assertSame(6_000, (int) ContadorVenta::where([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'juego_id' => $juego->id,
+            'moneda' => 'bs',
+        ])->value('acumulado_centavos'));
+
+        // La anulación de esa venta sin máximo también resta.
         $apuesta = Apuesta::create([
             'taquilla_id' => $taquilla->id,
             'juego_id' => $juego->id,
             'combinacion' => ['animal' => 'Tucán', 'numero' => 7],
-            'amount_bs' => 1_000,
+            'amount_bs' => 10,
             'amount_usd' => 0,
             'exchange_rate_applied' => 36.50,
-            'total_bs_equivalent' => 1_000,
+            'total_bs_equivalent' => 10,
             'estado' => 'pendiente',
             'fecha_hora' => now(),
             'sorteo_hora' => now()->addHour(),
@@ -257,7 +257,6 @@ final class ContadorVentasTest extends TestCase
 
         app(ApuestaService::class)->revertirContadores($apuesta);
 
-        // La anulación no debe restar un acumulado que esa venta nunca sumó.
         $this->assertSame(5_000, (int) ContadorVenta::where([
             'entidad_tipo' => 'banca',
             'entidad_id' => $banca->id,
@@ -281,22 +280,14 @@ final class ContadorVentasTest extends TestCase
         $grupo = Grupo::where('code', 'GT001')->firstOrFail();
         $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
 
-        // El seeder trae límites por grupo/taquilla con mínimo 3600. Para
-        // probar solo el techo acumulado de la banca se eliminan esos
-        // overrides y se deja la banca como límite efectivo.
-        JuegoLimite::where('juego_id', $juego->id)
-            ->where('banca_id', $banca->id)
-            ->where('moneda', 'bs')
-            ->where(function ($query): void {
-                $query->whereNotNull('grupo_id')->orWhereNotNull('taquilla_id');
-            })
-            ->delete();
+        // Aislar el techo acumulado de la banca: se eliminan los límites
+        // sembrados del juego y se deja solo la banca como límite efectivo.
+        JuegoLimite::where('juego_id', $juego->id)->delete();
 
         JuegoLimite::updateOrCreate([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
-            'grupo_id' => null,
-            'taquilla_id' => null,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
         ], ['limite_minimo' => 0, 'limite_maximo' => 100]);
 

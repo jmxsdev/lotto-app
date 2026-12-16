@@ -2,6 +2,11 @@
 
 namespace App\Services;
 
+use App\Audit\AuditAction;
+use App\Audit\AuditEventData;
+use App\Audit\AuditReason;
+use App\Audit\AuditRecorder;
+use App\Audit\AuditScopeResolver;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\ConfiguracionEntidad;
@@ -40,6 +45,8 @@ final class ConfiguracionEntidadService
         private readonly ResolutorConfiguracion $resolutor,
         private readonly CascadaConfiguracion $cascada,
         private readonly ParticipacionService $participaciones,
+        private readonly AuditRecorder $recorder,
+        private readonly AuditScopeResolver $scopeResolver,
     ) {}
 
     /**
@@ -70,8 +77,14 @@ final class ConfiguracionEntidadService
      * @param  array<string, mixed>  $valores
      * @return array{entidad: array{tipo: string, id: int}, efectiva: array<string, mixed>, propios: array<string, mixed>}
      */
-    public function guardar(string $tipo, Model $entidad, array $valores, User $actor): array
-    {
+    public function guardar(
+        string $tipo,
+        Model $entidad,
+        array $valores,
+        User $actor,
+        ?AuditReason $reason = null,
+        ?string $reasonText = null,
+    ): array {
         $nodos = $this->nodos($tipo, $entidad);
         $errores = [];
 
@@ -101,8 +114,19 @@ final class ConfiguracionEntidadService
             throw ValidationException::withMessages($errores);
         }
 
-        DB::transaction(function () use ($tipo, $entidad, $valores, $actor): void {
+        DB::transaction(function () use ($tipo, $entidad, $valores, $actor, $reason, $reasonText): void {
             foreach ($valores as $clave => $valor) {
+                // S3: null borra el override y la entidad vuelve a heredar.
+                if ($valor === null) {
+                    ConfiguracionEntidad::query()
+                        ->where('entidad_tipo', $tipo)
+                        ->where('entidad_id', (int) $entidad->getKey())
+                        ->where('clave', $clave)
+                        ->delete();
+
+                    continue;
+                }
+
                 ConfiguracionEntidad::updateOrCreate(
                     [
                         'entidad_tipo' => $tipo,
@@ -123,7 +147,13 @@ final class ConfiguracionEntidadService
                 $parametro = ParametroConfiguracion::tryFrom($clave);
 
                 if ($parametro !== null) {
-                    $this->aplicarCascada($tipo, $entidad, $parametro, $valor);
+                    // Cascada B contra el valor efectivo posterior al cambio:
+                    // al borrar un override, el nuevo techo es el del padre.
+                    $nuevoPadre = $this->resolutor
+                        ->resolver($this->nodos($tipo, $entidad), $parametro)
+                        ->valor;
+
+                    $this->aplicarCascada($tipo, $entidad, $parametro, $nuevoPadre, $actor, $reason, $reasonText);
                 }
             }
         });
@@ -141,8 +171,14 @@ final class ConfiguracionEntidadService
      *
      * @param  array<string, mixed>  $valores
      */
-    public function guardarLegacy(string $tipo, Model $entidad, array $valores, User $actor): void
-    {
+    public function guardarLegacy(
+        string $tipo,
+        Model $entidad,
+        array $valores,
+        User $actor,
+        ?AuditReason $reason = null,
+        ?string $reasonText = null,
+    ): void {
         $filtrados = [];
 
         foreach ($valores as $clave => $valor) {
@@ -175,7 +211,7 @@ final class ConfiguracionEntidadService
             throw ValidationException::withMessages($errores);
         }
 
-        DB::transaction(function () use ($tipo, $entidad, $filtrados, $actor): void {
+        DB::transaction(function () use ($tipo, $entidad, $filtrados, $actor, $reason, $reasonText): void {
             foreach ($filtrados as $clave => $valor) {
                 if ($valor === null) {
                     ConfiguracionEntidad::query()
@@ -209,9 +245,183 @@ final class ConfiguracionEntidadService
                     ->resolver($this->nodos($tipo, $entidad), $parametro)
                     ->valor;
 
-                $this->aplicarCascada($tipo, $entidad, $parametro, $nuevoPadre);
+                $this->aplicarCascada($tipo, $entidad, $parametro, $nuevoPadre, $actor, $reason, $reasonText);
             }
         });
+    }
+
+    /**
+     * Validación de solo lectura: ¿los overrides propios de la entidad y de
+     * todos sus descendientes caben dentro de la configuración efectiva de su
+     * NUEVA cadena de ancestros?
+     *
+     * Se usa en el movimiento de entidades (S7/S12). La cadena se arma con
+     * una copia en memoria de la entidad con los padres destino ya aplicados,
+     * de modo que no se muta nada antes de validar. Para cada descendiente se
+     * reconstruye su cadena nueva: cadena nueva de la entidad movida + su
+     * camino por debajo de ella (hasta el propio descendiente).
+     *
+     * @param  array<string, mixed>  $cambios
+     *
+     * @throws ValidationException
+     */
+    public function validarTraslado(string $tipo, Model $entidad, array $cambios): void
+    {
+        if ($cambios === []) {
+            return;
+        }
+
+        $copia = clone $entidad;
+        $copia->forceFill($cambios);
+        $copia->unsetRelations();
+
+        $nodos = $this->nodos($tipo, $copia);
+        $errores = [];
+
+        foreach ($this->valoresDe($copia) as $clave => $valor) {
+            $parametro = ParametroConfiguracion::tryFrom($clave);
+
+            if ($parametro === null || ! in_array($parametro, self::PARAMETROS_ENTIDAD, true)) {
+                continue;
+            }
+
+            $resultado = $this->resolutor->validarOverride($nodos, $parametro, $valor);
+
+            if (! $resultado->esPermitido()) {
+                $errores[$clave] = $this->mensajeValidacion($tipo, $clave, $valor, $resultado);
+            }
+        }
+
+        $movedRef = new EntidadRef($tipo, (int) $entidad->getKey());
+        $idMovida = (int) $entidad->getKey();
+
+        foreach ($this->participaciones->descendientes($movedRef) as $descendiente) {
+            $modelo = $this->participaciones->entidad($descendiente);
+
+            if ($modelo === null) {
+                continue;
+            }
+
+            $cadena = $this->cadenaDescendiente($nodos, $tipo, $idMovida, $descendiente, $modelo);
+
+            if ($cadena === null) {
+                continue;
+            }
+
+            foreach ($this->valoresDe($modelo) as $clave => $valor) {
+                $parametro = ParametroConfiguracion::tryFrom($clave);
+
+                if ($parametro === null || ! in_array($parametro, self::PARAMETROS_ENTIDAD, true)) {
+                    continue;
+                }
+
+                $resultado = $this->resolutor->validarOverride($cadena, $parametro, $valor);
+
+                if ($resultado->esPermitido()) {
+                    continue;
+                }
+
+                $mensaje = $this->mensajeValidacionDescendiente(
+                    $descendiente,
+                    $modelo,
+                    $clave,
+                    $valor,
+                    $resultado,
+                );
+
+                $errores[$clave] = isset($errores[$clave])
+                    ? $errores[$clave].' '.$mensaje
+                    : $mensaje;
+            }
+        }
+
+        if ($errores !== []) {
+            throw ValidationException::withMessages($errores);
+        }
+    }
+
+    /**
+     * Cadena completa de un descendiente en el árbol NUEVO: la cadena ya
+     * resuelta de la entidad movida + el camino del descendiente por debajo de
+     * ella (sin incluir de nuevo a la entidad movida) + su propio nodo.
+     *
+     * @param  ConfiguracionNodo[]  $cadenaMovida
+     * @return ConfiguracionNodo[]|null
+     */
+    private function cadenaDescendiente(
+        array $cadenaMovida,
+        string $tipoMovido,
+        int $idMovido,
+        EntidadRef $descendiente,
+        Model $modelo,
+    ): ?array {
+        $camino = [];
+        $encontrado = false;
+
+        foreach ($this->participaciones->ancestros($descendiente) as $ancestro) {
+            if ($ancestro->tipo === $tipoMovido && $ancestro->id === $idMovido) {
+                $encontrado = true;
+                break;
+            }
+
+            $camino[] = $ancestro;
+        }
+
+        if (! $encontrado) {
+            return null;
+        }
+
+        $cadena = $cadenaMovida;
+
+        foreach (array_reverse($camino) as $refCamino) {
+            $modeloCamino = $this->participaciones->entidad($refCamino);
+
+            if ($modeloCamino === null) {
+                continue;
+            }
+
+            $cadena[] = new ConfiguracionNodo(
+                $this->nivel($modeloCamino),
+                $this->valoresDe($modeloCamino),
+            );
+        }
+
+        $cadena[] = new ConfiguracionNodo(
+            $this->nivel($modelo),
+            $this->valoresDe($modelo),
+        );
+
+        return $cadena;
+    }
+
+    private function mensajeValidacionDescendiente(
+        EntidadRef $ref,
+        Model $modelo,
+        string $clave,
+        mixed $valor,
+        ResultadoConfiguracion $resultado,
+    ): string {
+        $nombre = (string) ($modelo->getAttribute('name')
+            ?? $modelo->getAttribute('code')
+            ?? $ref->id);
+        $sujeto = match ($ref->tipo) {
+            'super_master' => 'El super master',
+            'master' => 'El master',
+            'banca' => 'La banca',
+            'grupo' => 'El grupo',
+            'agencia' => 'La agencia',
+            'taquilla' => 'La taquilla',
+            default => ucfirst($ref->tipo),
+        };
+
+        return sprintf(
+            '%s %s (id %d, tipo %s): %s',
+            $sujeto,
+            $nombre,
+            $ref->id,
+            $ref->tipo,
+            $this->mensajeValidacion($ref->tipo, $clave, $valor, $resultado),
+        );
     }
 
     /**
@@ -325,6 +535,9 @@ final class ConfiguracionEntidadService
         Model $entidad,
         ParametroConfiguracion $parametro,
         mixed $nuevoPadre,
+        ?User $actor = null,
+        ?AuditReason $reason = null,
+        ?string $reasonText = null,
     ): void {
         $descendientes = $this->participaciones->descendientes(
             new EntidadRef($tipo, (int) $entidad->getKey()),
@@ -334,26 +547,24 @@ final class ConfiguracionEntidadService
             return;
         }
 
-        $query = ConfiguracionEntidad::query()->where('clave', $parametro->value);
-        $query->where(function ($query) use ($descendientes): void {
-            foreach ($descendientes as $ref) {
-                $query->orWhere(function ($sub) use ($ref): void {
-                    $sub->where('entidad_tipo', $ref->tipo)->where('entidad_id', $ref->id);
-                });
-            }
-        });
+        $filas = ConfiguracionEntidad::query()
+            ->where('clave', $parametro->value)
+            ->where(function ($query) use ($descendientes): void {
+                foreach ($descendientes as $ref) {
+                    $query->orWhere(function ($sub) use ($ref): void {
+                        $sub->where('entidad_tipo', $ref->tipo)->where('entidad_id', $ref->id);
+                    });
+                }
+            })
+            ->get()
+            ->keyBy(static fn (ConfiguracionEntidad $fila): string => $fila->entidad_tipo.':'.$fila->entidad_id);
 
-        foreach ($query->get() as $fila) {
-            $ajuste = $this->cascada->ajustar($parametro, $nuevoPadre, [$fila->valor])[0];
+        $campo = match ($parametro) {
+            ParametroConfiguracion::MonedasPermitidas => 'monedas_permitidas',
+            ParametroConfiguracion::VigenciaPremios => 'vigencia_premios',
+            ParametroConfiguracion::TiempoEliminacion => 'tiempo_eliminacion',
+        };
 
-            if ($ajuste->ajustado) {
-                $fila->update(['valor' => $ajuste->valor]);
-            }
-        }
-
-        // Los overrides legacy (columnas de banca/grupo/taquilla) también
-        // deben respetar el nuevo techo/piso del padre. No se migran: se
-        // ajustan en su columna para que la lectura legacy no quede obsoleta.
         foreach ($descendientes as $ref) {
             $modelo = $this->participaciones->entidad($ref);
 
@@ -361,23 +572,59 @@ final class ConfiguracionEntidadService
                 continue;
             }
 
+            $fila = $filas->get($ref->tipo.':'.$ref->id);
+            $valorConfig = $fila?->valor;
             $valorLegacy = $this->legacy($modelo)[$parametro->value] ?? null;
 
-            if ($valorLegacy === null) {
+            $ajusteConfig = $valorConfig !== null
+                ? $this->cascada->ajustar($parametro, $nuevoPadre, [$valorConfig])[0]
+                : null;
+            $ajusteLegacy = $valorLegacy !== null
+                ? $this->cascada->ajustar($parametro, $nuevoPadre, [$valorLegacy])[0]
+                : null;
+
+            $cambiaConfig = $ajusteConfig !== null && $ajusteConfig->ajustado;
+            $cambiaLegacy = $ajusteLegacy !== null && $ajusteLegacy->ajustado;
+
+            if (! $cambiaConfig && ! $cambiaLegacy) {
                 continue;
             }
 
-            $ajuste = $this->cascada->ajustar($parametro, $nuevoPadre, [$valorLegacy])[0];
+            $antes = $valorConfig ?? $valorLegacy;
+            $despues = $cambiaConfig ? $ajusteConfig->valor : $ajusteLegacy->valor;
 
-            if ($ajuste->ajustado) {
-                $campo = match ($parametro) {
-                    ParametroConfiguracion::MonedasPermitidas => 'monedas_permitidas',
-                    ParametroConfiguracion::VigenciaPremios => 'vigencia_premios',
-                    ParametroConfiguracion::TiempoEliminacion => 'tiempo_eliminacion',
-                };
-
-                $modelo->update([$campo => $ajuste->valor]);
+            if ($cambiaConfig && $fila !== null) {
+                $fila->update([
+                    'valor' => $ajusteConfig->valor,
+                    'updated_by' => $actor?->id ?? $fila->updated_by,
+                ]);
             }
+
+            if ($cambiaLegacy) {
+                $modelo->update([$campo => $ajusteLegacy->valor]);
+            }
+
+            if ($actor === null) {
+                continue;
+            }
+
+            // Diseño D-04 §6: cada cambio de la cascada se audita con actor,
+            // entidad, clave, antes/después y motivo (fail-closed).
+            $evento = (new AuditEventData(
+                action: AuditAction::EntityConfigUpdated,
+                entityType: $ref->tipo,
+                entityId: $ref->id,
+                scope: $this->scopeResolver->forModel($modelo),
+                before: [$parametro->value => $antes],
+                after: [$parametro->value => $despues],
+                context: [
+                    'claves' => [$parametro->value],
+                    'cascada' => true,
+                    'origen' => ['tipo' => $tipo, 'id' => (int) $entidad->getKey()],
+                ],
+            ))->withReason($reason, $reasonText);
+
+            $this->recorder->critical(AuditAction::EntityConfigUpdated, $evento);
         }
     }
 

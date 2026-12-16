@@ -33,6 +33,12 @@ class SuperMaster extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function juegoLimites()
+    {
+        return $this->hasMany(JuegoLimite::class, 'entidad_id')
+            ->where('entidad_tipo', 'super_master');
+    }
+
     public function operador(): MorphOne
     {
         return $this->morphOne(Operador::class, 'entidad', 'entidad_tipo', 'entidad_id')

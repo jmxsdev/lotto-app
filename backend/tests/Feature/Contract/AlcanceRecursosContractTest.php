@@ -280,14 +280,15 @@ final class AlcanceRecursosContractTest extends TestCase
             ]),
             'limiteBanca' => JuegoLimite::create([
                 'juego_id' => $juego->id,
-                'banca_id' => $bancaId,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $bancaId,
                 'moneda' => 'bs',
                 'limite_minimo' => 1,
             ]),
             'limiteGrupo' => JuegoLimite::create([
                 'juego_id' => $juego->id,
-                'banca_id' => $bancaId,
-                'grupo_id' => $grupoId,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $grupoId,
                 'moneda' => 'usd',
                 'limite_minimo' => 1,
             ]),

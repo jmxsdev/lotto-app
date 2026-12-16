@@ -4,21 +4,21 @@
 
 ## Purpose
 
-Aplica el alcance jerárquico (super_master → master → banca → grupo → agencia → taquilla) de forma uniforme al CRUD de usuarios y entidades, protege al `super_master` como intocable y añade `users.created_by` (metadata de fila) para soportar la política "el rol gestiona lo que creó". Cierra las brechas de fuga cross-tenant y de autorización insuficiente del issue #84.
+Aplica el alcance jerárquico (super_master → master → banca → grupo → agencia → taquilla) de forma uniforme al CRUD de usuarios y entidades, protege al `super_master` como intocable y conserva `users.created_by` como metadata de fila (D-01/A7: no otorga visibilidad ni autorización). Cierra las brechas de fuga cross-tenant y de autorización insuficiente del issue #84.
 
 ## Requirements
 
 ### Requirement: Matriz CRUD jerárquica uniforme
 
-El sistema MUST autorizar el CRUD de usuarios y entidades según la matriz por rol. Un rol SHALL gestionar únicamente su subárbol y lo que creó; los pares y superiores MUST quedar prohibidos.
+El sistema MUST autorizar el CRUD de usuarios y entidades según la matriz por rol. Un rol SHALL gestionar únicamente su subárbol; los pares y superiores MUST quedar prohibidos. `created_by` no concede ningún permiso adicional.
 
 | Rol | Usuarios que gestiona | Entidades que gestiona | Prohibido |
 |-----|----------------------|------------------------|-----------|
-| super_master | todos | todas | nadie lo borra; no borra otro super_master |
-| master | usuarios de sus bancas + los que creó | bancas que administra, grupos, agencias, taquillas de su árbol | super_masters, otros masters, su propio creador |
-| banca | usuarios de su banca + los que creó | grupos, agencias, taquillas de su banca | bancas, masters, super_masters; no crea otro banca |
-| grupo | usuarios de su grupo + los que creó | agencias, taquillas de su grupo | grupos, bancas, masters, super_masters; no crea otro grupo |
-| agencia | usuarios de su agencia + los que creó | su propia ficha + taquillas de su agencia | agencias ajenas, grupos, bancas, masters, super_masters; no crea otra agencia |
+| super_master | los de su árbol | su árbol | nadie lo borra; no borra otro super_master |
+| master | usuarios de sus bancas | bancas que administra, grupos, agencias, taquillas de su árbol | super_masters, otros masters |
+| banca | usuarios de su banca | grupos, agencias, taquillas de su banca | bancas, masters, super_masters; no crea otro banca |
+| grupo | usuarios de su grupo | agencias, taquillas de su grupo | grupos, bancas, masters, super_masters; no crea otro grupo |
+| agencia | usuarios de su agencia | su propia ficha + taquillas de su agencia | agencias ajenas, grupos, bancas, masters, super_masters; no crea otra agencia |
 | taquilla | ninguno | ninguna (solo lectura de su usuario) | — |
 
 #### Scenario: Rol acotado a su subárbol
@@ -69,7 +69,7 @@ El sistema MUST autorizar el CRUD de usuarios y entidades según la matriz por r
 
 ### Requirement: users.created_by (metadata de fila)
 
-El sistema MUST añadir `users.created_by` (FK nullable a `users`), exponer `User::creator()` y `User::createdUsers()`, y poblarlo en `UserController::store`, `BancaController::store`, `GrupoController::store`, `TaquillaController::store` y seeders. Los usuarios existentes sin creador MUST quedar con `created_by = null`. `created_by` es metadata/policy de fila, no una capability.
+El sistema MUST conservar `users.created_by` (FK nullable a `users`), exponer `User::creator()` y `User::createdUsers()`, y poblarlo en `UserController::store`, `BancaController::store`, `GrupoController::store`, `TaquillaController::store` y seeders. Los usuarios existentes sin creador MUST quedar con `created_by = null`. `created_by` es metadata de fila: NO otorga visibilidad ni autorización (D-01/A7); la autorización sigue el árbol actual.
 
 #### Scenario: Usuario creado registra su creador
 
@@ -105,15 +105,15 @@ Ningún rol inferior MUST poder editar, borrar o cambiar la contraseña de un `s
 - WHEN intenta eliminar a otro `super_master`
 - THEN se deniega (403)
 
-### Requirement: Master no borra a su creador
+### Requirement: created_by no afecta la autorización
 
-Un `master` MUST NOT borrar a su `created_by` (su creador); la operación MUST denegarse (403).
+`created_by` MUST NOT conceder ni denegar autorización. Un usuario creado por otro fuera de su subárbol es gestionado por quien lo tiene en el árbol actual; mover una entidad re-evalúa el acceso de su creador.
 
-#### Scenario: Master borra a su creador
+#### Scenario: Creador pierde acceso tras mover la entidad
 
-- GIVEN un `master` cuyo `created_by` referencia a otro usuario
-- WHEN intenta eliminar a ese usuario creador
-- THEN se deniega (403)
+- GIVEN un actor que creó un usuario en una banca
+- WHEN la banca se mueve a otro árbol
+- THEN el actor deja de poder gestionar ese usuario (`created_by` no concede acceso)
 
 ### Requirement: Regresión de anulación (caso 5)
 

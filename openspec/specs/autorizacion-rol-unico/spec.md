@@ -33,8 +33,8 @@ Spatie (`roles`/`model_has_roles`) es la única fuente de verdad del rol. `users
 #### Scenario: Divergencia histórica resuelta
 
 - GIVEN un usuario con `users.role='taquilla'` y Spatie `master`
-- WHEN consulta comisiones (`ComisionController::consulta`)
-- THEN devuelve el alcance de `master`, no `null`
+- WHEN consulta `GET /api/v1/tickets`
+- THEN devuelve el alcance de `master` (su árbol), no `null`
 
 ### Requirement: REQ-2 — Accessor calculado `role` (compatibilidad API)
 
@@ -154,7 +154,7 @@ Los tests MUST cubrir la divergencia resuelta (4 casos del proposal) y la audito
 
 #### Scenario: Divergencia cubierta
 
-- GIVEN los 4 casos de divergencia (comisiones, apuestas/cierres, reportes, VerifyMac)
+- GIVEN los 4 casos de divergencia (tickets, apuestas/cierres, reportes, VerifyMac)
 - WHEN se ejecutan los tests
 - THEN el scope resultante coincide con Spatie
 

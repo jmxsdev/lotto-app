@@ -61,6 +61,7 @@ class Banca extends Model
 
     public function juegoLimites()
     {
-        return $this->hasMany(JuegoLimite::class);
+        return $this->hasMany(JuegoLimite::class, 'entidad_id')
+            ->where('entidad_tipo', 'banca');
     }
 }
