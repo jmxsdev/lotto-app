@@ -130,7 +130,7 @@ El panel MUST exponer `/auditoria` con filtros, tabla, cursor pagination, detall
 
 ### Requirement: Permisos en catálogo
 
-`view_audit` y `export_audit` MUST existir en el catálogo (34 permisos) y la matriz de `catalogo-permisos` para master, banca, grupo, agencia y taquilla (`super_master` por bypass). El alcance de cada rol lo acota `applyToAuditoria`. El cambio MUST mantener coherente `PermissionCatalogTest` (conteos 34 de catálogo; master 34, banca 28, grupo 24, agencia 20, taquilla 14).
+`view_audit` y `export_audit` MUST existir en el catálogo (34 permisos) y la matriz de `catalogo-permisos` para master, banca, grupo, agencia y taquilla (`super_master` por bypass). El alcance de cada rol lo acota `applyToAuditoria`. El cambio MUST mantener coherente `PermissionCatalogTest` (conteos 34 de catálogo; master 34, banca 28, grupo 24, agencia 21, taquilla 14).
 
 #### Scenario: Catálogo coherente
 

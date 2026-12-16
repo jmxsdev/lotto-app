@@ -113,10 +113,10 @@ Error `422` con el parámetro, el valor del hijo y el límite del padre.
 | `vigencia_premios` | entero (días) | super → master → banca → grupo | ceiling | hijo ≤ padre | super 30 → master 20 → banca 15 |
 | `tiempo_eliminacion` | entero (minutos) | super → master → banca → grupo → agencia → taquilla | ceiling | hijo ≤ padre | super 120 → master 60 → banca 30 |
 | ~~`max_ventas_totales_bs`~~ | **Retirado (F3b-05d/A13)** | — | — | El máximo de ventas es `juego_limites.limite_maximo` por juego y moneda (contador A); ya no existe como parámetro de entidad | — |
-| `limite_maximo_apuesta` | decimal | banca → grupo → taquilla (hoy `JuegoLimite`) | ceiling | hijo ≤ padre | banca 100 → grupo 80 → taquilla 50 |
-| `limite_minimo_apuesta` | decimal | banca → grupo → taquilla | floor | hijo ≥ padre | banca 10 → grupo 20 → taquilla 30 |
-| `participacion` | decimal | banca → grupo → taquilla | ceiling | hijo ≤ padre (a confirmar) | banca 20 → grupo 15 → taquilla 10 |
-| `limite_tiempo` | entero | banca → grupo → taquilla | ceiling | hijo ≤ padre | banca 60 → grupo 40 → taquilla 20 |
+| `limite_maximo_apuesta` | decimal | seis niveles: super → master → banca → grupo → agencia → taquilla (R4: `juego_limites` por `entidad_tipo`/`entidad_id`) | ceiling | hijo ≤ padre | banca 100 → grupo 80 → taquilla 50 |
+| `limite_minimo_apuesta` | decimal | seis niveles (R4) | floor | hijo ≥ padre | banca 10 → grupo 20 → taquilla 30 |
+| ~~`participacion`~~ | **Retirada** | — | — | Vive en el módulo `participaciones` (D-13), no en `juego_limites` | — |
+| `limite_tiempo` | entero | seis niveles (R4) | ceiling | hijo ≤ padre | banca 60 → grupo 40 → taquilla 20 |
 | `config` JSON | — | — | — | No usar para configuración operativa | Se reemplaza por parámetros tipados |
 
 **Por confirmar:** qué parámetros aplican a agencia y taquilla; si `vigencia_premios`
@@ -158,22 +158,20 @@ campo `juego_limites.participacion` es legacy y no es ese concepto.
 
 Los límites por juego se configuran por **juego** y por **moneda** (BS/USD).
 
-Campos aceptados en este módulo:
+Campos aceptados en este módulo (`juego_limites`):
 
-- `monto_minimo`
-- `monto_maximo`
-- `participacion`
+- `limite_minimo`
+- `limite_maximo`
 - `limite_tiempo`
 
-Validación propuesta:
+Validación:
 
-- `monto_maximo` hijo ≤ padre;
-- `monto_minimo` hijo ≥ padre;
-- `participacion` hijo ≤ padre (dirección a confirmar);
+- `limite_maximo` hijo ≤ padre;
+- `limite_minimo` hijo ≥ padre;
 - `limite_tiempo` hijo ≤ padre.
 
-`porcentaje_pago`, `fraccion` y comisiones **no** forman parte de este módulo;
-se construyen en el módulo de comisiones posterior.
+`porcentaje_pago`, `fraccion` y comisiones están **retirados** (F3b-05d/10c);
+`participacion` vive en el módulo `participaciones` (D-13), no en `juego_limites`.
 
 `vigencia_premios` no es un límite por juego: es un parámetro de entidad (días)
 y se rige por la matriz general de herencia.

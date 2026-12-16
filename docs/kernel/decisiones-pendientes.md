@@ -74,7 +74,7 @@ actor/motivo y revalidación de participación en el movimiento de entidad
 
 Mientras F4 no implemente la creación de entidad + operador:
 
-- la API debe rechazar `role=master` con 422;
+- la API debe rechazar `role=master` con 403 (Ajuste 6; fail-closed);
 - no debe quedar ningún usuario master huérfano;
 - el panel “Nuevo Master” sigue deshabilitado.
 
@@ -112,7 +112,7 @@ pasadas de auditoría y el reajuste R7 de clave por ancestro.
   trigger de CI por PR queda diferido; si se retoma, MySQL y grants de bases
   paralelas deben configurarse en el workflow.
 - **D-07 (resuelto):** el comando y el seeder producen la misma matriz
-  (34 de catálogo; master 34, banca 28, grupo 24, agencia 20, taquilla 14) y
+  (34 de catálogo; master 34, banca 28, grupo 24, agencia 21, taquilla 14) y
   limpian la caché de Spatie; `manage_clave_cierre` retirado de taquilla y
   permisos de comisiones retirados.
 

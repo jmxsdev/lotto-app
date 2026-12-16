@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Límites por juego y moneda (`juego_limites`: `limite_minimo`, `limite_maximo`, `limite_tiempo`) en la jerarquía banca → grupo → taquilla. El catálogo `tipos_juego.limites_schema` define las columnas válidas por tipo; `% Participación` (campo con `source: participaciones`) no vive en `juego_limites` sino en el módulo de participaciones. Sin `porcentaje_pago` ni `participacion` legacy.
+Límites por juego y moneda (`juego_limites`: `limite_minimo`, `limite_maximo`, `limite_tiempo`) sobre entidad genérica `entidad_tipo`/`entidad_id` para los seis niveles (R4), con compatibilidad de payloads legacy `banca_id`/`grupo_id`/`taquilla_id`. El catálogo `tipos_juego.limites_schema` define las columnas válidas por tipo; `% Participación` (campo con `source: participaciones`) no vive en `juego_limites` sino en el módulo de participaciones. Sin `porcentaje_pago` ni `participacion` legacy.
 
 ## Requirements
 
@@ -64,7 +64,7 @@ La API MUST aceptar y serializar `limite_minimo`, `limite_maximo` y `limite_tiem
 
 ### Requirement: Alcance de escritura
 
-La escritura (PUT/DELETE/batch) MUST exigir `manage_limites`. El **super_master** MUST quedar acotado a su árbol en `DELETE /limites/{limite}` (fail-closed sin operador activo). `master` sobre sus bancas; `banca` solo su subárbol; `grupo` su grupo y taquillas; `agencia` sin `manage_limites` (solo lectura con `view_limites`). La cadena `grupo_id`/`taquilla_id` del payload MUST pertenecer a la banca autorizada.
+La escritura (PUT/DELETE/batch) MUST exigir `manage_limites`. El **super_master** MUST quedar acotado a su árbol en `DELETE /limites/{limite}` (fail-closed sin operador activo). `master` sobre sus bancas; `banca` solo su subárbol; `grupo` su grupo y taquillas; `agencia` su agencia y sus taquillas (R4; `manage_limites` en agencia, no en taquilla); `taquilla` sin gestión. La cadena `grupo_id`/`taquilla_id` del payload MUST pertenecer a la entidad autorizada.
 
 #### Scenario: Super no borra límite ajeno
 

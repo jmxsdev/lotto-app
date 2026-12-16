@@ -143,7 +143,7 @@ cercano (R7).
 
 **Permisos:** `manage_clave_cierre` se mantiene en master, banca, grupo y
 agencia; se **retira de taquilla**. `super_master` sigue por bypass. La matriz
-queda 34/28/24/20/14.
+queda 34/28/24/21/14 (master/banca/grupo/agencia/taquilla; catálogo 34).
 
 ## C. Intentos y bloqueo
 
