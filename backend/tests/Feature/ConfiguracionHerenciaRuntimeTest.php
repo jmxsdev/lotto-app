@@ -16,11 +16,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * F3b — S2/S3: configuración heredada aplicada en runtime (ventas, vigencias y
+ * Configuración heredada aplicada en runtime (ventas, vigencias y
  * anulaciones) y overrides (null borra, DELETE, restricción por nivel y
- * validación de valores).
+ * validación de valores); la cascada B audita cada descendiente ajustado.
  */
-final class F3bFixConfigRuntimeTest extends TestCase
+final class ConfiguracionHerenciaRuntimeTest extends TestCase
 {
     use RefreshDatabase;
 
