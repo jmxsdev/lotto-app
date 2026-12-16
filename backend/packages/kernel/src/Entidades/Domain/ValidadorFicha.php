@@ -5,8 +5,9 @@ namespace Lotto\Kernel\Entidades\Domain;
 /**
  * Validador puro de fichas de entidad.
  *
- * El patrón de RIF y los campos requeridos por tipo son inyectables para que
- * el otro sistema pueda usar otra regla fiscal sin tocar el kernel.
+ * El patrón de RIF, los catálogos fiscales y los campos requeridos por tipo
+ * son inyectables para que el otro sistema pueda usar otra regla fiscal sin
+ * tocar el kernel.
  */
 final class ValidadorFicha
 {
@@ -31,11 +32,21 @@ final class ValidadorFicha
     ];
 
     /**
-     * @param  array<string, list<string>>  $requeridosPorTipo  campos obligatorios por tipo de entidad
+     * Caracteres de control y ángulos para bloquear contenido de marcado.
+     */
+    private const CARACTERES_PROHIBIDOS = '/[\x00-\x1F\x7F<>]/';
+
+    /**
+     * @param  array<string, list<string>>  $requeridosPorTipo
+     * @param  list<string>  $paisesPermitidos
+     * @param  list<string>  $regimenesFiscalesPermitidos
      */
     public function __construct(
-        private readonly string $rifPattern = '/^[VEJG]-?\d{8}-?\d$/i',
+        private readonly string $rifPattern = '/^[VEJCPG]-?\d{8}-?\d$/i',
         private readonly array $requeridosPorTipo = [],
+        private readonly array $paisesPermitidos = CatalogoFichaFiscal::PAISES,
+        private readonly array $regimenesFiscalesPermitidos = CatalogoFichaFiscal::REGIMENES_FISCALES,
+        private readonly bool $exigirDigitoVerificadorRif = true,
     ) {}
 
     public function validarContacto(FichaContacto $contacto): ResultadoValidacion
@@ -59,8 +70,22 @@ final class ValidadorFicha
     {
         $errores = [];
 
-        if ($fiscal->rif !== null && preg_match($this->rifPattern, $fiscal->rif) !== 1) {
-            $errores['rif'] = 'El RIF no es válido.';
+        if ($fiscal->rif !== null) {
+            $formatoValido = preg_match($this->rifPattern, $fiscal->rif) === 1;
+            $digitoValido = ! $this->exigirDigitoVerificadorRif
+                || RifVenezolano::esValido($fiscal->rif);
+
+            if (! $formatoValido || ! $digitoValido) {
+                $errores['rif'] = 'El RIF no es válido.';
+            }
+        }
+
+        if ($fiscal->pais !== null && ! in_array($fiscal->pais, $this->paisesPermitidos, true)) {
+            $errores['pais'] = 'El país no está permitido.';
+        }
+
+        if ($fiscal->regimenFiscal !== null && ! in_array($fiscal->regimenFiscal, $this->regimenesFiscalesPermitidos, true)) {
+            $errores['regimen_fiscal'] = 'El régimen fiscal no está permitido.';
         }
 
         return $errores === []
@@ -90,8 +115,10 @@ final class ValidadorFicha
                 continue;
             }
 
-            if (preg_match('/[\x00-\x1F\x7F]/', $valor) === 1) {
+            if (preg_match(self::CARACTERES_PROHIBIDOS, $valor) === 1) {
                 $errores[$campo] = 'El campo contiene caracteres no permitidos.';
+            } elseif (trim($valor) === '') {
+                $errores[$campo] = 'El campo no puede estar vacío.';
             } elseif (mb_strlen($valor) > self::LONGITUDES[$campo]) {
                 $errores[$campo] = 'El campo supera la longitud máxima permitida.';
             }

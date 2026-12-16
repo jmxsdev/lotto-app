@@ -62,7 +62,7 @@ final class EntidadPerfilAuditoriaTest extends TestCase
                     'email' => 'nueva@example.com',
                     'telefono' => '0414-9876543',
                 ],
-                'fiscal' => ['rif' => 'J-12345678-9'],
+                'fiscal' => ['rif' => 'J-30468971-3'],
             ])
             ->assertOk();
 
@@ -76,7 +76,7 @@ final class EntidadPerfilAuditoriaTest extends TestCase
         // PII enmascarada, nunca en claro.
         $this->assertSame('n***@example.com', $evento->after['email']);
         $this->assertSame('***-***-6543', $evento->after['telefono']);
-        $this->assertSame('J-********-9', $evento->after['rif']);
+        $this->assertSame('J-********-3', $evento->after['rif']);
 
         // Segundo PUT: solo cambia el email → el evento audita solo ese campo.
         $this->actingAs($this->bancaUser(), 'sanctum')
@@ -85,7 +85,7 @@ final class EntidadPerfilAuditoriaTest extends TestCase
                     'email' => 'otra@example.com',
                     'telefono' => '0414-9876543',
                 ],
-                'fiscal' => ['rif' => 'J-12345678-9'],
+                'fiscal' => ['rif' => 'J-30468971-3'],
             ])
             ->assertOk();
 
@@ -101,7 +101,7 @@ final class EntidadPerfilAuditoriaTest extends TestCase
         $banca = $this->banca();
         $payload = [
             'contacto' => ['email' => 'misma@example.com', 'telefono' => '0414-1111111'],
-            'fiscal' => ['rif' => 'J-12345678-9'],
+            'fiscal' => ['rif' => 'J-30468971-3'],
         ];
 
         $this->actingAs($this->bancaUser(), 'sanctum')
@@ -127,7 +127,7 @@ final class EntidadPerfilAuditoriaTest extends TestCase
                     'email' => 'ok@example.com',
                     'direccion' => ['calle' => 'Av. 1'],
                 ],
-                'fiscal' => ['rif' => 'J-12345678-9'],
+                'fiscal' => ['rif' => 'J-30468971-3'],
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('contacto.direccion');
@@ -146,7 +146,7 @@ final class EntidadPerfilAuditoriaTest extends TestCase
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson("/api/v1/entidades/banca/{$banca->id}/perfil", [
                 'contacto' => ['email' => 'ok@example.com', 'direccion' => str_repeat('x', 300)],
-                'fiscal' => ['rif' => 'J-12345678-9'],
+                'fiscal' => ['rif' => 'J-30468971-3'],
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('direccion');
@@ -154,7 +154,7 @@ final class EntidadPerfilAuditoriaTest extends TestCase
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson("/api/v1/entidades/banca/{$banca->id}/perfil", [
                 'contacto' => ['email' => 'ok@example.com', 'estado' => "Zulia\x00"],
-                'fiscal' => ['rif' => 'J-12345678-9'],
+                'fiscal' => ['rif' => 'J-30468971-3'],
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('estado');
@@ -188,7 +188,7 @@ final class EntidadPerfilAuditoriaTest extends TestCase
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson("/api/v1/entidades/banca/{$banca->id}/perfil", [
                 'contacto' => ['email' => 'nueva@example.com'],
-                'fiscal' => ['rif' => 'J-12345678-9'],
+                'fiscal' => ['rif' => 'J-30468971-3'],
             ])
             ->assertStatus(500);
 
@@ -196,6 +196,30 @@ final class EntidadPerfilAuditoriaTest extends TestCase
             'entidad_tipo' => 'banca',
             'entidad_id' => $banca->id,
         ]);
+    }
+
+    public function test_auditoria_registra_cambios_de_direccion_fiscal_pais_y_regimen_fiscal(): void
+    {
+        $banca = $this->banca();
+
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->putJson("/api/v1/entidades/banca/{$banca->id}/perfil", [
+                'contacto' => ['email' => 'banca@example.com'],
+                'fiscal' => [
+                    'rif' => 'J-30468971-3',
+                    'direccion_fiscal' => 'Av. Fiscal 1',
+                    'pais' => 'VE',
+                    'regimen_fiscal' => 'formal',
+                ],
+            ])
+            ->assertOk();
+
+        $evento = AuditEvent::where('action', 'entity.profile_updated')->latest('id')->firstOrFail();
+
+        $this->assertSame('Av. Fiscal 1', $evento->after['direccion_fiscal']);
+        $this->assertSame('VE', $evento->after['pais']);
+        $this->assertSame('formal', $evento->after['regimen_fiscal']);
+        $this->assertSame('J-********-3', $evento->after['rif']);
     }
 
     private function clavesOrdenadas(array $payload): array

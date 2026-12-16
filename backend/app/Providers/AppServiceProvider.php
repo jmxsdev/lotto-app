@@ -43,7 +43,7 @@ class AppServiceProvider extends ServiceProvider
 
         // D-11: reglas de negocio de la ficha inyectadas al validador kernel.
         $this->app->singleton(ValidadorFicha::class, fn (): ValidadorFicha => new ValidadorFicha(
-            '/^[VEJG]-?\d{8}-?\d$/i',
+            '/^[VEJCPG]-?\d{8}-?\d$/i',
             ['banca' => ['rif']],
         ));
     }

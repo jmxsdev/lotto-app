@@ -49,7 +49,7 @@ FichaFiscal
   - razonSocial: ?string
   - direccionFiscal: ?string
   - pais: ?string
-  - regimenFiscal: ?string   // opcional; valores a definir
+  - regimenFiscal: ?string   // opcional: ordinario | formal | especial
 
 PerfilEntidad
   - nombre: string
@@ -71,7 +71,10 @@ participación, BS/USD) son parte de D-04.
 
 - email válido;
 - teléfono con formato permitido;
-- RIF con formato configurable (por defecto Venezuela: `V/E/J/G` + dígitos);
+- RIF con formato configurable (por defecto Venezuela: `V/E/J/C/P/G` + ocho
+  dígitos + dígito verificador módulo 11; guiones opcionales);
+- catálogos inyectables de país (`VE` por defecto) y régimen fiscal
+  (`ordinario`, `formal`, `especial` por defecto);
 - campos fiscales requeridos según el tipo de entidad;
 - longitud y caracteres permitidos.
 
@@ -137,8 +140,9 @@ El módulo debe ser PHP puro:
 4. **API/UI:** ¿se expone un endpoint genérico o se mantienen los actuales?
 5. **Datos existentes:** ¿se migran las columnas actuales o se dejan como
    compatibilidad?
-6. **Valores de `regimenFiscal`:** el campo existe como opcional; los valores
-   se definen cuando el otro sistema los confirme.
+6. **Valores de `regimenFiscal`:** catálogo por defecto en
+   `CatalogoFichaFiscal` (`ordinario`, `formal`, `especial`); otro sistema
+   puede inyectar el suyo.
 
 **Campos ya definidos:** email, teléfono, dirección, estado, municipio, RIF,
 razón social, dirección fiscal, país y régimen opcional. Si se necesitan más,

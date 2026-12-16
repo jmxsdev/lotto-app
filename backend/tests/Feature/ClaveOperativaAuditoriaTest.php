@@ -145,5 +145,4 @@ final class ClaveOperativaAuditoriaTest extends TestCase
      * @param  array<string, mixed>  $payload
      * @return array<int, string>
      */
-
 }

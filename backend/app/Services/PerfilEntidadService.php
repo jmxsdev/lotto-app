@@ -96,12 +96,16 @@ final class PerfilEntidadService
         $contacto = $datos['contacto'] ?? [];
         $fiscal = $datos['fiscal'] ?? [];
 
-        $perfil = new PerfilEntidad(
-            nombre: (string) $entidad->getAttribute('name'),
-            codigo: (string) $entidad->getAttribute('code'),
-            contacto: FichaContacto::desde($contacto),
-            fiscal: FichaFiscal::desde($fiscal),
-        );
+        try {
+            $perfil = new PerfilEntidad(
+                nombre: (string) $entidad->getAttribute('name'),
+                codigo: (string) $entidad->getAttribute('code'),
+                contacto: FichaContacto::desde($contacto),
+                fiscal: FichaFiscal::desde($fiscal),
+            );
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['fiscal' => $e->getMessage()]);
+        }
 
         $resultado = $this->validador->validarPerfil($perfil, $tipo);
         $errores = $resultado->errores();

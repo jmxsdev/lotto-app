@@ -58,7 +58,7 @@ class AgenciaSelfUpdateTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/agencias/'.$agencia->id, [
                 'name' => 'Local Renombrado',
-                'rif' => 'J-12345678-9',
+                'rif' => 'J-30468971-3',
                 'email' => 'local@example.com',
                 'telefono' => '0414-1234567',
                 'direccion' => 'Av. Principal, Local 1',
@@ -72,7 +72,7 @@ class AgenciaSelfUpdateTest extends TestCase
         $this->assertDatabaseHas('agencias', [
             'id' => $agencia->id,
             'name' => 'Local Renombrado',
-            'rif' => 'J-12345678-9',
+            'rif' => 'J-30468971-3',
             'email' => 'local@example.com',
             'telefono' => '0414-1234567',
             'direccion' => 'Av. Principal, Local 1',

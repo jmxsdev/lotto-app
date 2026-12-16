@@ -50,13 +50,13 @@ final class EntidadPerfilController extends Controller
         }
 
         $validated = $request->validate([
-            'contacto' => 'nullable|array',
+            'contacto' => ['nullable', 'array:email,telefono,direccion,estado,municipio'],
             'contacto.email' => 'nullable|string',
             'contacto.telefono' => 'nullable|string',
             'contacto.direccion' => 'nullable|string',
             'contacto.estado' => 'nullable|string',
             'contacto.municipio' => 'nullable|string',
-            'fiscal' => 'nullable|array',
+            'fiscal' => ['nullable', 'array:rif,razon_social,razonSocial,direccion_fiscal,direccionFiscal,pais,regimen_fiscal,regimenFiscal'],
             'fiscal.rif' => 'nullable|string',
             'fiscal.razon_social' => 'nullable|string',
             'fiscal.razonSocial' => 'nullable|string',

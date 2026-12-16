@@ -160,8 +160,8 @@ final class AuditRedactor
     }
 
     /**
-     * Mask a Venezuelan RIF (`V/E/J/G` + digits) keeping only the type letter
-     * and the check digit: `J-12345678-9` → `J-********-9`. Idempotent: an
+     * Mask a Venezuelan RIF (`V/E/J/C/P/G` + digits) keeping only the type letter
+     * and the check digit: `J-30468971-3` → `J-********-3`. Idempotent: an
      * already masked value passes through; values outside the RIF pattern are
      * left untouched (they were already rejected by the domain validator).
      */
@@ -181,7 +181,7 @@ final class AuditRedactor
             return $rif;
         }
 
-        if (preg_match('/^([VEJG])\s*-?\d{8}-?\d$/i', $rif, $matches) !== 1) {
+        if (preg_match('/^([VEJCPG])\s*-?\d{8}-?\d$/i', $rif, $matches) !== 1) {
             return $rif;
         }
 

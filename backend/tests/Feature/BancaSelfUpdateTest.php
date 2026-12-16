@@ -150,7 +150,7 @@ class BancaSelfUpdateTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/bancas/'.$banca->id, [
                 'name' => 'Banca Renombrada',
-                'rif' => 'J-12345678-9',
+                'rif' => 'J-30468971-3',
                 'email' => 'banca@example.com',
                 'telefono' => '0414-1234567',
                 'direccion' => 'Av. Principal, Local 1',
@@ -163,7 +163,7 @@ class BancaSelfUpdateTest extends TestCase
         $this->assertDatabaseHas('bancas', [
             'id' => $banca->id,
             'name' => 'Banca Renombrada',
-            'rif' => 'J-12345678-9',
+            'rif' => 'J-30468971-3',
             'email' => 'banca@example.com',
         ]);
     }
