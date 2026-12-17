@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * La marca de desactivación por ancestro (`desactivado_por_tipo`,
+ * `desactivado_por_id`) no es fillable: solo la escribe el flujo de toggle
+ * mediante `MarcaDesactivacionAncestroService`.
+ */
 class Taquilla extends Model
 {
     use HasFactory, SoftDeletes;
@@ -22,6 +27,7 @@ class Taquilla extends Model
         'tiempo_eliminacion' => 'integer',
         'active' => 'boolean',
         'last_connection_at' => 'datetime',
+        'desactivado_por_id' => 'integer',
     ];
 
     public function creator()

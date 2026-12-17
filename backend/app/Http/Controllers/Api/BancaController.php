@@ -12,6 +12,7 @@ use App\Models\Banca;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
+use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -41,6 +42,7 @@ class BancaController extends Controller
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
+        private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
     ) {}
 
@@ -322,6 +324,7 @@ class BancaController extends Controller
      * Alternar el estado activo de una banca.
      * PATCH /api/bancas/{banca}/toggle
      * No propaga cambios a entidades hijas: el activo efectivo se resuelve en runtime.
+     * Sella o limpia la marca de desactivación por ancestro en su subárbol.
      */
     public function toggle(Request $request, Banca $banca)
     {
@@ -350,6 +353,12 @@ class BancaController extends Controller
         DB::transaction(function () use ($banca, $activeBefore, $activeAfter, $reason, $reasonText): void {
             $banca->update(['active' => $activeAfter]);
 
+            $contexto = $this->marcas->registrarToggle(
+                MarcaDesactivacionAncestroService::TIPO_BANCA,
+                (int) $banca->id,
+                $activeAfter,
+            );
+
             $event = (new AuditEventData(
                 action: AuditAction::BancaToggled,
                 entityType: 'banca',
@@ -357,6 +366,7 @@ class BancaController extends Controller
                 scope: $this->scopeResolver->forModel($banca),
                 before: ['active' => $activeBefore],
                 after: ['active' => $activeAfter],
+                context: $contexto,
             ))->withReason($reason, $reasonText);
 
             $this->audit->critical(AuditAction::BancaToggled, $event);

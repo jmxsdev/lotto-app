@@ -10,6 +10,7 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agencia;
 use App\Models\Grupo;
+use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -44,6 +45,7 @@ class AgenciaController extends Controller
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
+        private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
     ) {}
 
@@ -260,6 +262,7 @@ class AgenciaController extends Controller
 
     /**
      * Alternar el estado activo de una agencia (local).
+     * Sella o limpia la marca de desactivación por ancestro en sus taquillas.
      */
     public function toggle(Request $request, Agencia $agencia)
     {
@@ -282,6 +285,12 @@ class AgenciaController extends Controller
         DB::transaction(function () use ($agencia, $activeBefore, $activeAfter, $reason, $reasonText): void {
             $agencia->update(['active' => $activeAfter]);
 
+            $contexto = $this->marcas->registrarToggle(
+                MarcaDesactivacionAncestroService::TIPO_AGENCIA,
+                (int) $agencia->id,
+                $activeAfter,
+            );
+
             $this->audit->critical(AuditAction::AgenciaToggled, (new AuditEventData(
                 action: AuditAction::AgenciaToggled,
                 entityType: 'agencia',
@@ -289,6 +298,7 @@ class AgenciaController extends Controller
                 scope: $this->scopeResolver->forModel($agencia),
                 before: ['active' => $activeBefore],
                 after: ['active' => $activeAfter],
+                context: $contexto,
             ))->withReason($reason, $reasonText));
         });
 

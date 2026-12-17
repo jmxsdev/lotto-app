@@ -13,6 +13,7 @@ use App\Models\Grupo;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
+use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -41,6 +42,7 @@ class GrupoController extends Controller
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
+        private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
     ) {}
 
@@ -293,6 +295,7 @@ class GrupoController extends Controller
      * Alternar el estado activo de un grupo.
      * PATCH /api/grupos/{grupo}/toggle
      * No propaga cambios a las agencias hijas: el activo efectivo se resuelve en runtime.
+     * Sella o limpia la marca de desactivación por ancestro en su subárbol.
      */
     public function toggle(Request $request, Grupo $grupo)
     {
@@ -315,6 +318,12 @@ class GrupoController extends Controller
         DB::transaction(function () use ($grupo, $activeBefore, $activeAfter, $reason, $reasonText): void {
             $grupo->update(['active' => $activeAfter]);
 
+            $contexto = $this->marcas->registrarToggle(
+                MarcaDesactivacionAncestroService::TIPO_GRUPO,
+                (int) $grupo->id,
+                $activeAfter,
+            );
+
             $this->audit->critical(AuditAction::GrupoToggled, (new AuditEventData(
                 action: AuditAction::GrupoToggled,
                 entityType: 'grupo',
@@ -322,6 +331,7 @@ class GrupoController extends Controller
                 scope: $this->scopeResolver->forModel($grupo),
                 before: ['active' => $activeBefore],
                 after: ['active' => $activeAfter],
+                context: $contexto,
             ))->withReason($reason, $reasonText));
         });
 
