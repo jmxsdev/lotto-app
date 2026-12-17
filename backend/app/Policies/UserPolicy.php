@@ -88,6 +88,14 @@ class UserPolicy
             return $decision;
         }
 
+        // F2-b: un master no lleva vínculos de entidad en `users` (su vínculo
+        // es el operador de su entidad `masters`), y solo puede crearlo un
+        // super con operador activo y entidad `SuperMaster` propia: sin
+        // operador no hay árbol y el alta queda fail-closed.
+        if ($role === Rol::Master->value) {
+            return $this->superIdOf($actor) !== null && ! $this->hasEntityBinding($data);
+        }
+
         return $this->bindingWithinScopeLegacy($actor, $data, null);
     }
 
@@ -246,6 +254,22 @@ class UserPolicy
         }
 
         return $target !== null ? $resolver($target) : null;
+    }
+
+    /**
+     * ¿El alta trae algún vínculo de entidad en `users`?
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function hasEntityBinding(array $data): bool
+    {
+        foreach (['banca_id', 'grupo_id', 'agencia_id', 'taquilla_id'] as $key) {
+            if (($data[$key] ?? null) !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

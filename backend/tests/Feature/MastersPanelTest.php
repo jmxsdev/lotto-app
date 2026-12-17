@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\Master;
+use App\Models\Operador;
+use App\Models\SuperMaster;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -25,17 +30,34 @@ use Tests\TestCase;
  * - El super puede desvincular una banca de un master (PUT /bancas/{id} con
  *   master_id null), flujo usado por la página.
  *
- * F2-b/D-02: `POST /users role=master` queda fail-closed (403) hasta que F4
- * cree la entidad `masters` y su operador con un vínculo de árbol.
+ * F2-b: `POST /users role=master` crea, en una sola transacción, el usuario
+ * con rol master, su entidad `masters` bajo el super del actor, su operador
+ * y la auditoría `user.created`. Sin operador activo del actor no hay árbol:
+ * el alta queda fail-closed (403).
  */
 class MastersPanelTest extends TestCase
 {
     use RefreshDatabase;
 
+    private static bool $failAudit = false;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+
+        AuditEvent::creating(static function (): void {
+            if (self::$failAudit) {
+                throw new RuntimeException('forced audit insert failure');
+            }
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        self::$failAudit = false;
+
+        parent::tearDown();
     }
 
     private function superUser(): User
@@ -98,33 +120,197 @@ class MastersPanelTest extends TestCase
         $this->assertFalse($emails->contains('taquilla@lotto.com'));
     }
 
-    public function test_post_users_master_queda_bloqueado_hasta_f4()
+    /**
+     * S1 + S5: el alta crea usuario, entidad `masters`, operador y auditoría
+     * en una sola transacción, y el master aparece en el listado del super.
+     */
+    public function test_super_con_entidad_crea_master_con_entidad_operador_y_auditoria(): void
     {
-        $response = $this->actingAs($this->superUser(), 'sanctum')
+        $super = $this->superUser();
+        $superEntidad = $this->superEntityFor($super);
+
+        $response = $this->actingAs($super, 'sanctum')
             ->postJson('/api/v1/users', $this->payloadMaster('master-creado@test.com'));
+
+        $response->assertStatus(201)->assertJsonPath('role', 'master');
+        $this->assertArrayNotHasKey('password', $response->json());
+
+        $nuevo = User::where('email', 'master-creado@test.com')->firstOrFail();
+
+        $this->assertSame(['master'], $nuevo->getRoleNames()->all());
+        $this->assertSame($super->id, (int) $nuevo->created_by);
+        $this->assertNull($nuevo->banca_id);
+        $this->assertNull($nuevo->grupo_id);
+        $this->assertNull($nuevo->agencia_id);
+        $this->assertNull($nuevo->taquilla_id);
+
+        $this->assertDatabaseHas('masters', [
+            'super_master_id' => $superEntidad->id,
+            'name' => 'Master Nuevo',
+            'code' => 'M-'.$nuevo->id,
+            'active' => true,
+            'created_by' => $super->id,
+        ]);
+
+        $master = Master::where('code', 'M-'.$nuevo->id)->firstOrFail();
+
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $nuevo->id,
+            'entidad_tipo' => 'master',
+            'entidad_id' => $master->id,
+            'active' => true,
+        ]);
+
+        $eventos = AuditEvent::query()
+            ->where('action', 'user.created')
+            ->where('entity_type', 'user')
+            ->where('entity_id', $nuevo->id)
+            ->get();
+
+        $this->assertCount(1, $eventos);
+
+        $evento = $eventos->first();
+        $this->assertSame($super->id, $evento->actor_id);
+        $this->assertSame(['master'], $evento->after['roles']);
+        $this->assertArrayNotHasKey('password', $evento->after);
+
+        $listado = $this->actingAs($super, 'sanctum')->getJson('/api/v1/masters');
+
+        $listado->assertOk();
+
+        $item = collect($listado->json('data'))->firstWhere('code', 'M-'.$nuevo->id);
+        $this->assertNotNull($item);
+        $this->assertSame('master-creado@test.com', $item['user']['email']);
+        $this->assertTrue($item['user_active']);
+        $this->assertTrue($item['entity_active']);
+    }
+
+    /**
+     * S4: si la auditoría falla, no queda usuario, ni entidad, ni operador,
+     * ni evento `user.created`.
+     */
+    public function test_post_users_master_rolls_back_total_si_falla_la_auditoria(): void
+    {
+        $super = $this->superUser();
+        $this->superEntityFor($super);
+
+        $usuariosAntes = User::count();
+        $mastersAntes = Master::count();
+        $operadoresAntes = Operador::count();
+        $eventosAntes = AuditEvent::query()->where('action', 'user.created')->count();
+
+        self::$failAudit = true;
+
+        $response = $this->actingAs($super, 'sanctum')
+            ->postJson('/api/v1/users', $this->payloadMaster('master-rollback@test.com'));
+
+        $response->assertStatus(500);
+
+        $this->assertDatabaseMissing('users', ['email' => 'master-rollback@test.com']);
+        $this->assertDatabaseMissing('masters', ['name' => 'Master Nuevo']);
+        $this->assertSame($usuariosAntes, User::count());
+        $this->assertSame($mastersAntes, Master::count());
+        $this->assertSame($operadoresAntes, Operador::count());
+        $this->assertSame($eventosAntes, AuditEvent::query()->where('action', 'user.created')->count());
+    }
+
+    /**
+     * S2: sin operador activo el super no tiene árbol y el alta queda 403.
+     */
+    public function test_super_sin_entidad_no_puede_crear_master(): void
+    {
+        $superSinEntidad = User::factory()->withRole('super_master')->create([
+            'email' => 'super-sin-entidad@test.com',
+        ]);
+
+        $mastersAntes = Master::count();
+        $operadoresAntes = Operador::count();
+
+        $response = $this->actingAs($superSinEntidad, 'sanctum')
+            ->postJson('/api/v1/users', $this->payloadMaster('master-huerfano@test.com'));
 
         $response->assertStatus(403);
 
-        $this->assertDatabaseMissing('users', [
-            'email' => 'master-creado@test.com',
+        $this->assertDatabaseMissing('users', ['email' => 'master-huerfano@test.com']);
+        $this->assertDatabaseMissing('masters', ['name' => 'Master Nuevo']);
+        $this->assertSame($mastersAntes, Master::count());
+        $this->assertSame($operadoresAntes, Operador::count());
+    }
+
+    /**
+     * S1: el destino se deriva del actor; un `super_master_id` en el payload
+     * se ignora y la entidad queda bajo el super del actor.
+     */
+    public function test_payload_con_super_master_id_ajeno_se_ignora(): void
+    {
+        $super = $this->superUser();
+        $superEntidad = $this->superEntityFor($super);
+        $superAjeno = SuperMaster::factory()->create(['name' => 'Super Ajeno']);
+
+        $response = $this->actingAs($super, 'sanctum')->postJson('/api/v1/users', array_merge(
+            $this->payloadMaster('master-ajeno@test.com'),
+            ['super_master_id' => $superAjeno->id],
+        ));
+
+        $response->assertStatus(201);
+
+        $nuevo = User::where('email', 'master-ajeno@test.com')->firstOrFail();
+
+        $this->assertDatabaseHas('masters', [
+            'code' => 'M-'.$nuevo->id,
+            'super_master_id' => $superEntidad->id,
+        ]);
+        $this->assertDatabaseMissing('masters', [
+            'code' => 'M-'.$nuevo->id,
+            'super_master_id' => $superAjeno->id,
         ]);
     }
 
     /**
-     * La creación de la entidad `masters` y su operador todavía no está
-     * implementada (F4): sin vínculo de árbol no se puede autorizar el alta.
+     * S3: un master no lleva vínculos `*_id` en `users`; su vínculo es el
+     * operador.
      */
-    public function test_post_users_master_no_crea_entidad_ni_operador()
+    public function test_post_users_master_con_banca_id_devuelve_422_sin_filas(): void
     {
-        $response = $this->actingAs($this->superUser(), 'sanctum')
-            ->postJson('/api/v1/users', $this->payloadMaster('master-sin-entidad@test.com'));
+        $super = $this->superUser();
+        $this->superEntityFor($super);
+        $banca = Banca::factory()->create(['active' => true]);
 
-        $response->assertStatus(403);
+        $mastersAntes = Master::count();
+        $operadoresAntes = Operador::count();
 
-        $this->assertDatabaseMissing('users', [
-            'email' => 'master-sin-entidad@test.com',
-        ]);
+        $response = $this->actingAs($super, 'sanctum')->postJson('/api/v1/users', array_merge(
+            $this->payloadMaster('master-con-banca@test.com'),
+            ['banca_id' => $banca->id],
+        ));
+
+        $response->assertStatus(422)->assertJsonValidationErrors('banca_id');
+
+        $this->assertDatabaseMissing('users', ['email' => 'master-con-banca@test.com']);
         $this->assertDatabaseMissing('masters', ['name' => 'Master Nuevo']);
+        $this->assertSame($mastersAntes, Master::count());
+        $this->assertSame($operadoresAntes, Operador::count());
+    }
+
+    /**
+     * S3: el email único sigue rechazándose con 422 y sin filas nuevas.
+     */
+    public function test_post_users_master_con_email_duplicado_devuelve_422_sin_filas_nuevas(): void
+    {
+        $super = $this->superUser();
+        $this->superEntityFor($super);
+
+        $mastersAntes = Master::count();
+        $operadoresAntes = Operador::count();
+
+        $response = $this->actingAs($super, 'sanctum')
+            ->postJson('/api/v1/users', $this->payloadMaster('master@lotto.com'));
+
+        $response->assertStatus(422)->assertJsonValidationErrors('user_email');
+
+        $this->assertSame(1, User::where('email', 'master@lotto.com')->count());
+        $this->assertSame($mastersAntes, Master::count());
+        $this->assertSame($operadoresAntes, Operador::count());
     }
 
     public function test_master_sin_bancas_expone_bancas_vacias()

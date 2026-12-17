@@ -10,6 +10,9 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agencia;
 use App\Models\Grupo;
+use App\Models\Master;
+use App\Models\Operador;
+use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Policies\UserPolicy;
@@ -105,6 +108,9 @@ class UserController extends Controller
             'taquilla_id' => 'nullable|exists:taquillas,id',
         ]);
 
+        // Un master se vincula por su operador, nunca por las columnas *_id.
+        $this->rejectMasterEntityBindings($request);
+
         // Derivar la cadena de vínculos (taquilla → grupo → banca)
         $bindings = $this->deriveEntityBindings($request);
 
@@ -122,8 +128,18 @@ class UserController extends Controller
         // Verificar que el usuario autenticado pueda asignar este rol y vínculos
         $this->authorizeEntityBinding($user, $data, $request->role);
 
-        $newUser = DB::transaction(function () use ($request, $data, $recorder) {
+        // Destino del alta de un master: el super del actor, nunca el payload.
+        $superDelActor = $request->role === 'master'
+            ? $this->superEntityOfActor($user)
+            : null;
+
+        $newUser = DB::transaction(function () use ($request, $data, $recorder, $user, $superDelActor) {
             $newUser = User::create($data);
+
+            if ($superDelActor !== null) {
+                $this->createMasterEntity($newUser, $superDelActor, $user);
+            }
+
             $newUser->syncRoles([$request->role]);
 
             // P0 fail-closed: the audit row shares the transaction with the
@@ -473,6 +489,69 @@ class UserController extends Controller
         }
 
         return [];
+    }
+
+    /**
+     * Un usuario master no lleva vínculo de entidad en `users`: su vínculo es
+     * el operador de la entidad `masters` que se crea con el alta.
+     */
+    private function rejectMasterEntityBindings(Request $request): void
+    {
+        if ($request->input('role') !== 'master') {
+            return;
+        }
+
+        $presentes = array_values(array_filter(
+            ['banca_id', 'grupo_id', 'agencia_id', 'taquilla_id'],
+            fn (string $key): bool => $request->has($key),
+        ));
+
+        if ($presentes === []) {
+            return;
+        }
+
+        throw ValidationException::withMessages(array_fill_keys(
+            $presentes,
+            "Un usuario con rol 'master' no puede vincularse a una entidad: su vínculo es su operador.",
+        ));
+    }
+
+    /**
+     * Entidad `SuperMaster` del actor a la que se cuelga el master creado.
+     * Fail-closed: sin operador activo con entidad propia no hay árbol.
+     */
+    private function superEntityOfActor(User $actor): SuperMaster
+    {
+        $entidad = $actor->operador?->entidad;
+
+        if (! $entidad instanceof SuperMaster) {
+            abort(403, 'No tienes permisos para gestionar usuarios con ese rol o vínculo.');
+        }
+
+        return $entidad;
+    }
+
+    /**
+     * Crea la entidad `masters` y su operador para el usuario master recién
+     * creado. El código es determinista (`M-{user_id}`) como en el seeder de
+     * entidades raíz, y la entidad cuelga del super del actor.
+     */
+    private function createMasterEntity(User $newUser, SuperMaster $super, User $actor): void
+    {
+        $master = Master::create([
+            'super_master_id' => $super->id,
+            'name' => $newUser->name,
+            'code' => 'M-'.$newUser->id,
+            'active' => true,
+            'created_by' => $actor->id,
+        ]);
+
+        Operador::create([
+            'user_id' => $newUser->id,
+            'entidad_tipo' => 'master',
+            'entidad_id' => $master->id,
+            'active' => true,
+        ]);
     }
 
     /**
