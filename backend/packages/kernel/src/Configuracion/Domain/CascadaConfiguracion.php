@@ -36,7 +36,6 @@ final class CascadaConfiguracion
         }
 
         return match (CatalogoConfiguracion::modo($parametro)) {
-            ModoHerencia::Coalesce => new AjusteConfiguracion($valor, false),
             ModoHerencia::Subset => $this->ajustarSubset($valor, $nuevoPadre),
             ModoHerencia::Techo => $this->ajustarTecho($valor, $nuevoPadre),
             ModoHerencia::Piso => $this->ajustarPiso($valor, $nuevoPadre),
