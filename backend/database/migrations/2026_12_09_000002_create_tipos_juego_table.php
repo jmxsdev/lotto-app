@@ -20,6 +20,8 @@ return new class extends Migration
             $table->string('nombre', 120);
             $table->boolean('activo')->default(true);
             $table->json('limites_schema')->nullable();
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
         });
     }

@@ -56,13 +56,18 @@ final class ContadorVentasService
         });
     }
 
+    /**
+     * Evalúa la venta contra el máximo (null = sin límite: siempre permitida)
+     * y registra el acumulado. La venta se acumula SIEMPRE (haya o no límite)
+     * para que la anulación sea simétrica aunque el límite cambie después.
+     */
     public function evaluarYRegistrar(
         string $entidadTipo,
         int $entidadId,
         int $juegoId,
         string $moneda,
         int $montoCentavos,
-        int $maximoCentavos,
+        ?int $maximoCentavos,
     ): ResultadoVenta {
         $monedaEnum = Moneda::tryFrom($moneda);
 
@@ -70,41 +75,52 @@ final class ContadorVentasService
             return ResultadoVenta::denegado('La moneda no es válida.');
         }
 
-        $limite = new LimiteVentas($monedaEnum, $maximoCentavos);
-
         return DB::transaction(function () use (
             $entidadTipo,
             $entidadId,
             $juegoId,
             $moneda,
             $montoCentavos,
-            $limite,
+            $maximoCentavos,
             $monedaEnum,
         ): ResultadoVenta {
+            // Creación atómica sin bloquear una fila inexistente: el
+            // `INSERT ... ON DUPLICATE KEY UPDATE` crea la fila o toma el
+            // X lock de la existente (sin upgrade S→X, que haría deadlock
+            // entre transacciones concurrentes). El `lockForUpdate` siguiente
+            // serializa el acumulado sobre una fila que ya existe.
+            $ahora = now()->format('Y-m-d H:i:s');
+
+            DB::statement(
+                'INSERT INTO contadores_ventas'
+                .' (entidad_tipo, entidad_id, juego_id, moneda, acumulado_centavos, created_at, updated_at)'
+                .' VALUES (?, ?, ?, ?, 0, ?, ?)'
+                .' ON DUPLICATE KEY UPDATE acumulado_centavos = acumulado_centavos',
+                [$entidadTipo, $entidadId, $juegoId, $moneda, $ahora, $ahora],
+            );
+
             $contador = ContadorModelo::query()
                 ->where('entidad_tipo', $entidadTipo)
                 ->where('entidad_id', $entidadId)
                 ->where('juego_id', $juegoId)
                 ->where('moneda', $moneda)
                 ->lockForUpdate()
-                ->first();
-
-            if ($contador === null) {
-                $contador = ContadorModelo::create([
-                    'entidad_tipo' => $entidadTipo,
-                    'entidad_id' => $entidadId,
-                    'juego_id' => $juegoId,
-                    'moneda' => $moneda,
-                    'acumulado_centavos' => 0,
-                ]);
-            }
+                ->firstOrFail();
 
             $kernel = new ContadorKernel(
                 $monedaEnum,
                 (int) $contador->acumulado_centavos,
             );
 
-            $resultado = $this->evaluador->evaluar($limite, $kernel, $montoCentavos);
+            $resultado = $maximoCentavos === null
+                ? ($montoCentavos <= 0
+                    ? ResultadoVenta::denegado('El monto debe ser positivo.')
+                    : ResultadoVenta::permitido(PHP_INT_MAX - (int) $contador->acumulado_centavos))
+                : $this->evaluador->evaluar(
+                    new LimiteVentas($monedaEnum, $maximoCentavos),
+                    $kernel,
+                    $montoCentavos,
+                );
 
             if ($resultado->esPermitido()) {
                 $contador->increment('acumulado_centavos', $montoCentavos);

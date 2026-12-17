@@ -183,7 +183,7 @@ class TaquillaController extends Controller
             $this->configuracion->guardarLegacy('taquilla', $taquilla, array_filter([
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
-            ], static fn (mixed $valor): bool => $valor !== null), $user);
+            ], static fn (mixed $valor): bool => $valor !== null), $user, $reason, $reasonText);
 
             $userCreado = User::create([
                 'created_by' => $user->id,
@@ -311,7 +311,7 @@ class TaquillaController extends Controller
 
             $this->configuracion->guardarLegacy('taquilla', $taquilla, array_intersect_key($data, array_flip([
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])), $user);
+            ])), $user, $reason, $reasonText);
             $taquilla->unsetRelation('grupo');
 
             // P1 best-effort: a failed audit write never blocks the update.

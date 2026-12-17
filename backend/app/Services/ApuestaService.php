@@ -117,39 +117,32 @@ class ApuestaService
 
     /**
      * Resolver monedas efectivas para una taquilla.
-     * Join taquilla → grupo → banca y calcula la intersección.
-     * NULL en cualquier nivel = ambas monedas habilitadas (sin restricción).
+     *
+     * S2/D-04: la cadena completa (super → master → banca → grupo) se resuelve
+     * con `ConfiguracionEntidadService::obtener` (el mismo camino del endpoint
+     * de configuración). La intersección de subsets queda garantizada por la
+     * validación de overrides (hijo ⊆ padre) del dominio kernel.
      *
      * @return array ['bs' => bool, 'usd' => bool]
      */
     public function getEffectiveMonedas(int $taquillaId): array
     {
-        $taquilla = Taquilla::with('grupo.banca')->find($taquillaId);
+        $taquilla = Taquilla::find($taquillaId);
 
         if (! $taquilla) {
             return ['bs' => true, 'usd' => true];
         }
 
-        $bancaMonedas = $taquilla->grupo?->banca?->monedas_permitidas;
-        $grupoMonedas = $taquilla->grupo?->monedas_permitidas;
+        $config = app(ConfiguracionEntidadService::class)->obtener('taquilla', $taquilla);
+        $valor = $config['efectiva']['monedas_permitidas']['valor'];
 
-        return $this->intersectarMonedas($bancaMonedas, $grupoMonedas);
-    }
-
-    /**
-     * Calcular intersección de monedas entre dos niveles jerárquicos.
-     * NULL = ambas habilitadas.
-     */
-    private function intersectarMonedas(?array $parent, ?array $child): array
-    {
-        $parentBs = $parent['bs'] ?? true;   // NULL interpretado como true
-        $parentUsd = $parent['usd'] ?? true;
-        $childBs = $child['bs'] ?? true;
-        $childUsd = $child['usd'] ?? true;
+        if (! is_array($valor)) {
+            return ['bs' => true, 'usd' => true];
+        }
 
         return [
-            'bs' => $parentBs && $childBs,
-            'usd' => $parentUsd && $childUsd,
+            'bs' => (bool) ($valor['bs'] ?? true),
+            'usd' => (bool) ($valor['usd'] ?? true),
         ];
     }
 
@@ -188,15 +181,8 @@ class ApuestaService
             $montoCentavos = (int) round($monto * 100);
 
             foreach ($objetivos as [$tipo, $id, $query]) {
-                $limite = (clone $query)->where('moneda', $moneda)->first();
-
-                // Simetría con la venta: solo se incrementó si el límite tenía
-                // máximo. Un límite sin máximo (o al que se le quitó) nunca
-                // sumó, así que la anulación tampoco debe restar.
-                if ($limite === null || $limite->limite_maximo === null) {
-                    continue;
-                }
-
+                // S9: la reversión no depende del límite actual — la venta se
+                // acumuló siempre y la anulación resta siempre (piso 0).
                 $this->contadores->revertir($tipo, $id, $juegoId, $moneda, $montoCentavos);
             }
         }
@@ -238,9 +224,11 @@ class ApuestaService
             foreach ($objetivos as [$tipo, $id, $query]) {
                 $limite = (clone $query)->where('moneda', $moneda)->first();
 
-                if ($limite === null || $limite->limite_maximo === null) {
-                    continue;
-                }
+                // S9: se acumula siempre en todos los niveles; el límite solo
+                // decide si la venta cabe (sin máximo = siempre permitida).
+                $maximoCentavos = ($limite !== null && $limite->limite_maximo !== null)
+                    ? (int) round((float) $limite->limite_maximo * 100)
+                    : null;
 
                 $resultado = $this->contadores->evaluarYRegistrar(
                     $tipo,
@@ -248,7 +236,7 @@ class ApuestaService
                     $juegoId,
                     $moneda,
                     $montoCentavos,
-                    (int) round((float) $limite->limite_maximo * 100),
+                    $maximoCentavos,
                 );
 
                 if (! $resultado->esPermitido()) {
@@ -291,46 +279,48 @@ class ApuestaService
 
     /**
      * Resolver vigencia efectiva de premios para una taquilla.
-     * Cascada: taquilla.vigencia_premios → grupo.vigencia_premios → banca.vigencia_premios → null.
+     *
+     * S2/D-04: ceiling nearest-override sobre la cadena completa
+     * super → master → banca → grupo (la configuración de niveles superiores
+     * ahora sí aplica a la venta de sus descendientes).
      *
      * @return int|null Días de vigencia. null = nunca expira.
      */
     public function getEffectiveVigencia(int $taquillaId): ?int
     {
-        $taquilla = Taquilla::with('grupo.banca')
-            ->find($taquillaId);
+        $taquilla = Taquilla::find($taquillaId);
 
         if (! $taquilla) {
             return null;
         }
 
-        // COALESCE: taquilla → grupo → banca
-        return $taquilla->vigencia_premios
-            ?? $taquilla->grupo?->vigencia_premios
-            ?? $taquilla->grupo?->banca?->vigencia_premios
-            ?? null;
+        $config = app(ConfiguracionEntidadService::class)->obtener('taquilla', $taquilla);
+        $valor = $config['efectiva']['vigencia_premios']['valor'];
+
+        return $valor === null ? null : (int) $valor;
     }
 
     /**
      * Resolver la ventana de eliminación efectiva (en minutos) para una taquilla.
-     * Cascada: taquilla.tiempo_eliminacion → grupo.tiempo_eliminacion → banca.tiempo_eliminacion → 5.
+     *
+     * S2/D-04: ceiling nearest-override sobre la cadena completa
+     * super → master → banca → grupo → agencia → taquilla (el tiempo de la
+     * agencia ahora aplica a las anulaciones de sus taquillas).
      *
      * @return int Minutos de la ventana. Default del sistema: 5.
      */
     public function getEffectiveTiempoEliminacion(int $taquillaId): int
     {
-        $taquilla = Taquilla::with('grupo.banca')
-            ->find($taquillaId);
+        $taquilla = Taquilla::find($taquillaId);
 
         if (! $taquilla) {
             return 5;
         }
 
-        // COALESCE: taquilla → grupo → banca → default 5
-        return $taquilla->tiempo_eliminacion
-            ?? $taquilla->grupo?->tiempo_eliminacion
-            ?? $taquilla->grupo?->banca?->tiempo_eliminacion
-            ?? 5;
+        $config = app(ConfiguracionEntidadService::class)->obtener('taquilla', $taquilla);
+        $valor = $config['efectiva']['tiempo_eliminacion']['valor'];
+
+        return $valor === null ? 5 : (int) $valor;
     }
 
     /**

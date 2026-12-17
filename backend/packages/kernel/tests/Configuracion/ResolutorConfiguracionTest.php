@@ -117,35 +117,10 @@ final class ResolutorConfiguracionTest extends TestCase
         );
     }
 
-    public function test_piso_de_limite_minimo(): void
-    {
-        $padre = $this->nodo(Nivel::Banca, [
-            ParametroConfiguracion::LimiteMinimo->value => 10,
-        ]);
-
-        $hijo = $this->nodo(Nivel::Grupo);
-
-        $this->assertTrue(
-            $this->resolutor->validarOverride(
-                [$padre, $hijo],
-                ParametroConfiguracion::LimiteMinimo,
-                15,
-            )->esPermitido(),
-        );
-
-        $this->assertFalse(
-            $this->resolutor->validarOverride(
-                [$padre, $hijo],
-                ParametroConfiguracion::LimiteMinimo,
-                9,
-            )->esPermitido(),
-        );
-    }
-
-    public function test_max_ventas_global_es_techo_del_padre(): void
+    public function test_vigencia_global_es_techo_del_padre(): void
     {
         $padre = $this->nodo(Nivel::Master, [
-            ParametroConfiguracion::MaxVentasTotales->value => 90,
+            ParametroConfiguracion::VigenciaPremios->value => 90,
         ]);
 
         $hijo = $this->nodo(Nivel::Banca);
@@ -153,7 +128,7 @@ final class ResolutorConfiguracionTest extends TestCase
         $this->assertTrue(
             $this->resolutor->validarOverride(
                 [$padre, $hijo],
-                ParametroConfiguracion::MaxVentasTotales,
+                ParametroConfiguracion::VigenciaPremios,
                 80,
             )->esPermitido(),
         );
@@ -161,7 +136,7 @@ final class ResolutorConfiguracionTest extends TestCase
         $this->assertFalse(
             $this->resolutor->validarOverride(
                 [$padre, $hijo],
-                ParametroConfiguracion::MaxVentasTotales,
+                ParametroConfiguracion::VigenciaPremios,
                 100,
             )->esPermitido(),
         );

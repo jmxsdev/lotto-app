@@ -12,11 +12,7 @@ final class CatalogoConfiguracion
         return match ($parametro) {
             ParametroConfiguracion::MonedasPermitidas => ModoHerencia::Subset,
             ParametroConfiguracion::VigenciaPremios,
-            ParametroConfiguracion::TiempoEliminacion,
-            ParametroConfiguracion::MaxVentasTotales,
-            ParametroConfiguracion::LimiteMaximo,
-            ParametroConfiguracion::LimiteTiempo => ModoHerencia::Techo,
-            ParametroConfiguracion::LimiteMinimo => ModoHerencia::Piso,
+            ParametroConfiguracion::TiempoEliminacion => ModoHerencia::Techo,
         };
     }
 
