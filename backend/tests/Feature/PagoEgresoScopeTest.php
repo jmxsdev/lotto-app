@@ -47,6 +47,10 @@ class PagoEgresoScopeTest extends TestCase
      */
     private function jerarquia(?int $masterId = null): array
     {
+        // Sin master explícito, la jerarquía cuelga de un árbol ajeno: toda
+        // banca tiene master.
+        $masterId ??= $this->masterAjenoId();
+
         $banca = Banca::factory()->create(['master_id' => $masterId]);
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
         $taquilla = Taquilla::factory()->create(['grupo_id' => $grupo->id]);

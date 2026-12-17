@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\Agencia;
-use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Taquilla;
 use App\Models\User;
@@ -15,7 +14,7 @@ class AgenciasBackfill extends Command
         {--force : Ejecutar sin confirmación en producción}
         {--dry-run : Mostrar qué haría sin escribir en la base de datos}';
 
-    protected $description = 'Crea 1 local (agencia) por grupo y vincula taquillas/usuarios y masters (idempotente)';
+    protected $description = 'Crea 1 local (agencia) por grupo y vincula taquillas/usuarios (idempotente)';
 
     public function handle(): int
     {
@@ -32,8 +31,6 @@ class AgenciasBackfill extends Command
             'taquillas_skipped' => 0,
             'usuarios_asignados' => 0,
             'usuarios_skipped' => 0,
-            'bancas_master_asignadas' => 0,
-            'bancas_master_skipped' => 0,
         ];
 
         $super = User::query()->role('super_master')->orderBy('id')->first();
@@ -116,43 +113,16 @@ class AgenciasBackfill extends Command
             }
         }
 
-        // 3. bancas.master_id desde created_by (solo si el creador es rol master)
-        $bancasSinMaster = Banca::query()
-            ->whereNull('master_id')
-            ->whereNotNull('created_by')
-            ->get();
-
-        foreach ($bancasSinMaster as $banca) {
-            $creador = User::find($banca->created_by);
-            $masterId = $creador?->master_entity_id;
-
-            if (! $creador || ! $creador->hasRole('master') || $masterId === null) {
-                $counts['bancas_master_skipped']++;
-
-                continue;
-            }
-
-            if ($dryRun) {
-                $this->line("[dry-run] Asignaría master {$masterId} a la banca {$banca->id}");
-                $counts['bancas_master_asignadas']++;
-
-                continue;
-            }
-
-            $banca->update(['master_id' => $masterId]);
-            $counts['bancas_master_asignadas']++;
-            $this->line("Asignado master {$masterId} a la banca {$banca->id}");
-        }
+        // Toda banca tiene master (`bancas.master_id` NOT NULL): no queda
+        // ninguna sección que asigne masters a bancas.
 
         $this->info(sprintf(
-            'Backfill completado: %d agencias creadas, %d taquillas asignadas (%d ya tenían), %d usuarios asignados (%d ya tenían), %d bancas con master (%d sin creador master).',
+            'Backfill completado: %d agencias creadas, %d taquillas asignadas (%d ya tenían), %d usuarios asignados (%d ya tenían).',
             $counts['agencias_creadas'],
             $counts['taquillas_asignadas'],
             $counts['taquillas_skipped'],
             $counts['usuarios_asignados'],
             $counts['usuarios_skipped'],
-            $counts['bancas_master_asignadas'],
-            $counts['bancas_master_skipped'],
         ));
 
         return self::SUCCESS;

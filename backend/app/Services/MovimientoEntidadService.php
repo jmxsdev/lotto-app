@@ -46,10 +46,14 @@ final class MovimientoEntidadService
         private readonly RecontadorContadoresService $recontador,
     ) {}
 
-    public function moverBanca(Banca $banca, ?int $nuevoMasterId): void
+    /**
+     * Mueve una banca a otro master. Toda banca tiene master: no existe el
+     * destino nulo.
+     */
+    public function moverBanca(Banca $banca, int $nuevoMasterId): void
     {
         $this->ejecutar('banca', $banca, ['master_id' => $nuevoMasterId], function () use ($banca, $nuevoMasterId): void {
-            if ($nuevoMasterId !== null && Master::find($nuevoMasterId) === null) {
+            if (Master::find($nuevoMasterId) === null) {
                 abort(422, 'El master destino no existe.');
             }
 

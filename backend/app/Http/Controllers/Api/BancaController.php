@@ -19,6 +19,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class BancaController extends Controller
 {
@@ -69,6 +70,8 @@ class BancaController extends Controller
             return response()->json(['message' => 'No puedes crear bancas.'], 403);
         }
 
+        $creadorEsMaster = $authUser->hasRole('master');
+
         $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'required|string|unique:bancas,code',
@@ -79,7 +82,11 @@ class BancaController extends Controller
             'monedas_permitidas.usd' => 'boolean',
             'vigencia_premios' => 'nullable|integer|min:1',
             'tiempo_eliminacion' => 'nullable|integer|min:1|max:120',
-            'master_id' => ['nullable', 'exists:masters,id'],
+            // Toda banca tiene master: el creador que no es master debe
+            // indicar uno; el creador master queda con su propia entidad.
+            'master_id' => $creadorEsMaster
+                ? ['nullable', 'exists:masters,id']
+                : ['required', 'exists:masters,id'],
             'rif' => 'nullable|string|max:20',
             'email' => 'nullable|email',
             'telefono' => 'nullable|string|max:30',
@@ -95,11 +102,22 @@ class BancaController extends Controller
             'reason_text' => 'nullable|string|max:500',
         ]);
 
+        // Si el creador es un master, la banca queda administrada por su
+        // entidad master; si no, se usa el master_id del request. Un creador
+        // master sin entidad asociada se rechaza con 422 antes de escribir.
+        $masterId = $creadorEsMaster ? $authUser->master_entity_id : $request->master_id;
+
+        if ($masterId === null) {
+            throw ValidationException::withMessages([
+                'master_id' => 'El creador no tiene una entidad master asociada.',
+            ]);
+        }
+
         $banca = null;
         $user = null;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($request, $authUser, &$banca, &$user, $reason, $reasonText) {
+        DB::transaction(function () use ($request, $authUser, &$banca, &$user, $reason, $reasonText, $masterId) {
             $banca = Banca::create([
                 'name' => $request->name,
                 'code' => $request->code,
@@ -109,11 +127,7 @@ class BancaController extends Controller
                 'tiempo_eliminacion' => $request->tiempo_eliminacion ?? null,
                 'active' => $request->active ?? true,
                 'created_by' => $authUser->id,
-                // Si el creador es un master, la banca queda administrada por su
-                // entidad master; si no, se usa el master_id del request.
-                'master_id' => $authUser->hasRole('master')
-                    ? $authUser->master_entity_id
-                    : ($request->master_id ?? null),
+                'master_id' => $masterId,
                 'rif' => $request->rif,
                 'email' => $request->email,
                 'telefono' => $request->telefono,
@@ -229,7 +243,9 @@ class BancaController extends Controller
                 'monedas_permitidas.usd' => 'boolean',
                 'vigencia_premios' => 'nullable|integer|min:1',
                 'tiempo_eliminacion' => 'nullable|integer|min:1|max:120',
-                'master_id' => ['nullable', 'exists:masters,id'],
+                // Desvincular desaparece: presente y nulo → 422; omitido → la
+                // banca conserva su master.
+                'master_id' => ['sometimes', 'required', 'exists:masters,id'],
                 'rif' => 'nullable|string|max:20',
                 'email' => 'nullable|email',
                 'telefono' => 'nullable|string|max:30',
@@ -247,13 +263,14 @@ class BancaController extends Controller
 
         // El cambio de master es un movimiento de entidad: el servicio valida
         // destino/configuración/ventas y recalcula contadores en la MISMA
-        // transacción que el resto del update.
+        // transacción que el resto del update. La validación ya rechazó el
+        // destino nulo, así que aquí solo llega un master destino o nada.
         $nuevoMasterId = null;
         $moverMaster = false;
 
         if (array_key_exists('master_id', $data)) {
-            $nuevoMasterId = $data['master_id'] !== null ? (int) $data['master_id'] : null;
-            $moverMaster = ($banca->master_id !== null ? (int) $banca->master_id : null) !== $nuevoMasterId;
+            $nuevoMasterId = (int) $data['master_id'];
+            $moverMaster = (int) $banca->master_id !== $nuevoMasterId;
             unset($data['master_id']);
         }
 
@@ -262,7 +279,7 @@ class BancaController extends Controller
             $auditedKeys = [];
 
             if ($moverMaster) {
-                $this->movimientos->moverBanca($banca, $nuevoMasterId);
+                $this->movimientos->moverBanca($banca, (int) $nuevoMasterId);
                 $auditedKeys = array_keys($banca->getChanges());
             }
 

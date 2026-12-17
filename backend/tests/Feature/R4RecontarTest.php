@@ -210,6 +210,7 @@ final class R4RecontarTest extends TestCase
 
         // Otra rama con contador manipulado: el recuento scoped no la toca.
         $otraBanca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Intacta',
             'code' => 'BT-INT',
             'active' => true,

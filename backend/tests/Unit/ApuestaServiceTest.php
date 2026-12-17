@@ -118,7 +118,7 @@ class ApuestaServiceTest extends TestCase
 
     private function crearTaquillaConLimite($juego, $limiteMinimo)
     {
-        $banca = Banca::create(['name' => 'Test', 'code' => 'TST']);
+        $banca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Test', 'code' => 'TST']);
         $grupo = Grupo::create(['name' => 'Test', 'code' => 'TST', 'banca_id' => $banca->id]);
         $taquilla = Taquilla::create(['name' => 'Test', 'code' => 'TST', 'grupo_id' => $grupo->id, 'active' => true]);
 
@@ -261,6 +261,7 @@ class ApuestaServiceTest extends TestCase
     public function test_get_effective_monedas_banca_restringe_usd()
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca',
             'code' => 'TBM1',
             'monedas_permitidas' => ['bs' => true, 'usd' => false],
@@ -291,6 +292,7 @@ class ApuestaServiceTest extends TestCase
     public function test_get_effective_monedas_grupo_puede_ser_mas_restrictivo()
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca 2',
             'code' => 'TBM2',
             'monedas_permitidas' => ['bs' => true, 'usd' => true],
@@ -322,6 +324,7 @@ class ApuestaServiceTest extends TestCase
     public function test_get_effective_limit_cascade_taquilla_sobre_grupo()
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca Limits',
             'code' => 'TBL1',
             'active' => true,
@@ -382,6 +385,7 @@ class ApuestaServiceTest extends TestCase
     public function test_get_effective_limit_fallback_to_banca()
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca Fallback',
             'code' => 'TBF1',
             'active' => true,
@@ -423,6 +427,7 @@ class ApuestaServiceTest extends TestCase
     public function test_vigencia_taquilla_prevalece_sobre_grupo_y_banca()
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca Vigencia',
             'code' => 'TBV1',
             'vigencia_premios' => 60,
@@ -452,6 +457,7 @@ class ApuestaServiceTest extends TestCase
     public function test_vigencia_hereda_de_grupo_cuando_taquilla_no_configurada()
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca Vigencia 2',
             'code' => 'TBV2',
             'vigencia_premios' => 90,
@@ -481,6 +487,7 @@ class ApuestaServiceTest extends TestCase
     public function test_validar_apuesta_mixta_rechazada_si_usd_deshabilitado()
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca Mixta',
             'code' => 'TBMX1',
             'monedas_permitidas' => ['bs' => true, 'usd' => false],

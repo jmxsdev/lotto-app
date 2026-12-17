@@ -27,8 +27,8 @@ use Tests\TestCase;
  *   super_master).
  * - Un master no ve a otros masters en el listado (no tiene banca_id).
  * - El filtro role con un valor inválido → 422.
- * - El super puede desvincular una banca de un master (PUT /bancas/{id} con
- *   master_id null), flujo usado por la página.
+ * - El super NO puede desvincular una banca de un master: `PUT /bancas/{id}`
+ *   con `master_id: null` responde 422 y la banca conserva su master.
  *
  * F2-b: `POST /users role=master` crea, en una sola transacción, el usuario
  * con rol master, su entidad `masters` bajo el super del actor, su operador
@@ -398,22 +398,25 @@ class MastersPanelTest extends TestCase
             ->assertJsonValidationErrors('role');
     }
 
-    public function test_super_desvincula_banca_de_un_master()
+    public function test_super_no_puede_desvincular_banca_de_un_master()
     {
         $master = $this->createMaster('master-desvincula@test.com');
-        $banca = Banca::factory()->create(['master_id' => $this->masterEntityFor($master)->id, 'active' => true]);
+        $masterEntity = $this->masterEntityFor($master);
+        $banca = Banca::factory()->create(['master_id' => $masterEntity->id, 'active' => true]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/bancas/'.$banca->id, ['master_id' => null]);
 
-        $response->assertStatus(200);
-        $this->assertNull($banca->fresh()->master_id);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('master_id');
 
-        // El master ya no muestra esa banca
+        $this->assertSame($masterEntity->id, $banca->fresh()->master_id);
+
+        // El master sigue mostrando esa banca
         $listado = $this->actingAs($this->superUser(), 'sanctum')
             ->getJson('/api/v1/users?role=master');
         $masterJson = collect($listado->json())->firstWhere('email', 'master-desvincula@test.com');
         $this->assertNotNull($masterJson);
-        $this->assertCount(0, $masterJson['bancas']);
+        $this->assertCount(1, $masterJson['bancas']);
     }
 }

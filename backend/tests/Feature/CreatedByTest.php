@@ -115,6 +115,7 @@ class CreatedByTest extends TestCase
             ->postJson('/api/v1/bancas', [
                 'name' => 'Banca CreatedBy',
                 'code' => 'BCBY01',
+                'master_id' => $this->masterIdParaSuper(),
                 'user_name' => 'Usuario Banca CreatedBy',
                 'user_email' => 'banca-createdby@test.com',
                 'user_password' => 'password123',

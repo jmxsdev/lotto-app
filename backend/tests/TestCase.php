@@ -140,4 +140,19 @@ abstract class TestCase extends BaseTestCase
 
         return $master;
     }
+
+    /**
+     * Master de un árbol propio (su super_master es nuevo), para fixtures que
+     * necesitan una banca fuera del alcance de los usuarios sembrados.
+     *
+     * Toda banca tiene master: no existe la banca sin master, así que los
+     * fixtures que antes persistían `master_id` nulo ahora cuelgan de un
+     * árbol ajeno al del actor.
+     */
+    protected function masterAjenoId(): int
+    {
+        return (int) Master::factory()->create([
+            'super_master_id' => SuperMaster::factory(),
+        ])->id;
+    }
 }

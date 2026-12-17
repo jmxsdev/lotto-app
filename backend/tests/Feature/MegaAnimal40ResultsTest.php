@@ -40,6 +40,7 @@ class MegaAnimal40ResultsTest extends TestCase
 
         // El seeder registra el límite default a nivel banca solo si existe una banca.
         Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Demo',
             'code' => 'BANCA-DEMO-MA40',
         ]);

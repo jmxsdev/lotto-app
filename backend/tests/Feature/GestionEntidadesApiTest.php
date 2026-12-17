@@ -76,7 +76,7 @@ class GestionEntidadesApiTest extends TestCase
     private function bancaAjena(): array
     {
         $super = $this->superUser();
-        $banca = Banca::create(['name' => 'Banca Ajena', 'code' => 'BAJ01', 'created_by' => $super->id]);
+        $banca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena', 'code' => 'BAJ01', 'created_by' => $super->id]);
         $grupo = Grupo::create(['name' => 'Grupo Ajeno', 'code' => 'GAJ01', 'banca_id' => $banca->id, 'created_by' => $super->id]);
         $taquilla = Taquilla::create([
             'name' => 'Agencia Ajena',

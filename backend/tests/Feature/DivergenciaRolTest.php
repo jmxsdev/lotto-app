@@ -43,6 +43,7 @@ class DivergenciaRolTest extends TestCase
     private function crearCadena(string $sufijo): array
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Divergencia '.$sufijo,
             'code' => 'BDIV'.$sufijo.uniqid(),
             'active' => true,

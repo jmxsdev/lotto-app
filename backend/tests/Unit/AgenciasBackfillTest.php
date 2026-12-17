@@ -9,6 +9,8 @@ use App\Models\Taquilla;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\TestCase;
 
 class AgenciasBackfillTest extends TestCase
@@ -104,36 +106,19 @@ class AgenciasBackfillTest extends TestCase
         $this->assertDatabaseCount('agencias', 3);
     }
 
-    public function test_master_id_se_asigna_desde_created_by_solo_si_creador_es_master()
+    public function test_salida_no_reporta_bancas_sin_master()
     {
-        $super = User::where('email', 'super@lotto.com')->first();
-        $master = User::where('email', 'master@lotto.com')->first();
-        $master->assignRole('master');
+        $this->crearJerarquiaSinAgencia();
 
-        $masterEntity = $this->masterEntityFor($master);
+        $salida = new BufferedOutput;
+        $exitCode = Artisan::call('agencias:backfill', [], $salida);
 
-        // Banca creada por un master → master_id debe apuntar a la entidad master
-        $bancaMaster = Banca::factory()->create([
-            'name' => 'Banca Master',
-            'code' => 'BM001',
-            'created_by' => $master->id,
-            'master_id' => null,
-        ]);
+        $this->assertSame(0, $exitCode);
 
-        // Banca creada por un super → master_id debe quedar null
-        $bancaSuper = Banca::factory()->create([
-            'name' => 'Banca Super',
-            'code' => 'BS001',
-            'created_by' => $super->id,
-            'master_id' => null,
-        ]);
+        $texto = $salida->fetch();
 
-        $this->artisan('agencias:backfill')->assertSuccessful();
-
-        $bancaMaster->refresh();
-        $bancaSuper->refresh();
-        $this->assertEquals($masterEntity->id, $bancaMaster->master_id);
-        $this->assertNull($bancaSuper->master_id);
+        $this->assertStringNotContainsString('bancas con master', $texto);
+        $this->assertStringNotContainsString('sin creador master', $texto);
     }
 
     public function test_usuarios_rol_no_taquilla_no_reciben_agencia_id()

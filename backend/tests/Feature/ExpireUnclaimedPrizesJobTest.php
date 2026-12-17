@@ -39,6 +39,7 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
     {
         // Jerarquía: banca (60) → grupo (30) → taquilla (null=hereda grupo)
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca ExpJD', 'code' => 'BEXJD',
             'active' => true, 'vigencia_premios' => 60,
         ]);
@@ -121,6 +122,7 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
     public function test_job_no_marca_ticket_dentro_de_vigencia(): void
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca DentroJD', 'code' => 'BDJD',
             'active' => true, 'vigencia_premios' => 60,
         ]);
@@ -174,6 +176,7 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
     public function test_job_es_idempotente(): void
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca IdemJD', 'code' => 'BIJD',
             'active' => true, 'vigencia_premios' => 15,
         ]);
@@ -236,6 +239,7 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
     public function test_grupo_sin_vigencia_nunca_expira(): void
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca NullJD', 'code' => 'BNJD',
             'active' => true, 'vigencia_premios' => null,
         ]);

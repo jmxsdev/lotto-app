@@ -490,6 +490,7 @@ class ApuestaTest extends TestCase
     protected function crearJerarquiaConMonedas(?array $bancaMonedas = null, ?array $grupoMonedas = null): Taquilla
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Test Fase 2',
             'code' => 'BTF2'.uniqid(),
             'monedas_permitidas' => $bancaMonedas,

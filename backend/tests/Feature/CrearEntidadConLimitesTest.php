@@ -70,6 +70,7 @@ class CrearEntidadConLimitesTest extends TestCase
             ->postJson('/api/v1/bancas', [
                 'name' => 'Banca Con Limites',
                 'code' => 'BCL01',
+                'master_id' => $this->masterIdParaSuper(),
                 'user_name' => 'Usuario Banca',
                 'user_email' => 'banca-limites@test.com',
                 'user_password' => 'password123',
@@ -99,6 +100,7 @@ class CrearEntidadConLimitesTest extends TestCase
             ->postJson('/api/v1/bancas', [
                 'name' => 'Banca Sin Limites',
                 'code' => 'BSL01',
+                'master_id' => $this->masterIdParaSuper(),
                 'user_name' => 'Usuario Banca',
                 'user_email' => 'banca-sin-limites@test.com',
                 'user_password' => 'password123',
@@ -118,6 +120,7 @@ class CrearEntidadConLimitesTest extends TestCase
             ->postJson('/api/v1/bancas', [
                 'name' => 'Banca Limite Invalido',
                 'code' => 'BLI01',
+                'master_id' => $this->masterIdParaSuper(),
                 'user_name' => 'Usuario Banca',
                 'user_email' => 'banca-li@test.com',
                 'user_password' => 'password123',

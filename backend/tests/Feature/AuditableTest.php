@@ -27,6 +27,7 @@ class AuditableTest extends TestCase
     public function test_crear_actualizar_y_borrar_generan_eventos_con_actor_scope_diff_y_redaccion(): void
     {
         $bancaId = (int) DB::table('bancas')->insertGetId([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Auditoría',
             'code' => 'AUD-1',
         ]);

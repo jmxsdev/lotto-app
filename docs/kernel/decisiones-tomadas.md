@@ -330,7 +330,15 @@ completa.
 **Consecuencias:** migración a NOT NULL y backfill/reseed;
 `BancaController@store` exige master; `ResolverNodo::paraBanca` no necesita el
 caso incompleto; `BancaMasterIdTest` y fixtures se actualizan.
-**Implementación:** pendiente (F4, con creación de master+operador).
+**Implementación:** hecha. Migración nueva
+`2026_12_17_000001_make_bancas_master_id_not_nullable` (NOT NULL + FK a
+`masters` con `RESTRICT`; `down()` restaura nullable + `SET NULL`; aborta si
+quedan bancas sin master). `BancaController@store` exige master efectivo (422
+sobre `master_id` si el creador master no tiene entidad asociada) y el update
+rechaza `master_id: null` con 422 sin tocar la banca.
+`MovimientoEntidadService::moverBanca` ya no acepta destino nulo;
+`agencias:backfill` perdió la sección que asignaba masters; los fixtures que
+persistían bancas sin master ahora cuelgan de un árbol ajeno al del actor.
 
 ---
 

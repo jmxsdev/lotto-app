@@ -84,6 +84,10 @@ class SuperBancaScopeTest extends TestCase
      */
     private function crearJerarquia(string $prefijo, ?int $masterId = null): array
     {
+        // Sin master explícito, la jerarquía cuelga de un árbol ajeno al del
+        // actor: toda banca tiene master.
+        $masterId ??= $this->masterAjenoId();
+
         $banca = Banca::create([
             'name' => "Banca {$prefijo}",
             'code' => "SB-{$prefijo}",

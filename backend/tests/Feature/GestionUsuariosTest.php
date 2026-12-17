@@ -159,7 +159,7 @@ class GestionUsuariosTest extends TestCase
 
     public function test_banca_no_puede_crear_usuario_para_otra_banca()
     {
-        $otraBanca = Banca::create(['name' => 'Otra Banca', 'code' => 'OB001', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Otra Banca', 'code' => 'OB001', 'created_by' => $this->superUser()->id]);
         $otroGrupo = Grupo::create(['name' => 'Grupo Otra Banca', 'code' => 'GOB01', 'banca_id' => $otraBanca->id, 'created_by' => $this->superUser()->id]);
 
         // Vínculo directo a otra banca
@@ -269,7 +269,7 @@ class GestionUsuariosTest extends TestCase
 
     public function test_index_banca_solo_ve_usuarios_de_su_banca()
     {
-        $otraBanca = Banca::create(['name' => 'Banca Ajena', 'code' => 'BA001', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena', 'code' => 'BA001', 'created_by' => $this->superUser()->id]);
         $usuarioAjeno = User::factory()->create([
             'banca_id' => $otraBanca->id,
         ]);
@@ -330,7 +330,7 @@ class GestionUsuariosTest extends TestCase
 
     public function test_banca_no_puede_eliminar_a_un_par_de_otra_banca()
     {
-        $otraBanca = Banca::create(['name' => 'Banca Par', 'code' => 'BP001', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Par', 'code' => 'BP001', 'created_by' => $this->superUser()->id]);
         $par = User::factory()->create(['banca_id' => $otraBanca->id]);
         $par->assignRole('banca');
 
@@ -370,7 +370,7 @@ class GestionUsuariosTest extends TestCase
 
     public function test_banca_no_puede_actualizar_usuarios_de_otra_banca()
     {
-        $otraBanca = Banca::create(['name' => 'Banca Ajena U', 'code' => 'BAU01', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena U', 'code' => 'BAU01', 'created_by' => $this->superUser()->id]);
         $usuarioAjeno = User::factory()->create([
             'banca_id' => $otraBanca->id,
         ]);

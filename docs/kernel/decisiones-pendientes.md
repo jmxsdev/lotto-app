@@ -98,9 +98,13 @@ pasadas de auditoría y el reajuste R7 de clave por ancestro.
 
 ## Deudas F2/F4
 
-- **Migración `master_id` NOT NULL:** la migración histórica es fresh-only;
-  para una base con datos hay que backfillear entidades/operadores y remapear
-  `bancas.master_id`. En pre-producción se puede reseedear.
+- **Migración `master_id` NOT NULL:** cerrada en código con la migración
+  `2026_12_17_000001_make_bancas_master_id_not_nullable`. Aborta si quedan
+  bancas sin master: en pre-producción se reseedea con
+  `php artisan migrate:fresh --seed`; en una base con datos hay que crear las
+  entidades `masters` y remapear `bancas.master_id` antes de migrar. Follow-up
+  de UI: el botón "desvincular" del panel de masters ahora recibe 422 y hay que
+  retirarlo o cambiarlo por un movimiento de banca.
 - **F2-a (desactivación):** la poda y la reactivación general están decididas.
   Falta la marca de “desactivado por ancestro” vs “desactivado por decisión
   propia” para no revivir hijos que ya estaban inactivos.

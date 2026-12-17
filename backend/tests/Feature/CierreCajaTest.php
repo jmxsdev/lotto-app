@@ -699,7 +699,7 @@ class CierreCajaTest extends TestCase
 
     public function test_banca_no_puede_crear_cierre_de_otra_banca()
     {
-        $otraBanca = Banca::create(['name' => 'Banca Ajena C', 'code' => 'BALC01', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena C', 'code' => 'BALC01', 'created_by' => $this->superUser()->id]);
         $otroGrupo = Grupo::create(['name' => 'Grupo Ajeno C', 'code' => 'OGAC01', 'banca_id' => $otraBanca->id, 'created_by' => $this->superUser()->id]);
         $taquilla = $this->crearTaquilla('TTC03', $otroGrupo->id);
 
@@ -798,7 +798,7 @@ class CierreCajaTest extends TestCase
 
     public function test_show_cierre_fuera_del_alcance_responde_403()
     {
-        $otraBanca = Banca::create(['name' => 'Banca Ajena S', 'code' => 'BALS01', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena S', 'code' => 'BALS01', 'created_by' => $this->superUser()->id]);
         $otroGrupo = Grupo::create(['name' => 'Grupo Ajeno S', 'code' => 'OGAS01', 'banca_id' => $otraBanca->id, 'created_by' => $this->superUser()->id]);
         $taquilla = $this->crearTaquilla('TTC07', $otroGrupo->id);
         $cierre = $this->crearCierre($taquilla);
@@ -999,7 +999,7 @@ class CierreCajaTest extends TestCase
         $response->assertStatus(403);
 
         // Admin (banca) con taquilla de otra banca → 403
-        $otraBanca = Banca::create(['name' => 'Banca Ajena W', 'code' => 'BAW01', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena W', 'code' => 'BAW01', 'created_by' => $this->superUser()->id]);
         $otroGrupo = Grupo::create(['name' => 'Grupo Ajeno W', 'code' => 'OGAW01', 'banca_id' => $otraBanca->id, 'created_by' => $this->superUser()->id]);
         $taquillaFuera = $this->crearTaquilla('TTC21', $otroGrupo->id);
 

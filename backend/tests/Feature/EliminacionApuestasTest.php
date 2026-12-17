@@ -317,7 +317,7 @@ class EliminacionApuestasTest extends TestCase
     {
         $ticket = $this->crearTicketConApuesta(null, 3);
 
-        $otraBanca = Banca::create(['name' => 'Banca Ajena', 'code' => 'BAJENA', 'active' => true]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena', 'code' => 'BAJENA', 'active' => true]);
         $otroGrupo = Grupo::create([
             'name' => 'Grupo Ajeno',
             'code' => 'GAJENO',

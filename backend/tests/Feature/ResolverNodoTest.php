@@ -114,13 +114,6 @@ final class ResolverNodoTest extends TestCase
         $this->assertNull($this->resolver->paraUsuario($user));
     }
 
-    public function test_banca_sin_master_no_tiene_nodo(): void
-    {
-        $banca = Banca::factory()->make(['master_id' => null]);
-
-        $this->assertNull($this->resolver->paraEntidad($banca));
-    }
-
     public function test_grupo_sin_banca_no_tiene_nodo(): void
     {
         $grupo = Grupo::factory()->make(['banca_id' => null]);

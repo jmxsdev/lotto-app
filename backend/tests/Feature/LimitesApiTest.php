@@ -178,7 +178,7 @@ class LimitesApiTest extends TestCase
         $this->crearLimite($juego, ['limite_maximo' => 100]);
 
         // Límite de otra banca (no debe aparecer)
-        $otraBanca = Banca::create(['name' => 'Banca Ajena F', 'code' => 'BAF01', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena F', 'code' => 'BAF01', 'created_by' => $this->superUser()->id]);
         $this->crearLimite($juego, ['entidad_tipo' => 'banca', 'entidad_id' => $otraBanca->id, 'limite_maximo' => 25]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
@@ -196,7 +196,7 @@ class LimitesApiTest extends TestCase
         $juego = $this->juegoNuevo();
 
         // Límite de una banca ajena (la del usuario banca@lotto.com es BT001)
-        $otraBanca = Banca::create(['name' => 'Banca Ajena G', 'code' => 'BAG01', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena G', 'code' => 'BAG01', 'created_by' => $this->superUser()->id]);
         $this->crearLimite($juego, ['entidad_tipo' => 'banca', 'entidad_id' => $otraBanca->id, 'limite_maximo' => 25]);
 
         // El filtro no puede ampliar el alcance: un usuario banca no ve límites de otra banca
@@ -404,7 +404,7 @@ class LimitesApiTest extends TestCase
     public function test_banca_no_puede_eliminar_limite_de_otra_banca()
     {
         $juego = $this->juegoNuevo();
-        $otraBanca = Banca::create(['name' => 'Banca Ajena', 'code' => 'BAL01', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena', 'code' => 'BAL01', 'created_by' => $this->superUser()->id]);
         $limite = $this->crearLimite($juego, ['entidad_tipo' => 'banca', 'entidad_id' => $otraBanca->id]);
 
         $response = $this->actingAs($this->bancaUser(), 'sanctum')

@@ -63,6 +63,7 @@ class AuditoriaPagoLegacyTest extends TestCase
     private function jerarquia(int $vigencia = 30): array
     {
         $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Audit Jobs',
             'code' => 'BAJ',
             'active' => true,

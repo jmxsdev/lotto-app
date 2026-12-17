@@ -278,6 +278,7 @@ class LimitesScopedApiTest extends TestCase
     public function test_limites_banca_no_ve_otra_banca()
     {
         $otraBanca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Ajena',
             'code' => 'BAZ01',
             'created_by' => $this->superUser()->id,
@@ -350,7 +351,7 @@ class LimitesScopedApiTest extends TestCase
     public function test_limites_agencia_taquilla_ajena_matriz_vacia()
     {
         $super = $this->superUser();
-        $otraBanca = Banca::create(['name' => 'Banca Ajena', 'code' => 'BAJ01', 'created_by' => $super->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Ajena', 'code' => 'BAJ01', 'created_by' => $super->id]);
         $otroGrupo = Grupo::create(['name' => 'Grupo Ajeno', 'code' => 'OGJ01', 'banca_id' => $otraBanca->id, 'created_by' => $super->id]);
         $otraAgencia = Agencia::create(['name' => 'Local Ajeno', 'code' => 'LAJ01', 'grupo_id' => $otroGrupo->id, 'created_by' => $super->id]);
         $taquillaAjena = Taquilla::create([
@@ -420,6 +421,7 @@ class LimitesScopedApiTest extends TestCase
 
         // Banca ajena (sin master): fuera del alcance del master
         $bancaAjena = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Ajena M',
             'code' => 'BAM01',
             'created_by' => $this->superUser()->id,
@@ -474,6 +476,7 @@ class LimitesScopedApiTest extends TestCase
 
         // Grupo de OTRA banca: fuera del alcance del rol banca
         $otraBanca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Ajena',
             'code' => 'BAZ01',
             'created_by' => $this->superUser()->id,
@@ -517,6 +520,7 @@ class LimitesScopedApiTest extends TestCase
 
         // Agencia de otro grupo (de otra banca): fuera del alcance del rol grupo
         $otraBanca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Ajena',
             'code' => 'BAZ01',
             'created_by' => $this->superUser()->id,
@@ -739,6 +743,7 @@ class LimitesScopedApiTest extends TestCase
 
         // Banca ajena a la del usuario banca
         $otraBanca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Ajena',
             'code' => 'BAJ01',
             'created_by' => $this->superUser()->id,
@@ -919,7 +924,7 @@ class LimitesScopedApiTest extends TestCase
         ]);
 
         // Grupo de OTRA banca (no debe aparecer)
-        $otraBanca = Banca::create(['name' => 'Banca Sur', 'code' => 'BSZ01', 'created_by' => $this->superUser()->id]);
+        $otraBanca = Banca::create(['master_id' => $this->masterAjenoId(), 'name' => 'Banca Sur', 'code' => 'BSZ01', 'created_by' => $this->superUser()->id]);
         Grupo::create(['name' => 'Grupo Sur', 'code' => 'GSZ01', 'banca_id' => $otraBanca->id, 'created_by' => $this->superUser()->id]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
