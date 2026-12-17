@@ -30,7 +30,7 @@ use Tests\TestCase;
  * - El super NO puede desvincular una banca de un master: `PUT /bancas/{id}`
  *   con `master_id: null` responde 422 y la banca conserva su master.
  *
- * F2-b: `POST /users role=master` crea, en una sola transacción, el usuario
+ * `POST /users role=master` crea, en una sola transacción, el usuario
  * con rol master, su entidad `masters` bajo el super del actor, su operador
  * y la auditoría `user.created`. Sin operador activo del actor no hay árbol:
  * el alta queda fail-closed (403).
@@ -121,7 +121,7 @@ class MastersPanelTest extends TestCase
     }
 
     /**
-     * S1 + S5: el alta crea usuario, entidad `masters`, operador y auditoría
+     * El alta crea usuario, entidad `masters`, operador y auditoría
      * en una sola transacción, y el master aparece en el listado del super.
      */
     public function test_super_con_entidad_crea_master_con_entidad_operador_y_auditoria(): void
@@ -186,7 +186,7 @@ class MastersPanelTest extends TestCase
     }
 
     /**
-     * S4: si la auditoría falla, no queda usuario, ni entidad, ni operador,
+     * Si la auditoría falla, no queda usuario, ni entidad, ni operador,
      * ni evento `user.created`.
      */
     public function test_post_users_master_rolls_back_total_si_falla_la_auditoria(): void
@@ -215,7 +215,7 @@ class MastersPanelTest extends TestCase
     }
 
     /**
-     * S2: sin operador activo el super no tiene árbol y el alta queda 403.
+     * Sin operador activo el super no tiene árbol y el alta queda 403.
      */
     public function test_super_sin_entidad_no_puede_crear_master(): void
     {
@@ -238,7 +238,7 @@ class MastersPanelTest extends TestCase
     }
 
     /**
-     * S1: el destino se deriva del actor; un `super_master_id` en el payload
+     * El destino se deriva del actor; un `super_master_id` en el payload
      * se ignora y la entidad queda bajo el super del actor.
      */
     public function test_payload_con_super_master_id_ajeno_se_ignora(): void
@@ -267,7 +267,7 @@ class MastersPanelTest extends TestCase
     }
 
     /**
-     * S3: un master no lleva vínculos `*_id` en `users`; su vínculo es el
+     * Un master no lleva vínculos `*_id` en `users`; su vínculo es el
      * operador.
      */
     public function test_post_users_master_con_banca_id_devuelve_422_sin_filas(): void
@@ -293,7 +293,7 @@ class MastersPanelTest extends TestCase
     }
 
     /**
-     * S3: el email único sigue rechazándose con 422 y sin filas nuevas.
+     * El email único sigue rechazándose con 422 y sin filas nuevas.
      */
     public function test_post_users_master_con_email_duplicado_devuelve_422_sin_filas_nuevas(): void
     {
