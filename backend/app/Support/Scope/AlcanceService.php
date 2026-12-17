@@ -23,6 +23,8 @@ use Lotto\Kernel\Jerarquia\Domain\NodoId;
 use Lotto\Kernel\Jerarquia\Domain\NodoJerarquico;
 use Lotto\Kernel\Jerarquia\Domain\PoliticaAlcance;
 use Lotto\Kernel\Jerarquia\Domain\Recurso;
+use Lotto\KernelLaravel\Persistencia\ResolverActor;
+use Lotto\KernelLaravel\Persistencia\ResolverNodo;
 
 /**
  * Única implementación del recorrido jerárquico de alcance (issue #85).

@@ -10,7 +10,6 @@ use App\Models\Operador;
 use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
-use App\Support\Scope\ResolverActor;
 use Database\Seeders\EntidadesRaizSeeder;
 use Database\Seeders\OperadoresSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -18,6 +17,7 @@ use Database\Seeders\UsersSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Lotto\Kernel\Identidad\Domain\Nivel;
 use Lotto\Kernel\Jerarquia\Domain\Alcance;
+use Lotto\KernelLaravel\Persistencia\ResolverActor;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 

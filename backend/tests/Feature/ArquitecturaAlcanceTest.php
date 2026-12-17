@@ -55,18 +55,19 @@ class ArquitecturaAlcanceTest extends TestCase
     ];
 
     /**
-     * Resolvers Eloquent permitidos: la fachada y su propia definición.
+     * Resolvers Eloquent permitidos dentro de `app/`: solo la fachada.
+     *
+     * Las definiciones viven en el paquete `lotto/kernel-laravel`
+     * (`Lotto\KernelLaravel\Persistencia`), fuera de este escaneo.
      *
      * @var array<string, array<int, string>>
      */
     private const ARCHIVOS_CON_RESOLVERS = [
         'ResolverActor' => [
             'app/Support/Scope/AlcanceService.php',
-            'app/Support/Scope/ResolverActor.php',
         ],
         'ResolverNodo' => [
             'app/Support/Scope/AlcanceService.php',
-            'app/Support/Scope/ResolverNodo.php',
         ],
     ];
 

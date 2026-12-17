@@ -9,7 +9,6 @@ use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Taquilla;
 use App\Models\User;
-use App\Support\Scope\ResolverNodo;
 use Database\Seeders\EntidadesRaizSeeder;
 use Database\Seeders\OperadoresSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -19,6 +18,7 @@ use Lotto\Kernel\Identidad\Domain\Nivel;
 use Lotto\Kernel\Identidad\Domain\Rol;
 use Lotto\Kernel\Jerarquia\Domain\NodoId;
 use Lotto\Kernel\Jerarquia\Domain\NodoJerarquico;
+use Lotto\KernelLaravel\Persistencia\ResolverNodo;
 use Tests\TestCase;
 
 final class ResolverNodoTest extends TestCase

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Support\Scope;
+namespace Lotto\KernelLaravel\Persistencia;
 
 use App\Models\Agencia;
 use App\Models\Banca;
