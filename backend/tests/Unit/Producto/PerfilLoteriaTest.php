@@ -24,7 +24,7 @@ final class PerfilLoteriaTest extends TestCase
         $this->assertCount(28, $perfil->matriz->capacidadesDe('banca'));
         $this->assertCount(24, $perfil->matriz->capacidadesDe('grupo'));
         $this->assertCount(21, $perfil->matriz->capacidadesDe('agencia'));
-        $this->assertCount(15, $perfil->matriz->capacidadesDe('taquilla'));
+        $this->assertCount(14, $perfil->matriz->capacidadesDe('taquilla'));
     }
 
     public function test_agencia_gestiona_limites_y_taquilla_no(): void

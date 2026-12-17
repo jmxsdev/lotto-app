@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\AuditValidationException;
 use App\Exceptions\AuditWriteException;
+use App\Exceptions\ClaveCierreInvalidaException;
 use App\Http\Controllers\Controller;
 use App\Models\CierreCaja;
 use App\Models\Taquilla;
@@ -66,6 +67,15 @@ class CierreController extends Controller
             // La auditoría tiene su propio render (422 motivo inválido / 500
             // fallo de escritura); no debe caer en el 422 genérico de negocio.
             throw $e;
+        } catch (ClaveCierreInvalidaException $e) {
+            if ($e->motivo === ClaveCierreInvalidaException::LOCKOUT) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'bloqueada_hasta' => $e->bloqueadaHasta?->format('c'),
+                ], 423);
+            }
+
+            return response()->json(['message' => $e->getMessage()], 422);
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

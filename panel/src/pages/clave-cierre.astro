@@ -10,7 +10,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
     </div>
     <div id="content"><div class="loading">Cargando...</div></div>
     <div class="card" id="clave-card" style="display:none">
-      <p class="hint">La clave operativa pertenece a tu entidad. El re-cierre usa la clave propia de cada taquilla; si operas una taquilla, esta es la clave que se valida. Usa un PIN numérico de 4 a 8 dígitos.</p>
+      <p class="hint">La clave operativa pertenece a tu entidad. El re-cierre de una taquilla usa la clave activa del ancestro más cercano (agencia, grupo, banca, master o super_master); la taquilla no configura clave. Usa un PIN numérico de 4 a 8 dígitos.</p>
       <form id="clave-form" novalidate>
         <div class="field" id="actual-field" style="display:none">
           <label>Clave actual</label>

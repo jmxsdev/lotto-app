@@ -9,6 +9,7 @@ use App\Audit\AuditRecorder;
 use App\Audit\AuditScopeResolver;
 use App\Exceptions\AuditValidationException;
 use App\Exceptions\AuditWriteException;
+use App\Exceptions\ClaveCierreInvalidaException;
 use App\Models\Apuesta;
 use App\Models\CierreCaja;
 use App\Models\ExchangeRate;
@@ -75,12 +76,12 @@ class CierreService
      *
      * Un cierre por día calendario (AD-2/AD-3): si ya existe el cierre de hoy
      * (fecha_fin ∈ [startOfDay, +1d) en America/Caracas), el llamado es un
-     * RE-CIERRE: exige la clave propia de la taquilla (no heredable); el
-     * fallback legacy por usuario se conserva solo mientras se migra
-     * y actualiza la misma fila (extiende fecha_fin a now(), recalcula desde
-     * el fecha_inicio ORIGINAL, refresca arqueo/desglose y registra
-     * reclosed_by/reclosed_at; fecha_inicio y created_by quedan intactos).
-     * La clave nunca se persiste ni se expone.
+     * RE-CIERRE: exige la clave activa del ancestro más cercano de la taquilla
+     * (agencia → grupo → banca → master → super_master). La taquilla no tiene
+     * clave propia. La validación actualiza la misma fila (extiende fecha_fin
+     * a now(), recalcula desde el fecha_inicio ORIGINAL, refresca
+     * arqueo/desglose y registra reclosed_by/reclosed_at; fecha_inicio y
+     * created_by quedan intactos). La clave nunca se persiste ni se expone.
      *
      * Auditoría (WU-5a): la creación emite `cierre.created` P1 best-effort;
      * el re-cierre emite `cierre.reclosed` P0 fail-closed con before/after y
@@ -104,7 +105,33 @@ class CierreService
         ?string $reasonCode = null,
         ?string $reasonText = null,
     ): array {
-        return DB::transaction(function () use ($taquillaId, $userId, $arqueoBs, $arqueoUsd, $clave, $reasonCode, $reasonText) {
+        // La validación de clave (y sus intentos/lockout) corre FUERA de la
+        // transacción del cierre: si el cierre revierte, el intento fallido
+        // debe persistir igualmente.
+        $cierreHoyPrevio = $this->resolveCierreHoy($taquillaId);
+        $validacion = null;
+
+        if ($cierreHoyPrevio !== null) {
+            try {
+                if ($clave === null || $clave === '') {
+                    throw new ClaveCierreInvalidaException(
+                        ClaveCierreInvalidaException::SIN_CLAVE,
+                        null,
+                        null,
+                        null,
+                        'La clave de cierre es obligatoria para re-cerrar el día.',
+                    );
+                }
+
+                $validacion = $this->validarClaveCierre($taquillaId, $clave, User::find($userId));
+            } catch (ClaveCierreInvalidaException $e) {
+                $this->auditarFalloClave($taquillaId, $e);
+
+                throw $e;
+            }
+        }
+
+        return DB::transaction(function () use ($taquillaId, $userId, $arqueoBs, $arqueoUsd, $reasonCode, $reasonText, $validacion) {
             $tasa = $this->resolverTasa();
             $fechaFin = now();
 
@@ -117,11 +144,15 @@ class CierreService
             // Re-cierre del día (AD-3): actualiza la fila dentro de la misma
             // transacción; la clave se valida ANTES de tocar la fila.
             if ($cierreHoy) {
-                if ($clave === null || $clave === '') {
-                    throw new \RuntimeException('La clave de cierre es obligatoria para re-cerrar el día.');
+                if ($validacion === null) {
+                    // Otro proceso creó el cierre del día después de la
+                    // pre-validación: se pide reintentar para validar la clave
+                    // y persistir los intentos fuera de esta transacción.
+                    throw new \RuntimeException('El cierre del día cambió durante la operación; vuelve a intentarlo.');
                 }
 
-                $this->validarClaveCierre($taquillaId, $clave, User::find($userId));
+                $claveEntidadTipo = (string) ($validacion['origen']['tipo'] ?? '');
+                $claveEntidadId = (int) ($validacion['origen']['id'] ?? 0);
 
                 $totales = $this->calcularTotales($taquillaId, $cierreHoy->fecha_inicio, $fechaFin);
                 $before = $this->auditSnapshot($cierreHoy);
@@ -144,10 +175,30 @@ class CierreService
                     scope: $scope,
                     before: $before,
                     after: $this->auditSnapshot($cierre),
-                    context: ['reclosed' => true, 'reclosed_by' => $userId],
+                    context: [
+                        'reclosed' => true,
+                        'reclosed_by' => $userId,
+                        'taquilla_id' => $taquillaId,
+                        'clave_entidad_tipo' => $claveEntidadTipo,
+                        'clave_entidad_id' => $claveEntidadId,
+                    ],
                 ))->withReason($reason, $reasonText);
 
                 $this->recorder->critical(AuditAction::CierreReclosed, $evento);
+
+                // P1 best-effort: la validación de la clave del ancestro queda
+                // auditada con la taquilla cerrada y el dueño de la clave.
+                $this->recorder->record(AuditAction::ClaveOperativaValidated, new AuditEventData(
+                    action: AuditAction::ClaveOperativaValidated,
+                    entityType: 'clave_operativa',
+                    entityId: $claveEntidadId > 0 ? $claveEntidadId : $taquillaId,
+                    scope: $scope,
+                    context: [
+                        'taquilla_id' => $taquillaId,
+                        'clave_entidad_tipo' => $claveEntidadTipo,
+                        'clave_entidad_id' => $claveEntidadId,
+                    ],
+                ));
 
                 return ['cierre' => $cierre, 'reclosed' => true];
             }
@@ -171,12 +222,45 @@ class CierreService
                 scope: $scope,
                 before: null,
                 after: $this->auditSnapshot($cierre),
-                context: ['reclosed' => false],
+                context: ['reclosed' => false, 'taquilla_id' => $taquillaId],
             ))->withReason($reason, $reasonText);
 
             $this->recorder->bestEffort(AuditAction::CierreCreated, $evento);
 
             return ['cierre' => $cierre, 'reclosed' => false];
+        });
+    }
+
+    /**
+     * Audita un fallo de validación de clave del cierre. Se ejecuta fuera de
+     * la transacción que revierte para que el intento quede registrado.
+     */
+    private function auditarFalloClave(int $taquillaId, ClaveCierreInvalidaException $e): void
+    {
+        $taquilla = Taquilla::find($taquillaId);
+        $scope = $taquilla !== null ? $this->scopeResolver->forModel($taquilla) : null;
+
+        $action = $e->motivo === ClaveCierreInvalidaException::LOCKOUT
+            ? AuditAction::ClaveOperativaBlocked
+            : AuditAction::ClaveOperativaValidationFailed;
+
+        // Fail-closed: el fallo de clave debe quedar auditado. Si la
+        // evidencia no se puede persistir, la operación responde 500 en
+        // lugar de ocultar el fallo.
+        DB::transaction(function () use ($action, $e, $taquillaId, $scope): void {
+            $this->recorder->critical($action, new AuditEventData(
+                action: $action,
+                entityType: 'clave_operativa',
+                entityId: $e->claveEntidadId ?? $taquillaId,
+                scope: $scope,
+                context: [
+                    'taquilla_id' => $taquillaId,
+                    'motivo' => $e->motivo,
+                    'clave_entidad_tipo' => $e->claveEntidadTipo,
+                    'clave_entidad_id' => $e->claveEntidadId,
+                    'bloqueada_hasta' => $e->bloqueadaHasta?->format('c'),
+                ],
+            ));
         });
     }
 
@@ -257,16 +341,17 @@ class CierreService
     }
 
     /**
-     * Valida la clave de cierre contra la clave propia de la taquilla.
+     * Valida la clave de cierre contra el ancestro más cercano con clave
+     * activa (agencia → grupo → banca → master → super_master) en el árbol de
+     * la taquilla. No se usan claves legacy de usuarios.
      *
-     * D-12: la clave no es heredable. No se consultan claves legacy de
-     * usuarios, banca, master ni super_master. Sin clave propia activa, el
-     * re-cierre falla.
+     * @return array{valida: true, origen: array{tipo: string, id: int}}
      *
-     * @throws \RuntimeException si la taquilla no existe, no tiene clave
-     *                           propia o la clave no coincide
+     * @throws \RuntimeException si la taquilla no existe
+     * @throws ClaveCierreInvalidaException si no hay clave, es incorrecta o
+     *                                      el actor está bloqueado
      */
-    public function validarClaveCierre(int $taquillaId, string $clave, ?User $actor = null): void
+    public function validarClaveCierre(int $taquillaId, string $clave, ?User $actor = null): array
     {
         $taquilla = Taquilla::find($taquillaId);
 
@@ -275,17 +360,18 @@ class CierreService
         }
 
         if ($actor === null) {
-            throw new \RuntimeException('No hay una clave de cierre configurada para esta taquilla.');
+            throw new ClaveCierreInvalidaException(
+                ClaveCierreInvalidaException::SIN_CLAVE,
+                null,
+                null,
+                null,
+                'No hay una clave de cierre configurada para esta taquilla ni sus ancestros.',
+            );
         }
 
         $entidad = new EntidadRef('taquilla', (int) $taquilla->id);
-        $propia = $this->clavesOperativas->efectiva($entidad, TipoClave::CierreCaja);
 
-        if ($propia === null) {
-            throw new \RuntimeException('No hay una clave de cierre configurada para esta taquilla.');
-        }
-
-        $this->clavesOperativas->validar($entidad, TipoClave::CierreCaja, $clave, $actor);
+        return $this->clavesOperativas->validarParaCierre($entidad, TipoClave::CierreCaja, $clave, $actor);
     }
 
     /**

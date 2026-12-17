@@ -120,6 +120,10 @@ class ClaveCierreController extends Controller
             abort(422, 'El usuario no tiene una entidad asociada.');
         }
 
+        if ((string) $operador->entidad_tipo === 'taquilla') {
+            abort(403, 'La taquilla usa la clave de su entidad superior; no configura clave.');
+        }
+
         $modelo = $operador->entidad;
 
         if ($modelo === null) {

@@ -239,7 +239,7 @@ class DivergenciaRolTest extends TestCase
     {
         [$banca, , $taquilla] = $this->crearCadena('CC');
 
-        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
 
         app(CierreService::class)->validarClaveCierre($taquilla->id, '123456', User::where('email', 'super@lotto.com')->firstOrFail());
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ClaveCierreInvalidaException;
 use App\Models\Apuesta;
 use App\Models\AuditEvent;
 use App\Models\Banca;
@@ -109,7 +110,7 @@ class ClaveCierreTest extends TestCase
         return Taquilla::where('code', 'TT001')->first();
     }
 
-    private function configurarClaveEntidad(User $user, string $clave): ClaveOperativa
+    private function configurarClaveDeUsuario(User $user, string $clave): ClaveOperativa
     {
         $operador = $user->operador;
         $this->assertNotNull($operador, 'El usuario de prueba debe tener un operador activo.');
@@ -171,7 +172,7 @@ class ClaveCierreTest extends TestCase
     public function test_hash_no_se_serializa_en_las_respuestas()
     {
         $user = $this->bancaUser();
-        $this->configurarClaveEntidad($user, '123456');
+        $this->configurarClaveDeUsuario($user, '123456');
 
         // GET /user (auth:sanctum): el payload no incluye el hash
         $this->actingAs($user, 'sanctum')
@@ -200,7 +201,7 @@ class ClaveCierreTest extends TestCase
     public function test_cambio_con_clave_actual_correcta_actualiza_la_clave()
     {
         $user = $this->bancaUser();
-        $this->configurarClaveEntidad($user, '123456');
+        $this->configurarClaveDeUsuario($user, '123456');
 
         $response = $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/usuarios/clave-cierre', [
@@ -221,7 +222,7 @@ class ClaveCierreTest extends TestCase
     public function test_cambio_con_clave_actual_incorrecta_responde_422_y_no_cambia()
     {
         $user = $this->bancaUser();
-        $this->configurarClaveEntidad($user, '123456');
+        $this->configurarClaveDeUsuario($user, '123456');
 
         $response = $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/usuarios/clave-cierre', [
@@ -242,7 +243,7 @@ class ClaveCierreTest extends TestCase
     public function test_cambio_sin_clave_actual_responde_422()
     {
         $user = $this->bancaUser();
-        $this->configurarClaveEntidad($user, '123456');
+        $this->configurarClaveDeUsuario($user, '123456');
 
         $response = $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/usuarios/clave-cierre', [
@@ -314,7 +315,7 @@ class ClaveCierreTest extends TestCase
     public function test_cambio_emite_clave_operativa_updated_con_motivo_sin_exponer_la_clave()
     {
         $actor = $this->bancaUser();
-        $this->configurarClaveEntidad($actor, '123456');
+        $this->configurarClaveDeUsuario($actor, '123456');
 
         $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/usuarios/clave-cierre', [
@@ -343,7 +344,7 @@ class ClaveCierreTest extends TestCase
     public function test_cambio_hace_rollback_si_falla_la_auditoria()
     {
         $actor = $this->bancaUser();
-        $this->configurarClaveEntidad($actor, '123456');
+        $this->configurarClaveDeUsuario($actor, '123456');
 
         $hashAnterior = $this->claveEntidad($actor)->hash;
 
@@ -426,7 +427,7 @@ class ClaveCierreTest extends TestCase
             ->assertStatus(200)
             ->assertExactJson(['clave_configurada' => false]);
 
-        $this->configurarClaveEntidad($user, '123456');
+        $this->configurarClaveDeUsuario($user, '123456');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/usuarios/clave-cierre')
@@ -436,10 +437,10 @@ class ClaveCierreTest extends TestCase
     }
 
     // ==================================================
-    // Roles: cada entidad gestiona su propia clave
+    // Roles: gestión self-only; la taquilla no configura clave
     // ==================================================
 
-    public function test_todos_los_roles_con_entidad_pueden_gestionar_su_clave()
+    public function test_los_roles_con_entidad_gestionan_su_clave_y_la_taquilla_no()
     {
         $actores = [
             $this->superUser(),
@@ -447,7 +448,6 @@ class ClaveCierreTest extends TestCase
             $this->bancaUser(),
             $this->grupoUser(),
             $this->agenciaUser(),
-            $this->taquillaUser(),
         ];
 
         foreach ($actores as $actor) {
@@ -455,6 +455,10 @@ class ClaveCierreTest extends TestCase
                 ->getJson('/api/v1/usuarios/clave-cierre')
                 ->assertStatus(200);
         }
+
+        $this->actingAs($this->taquillaUser(), 'sanctum')
+            ->getJson('/api/v1/usuarios/clave-cierre')
+            ->assertStatus(403);
     }
 
     public function test_usuario_sin_permiso_ni_entidad_recibe_403()
@@ -487,13 +491,14 @@ class ClaveCierreTest extends TestCase
     }
 
     // ==================================================
-    // Re-cierre usando el endpoint que usa el panel
+    // Re-cierre usando la fachada del panel
     // ==================================================
 
-    public function test_la_taquilla_configura_su_clave_en_la_fachada_y_re_cierra_con_ella()
+    public function test_la_banca_configura_su_clave_en_la_fachada_y_la_taquilla_re_cierra_con_ella()
     {
         // DEMO01 está activa y tiene MAC/fingerprint para verify.mac.
-        $actor = User::where('email', 'demo@lotto.com')->firstOrFail();
+        $taquillaActor = User::where('email', 'demo@lotto.com')->firstOrFail();
+        $bancaActor = $this->bancaUser();
         $taquilla = Taquilla::where('code', 'DEMO01')->firstOrFail();
 
         $headers = [
@@ -529,27 +534,35 @@ class ClaveCierreTest extends TestCase
             'created_by' => $this->superUser()->id,
         ]);
 
-        // La fachada del panel configura la clave de la entidad del operador
-        // (la taquilla) y queda auditada.
-        $this->actingAs($actor, 'sanctum')
+        // La banca configura la clave de su entidad desde la fachada.
+        $this->actingAs($bancaActor, 'sanctum')
             ->putJson('/api/v1/usuarios/clave-cierre', [
                 'clave_nueva' => '4321',
                 'reason_code' => 'business_decision',
             ])
             ->assertStatus(200);
 
-        $this->assertTrue(Hash::check('4321', $this->claveEntidad($actor)->hash));
+        $this->assertTrue(Hash::check('4321', $this->claveEntidad($bancaActor)->hash));
+
+        // La taquilla no puede configurar clave desde la fachada.
+        $this->actingAs($taquillaActor, 'sanctum')
+            ->withHeaders($headers)
+            ->putJson('/api/v1/usuarios/clave-cierre', [
+                'clave_nueva' => '9999',
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(403);
 
         // Primer cierre del día: no pide clave.
-        $primero = $this->actingAs($actor, 'sanctum')
+        $primero = $this->actingAs($taquillaActor, 'sanctum')
             ->withHeaders($headers)
             ->postJson('/api/v1/cierre');
 
         $primero->assertStatus(201)
             ->assertJsonPath('reclosed', false);
 
-        // Re-cierre: valida la clave propia de la taquilla configurada en la fachada.
-        $segundo = $this->actingAs($actor, 'sanctum')
+        // Re-cierre: valida la clave del ancestro (banca) configurada en la fachada.
+        $segundo = $this->actingAs($taquillaActor, 'sanctum')
             ->withHeaders($headers)
             ->postJson('/api/v1/cierre', [
                 'clave_cierre' => '4321',
@@ -561,7 +574,7 @@ class ClaveCierreTest extends TestCase
     }
 
     // ==================================================
-    // CierreService::validarClaveCierre — clave propia de la taquilla
+    // CierreService::validarClaveCierre — ancestro más cercano
     // ==================================================
 
     private function servicio(): CierreService
@@ -569,10 +582,10 @@ class ClaveCierreTest extends TestCase
         return app(CierreService::class);
     }
 
-    public function test_validar_clave_acepta_clave_propia_de_la_taquilla()
+    public function test_validar_clave_acepta_clave_del_ancestro_mas_cercano()
     {
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
 
         $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
         $this->addToAssertionCount(1);
@@ -581,49 +594,125 @@ class ClaveCierreTest extends TestCase
     public function test_validar_clave_rechaza_clave_incorrecta()
     {
         $taquilla = $this->taquillaSeeded();
-        $this->configurarClaveTaquilla($taquilla, '123456');
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
 
         $this->expectException(RuntimeException::class);
 
         $this->servicio()->validarClaveCierre($taquilla->id, '999999', $this->superUser());
     }
 
-    public function test_validar_clave_no_hereda_claves_legacy_de_usuarios()
+    public function test_validar_clave_usa_el_ancestro_mas_cercano()
     {
         $taquilla = $this->taquillaSeeded();
+        $this->configurarClaveCierreAncestro($taquilla, '111111', 'cierre_caja', 'banca');
+        $this->configurarClaveCierreAncestro($taquilla, '222222', 'cierre_caja', 'grupo');
 
-        // Claves legacy en toda la cadena: no deben usarse para la taquilla.
-        $this->configurarClaveEntidad($this->bancaUser(), '123456');
-        $this->configurarClaveEntidad($this->masterUser(), '654321');
-        $this->configurarClaveEntidad($this->superUser(), '1111');
+        $this->servicio()->validarClaveCierre($taquilla->id, '222222', $this->superUser());
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('No hay una clave de cierre configurada para esta taquilla.');
-
-        $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
+        try {
+            $this->servicio()->validarClaveCierre($taquilla->id, '111111', $this->superUser());
+            $this->fail('La clave de la banca no debe ganar si el grupo tiene clave.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('Clave incorrecta', $e->getMessage());
+        }
     }
 
-    public function test_validar_clave_rechaza_clave_de_otra_taquilla()
+    public function test_validar_clave_usa_super_master_si_no_hay_clave_mas_cercana()
     {
         $taquilla = $this->taquillaSeeded();
-        $otra = Taquilla::create([
-            'name' => 'Taquilla Otra Clave',
-            'code' => 'TT098',
-            'grupo_id' => $taquilla->grupo_id,
-            'active' => true,
-        ]);
+        $this->configurarClaveCierreAncestro($taquilla, '333333', 'cierre_caja', 'super_master');
 
-        $this->configurarClaveTaquilla($taquilla, '123456');
-        $this->configurarClaveTaquilla($otra, '555555');
+        $this->servicio()->validarClaveCierre($taquilla->id, '333333', $this->superUser());
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_validar_clave_no_usa_claves_legacy_de_usuarios()
+    {
+        $taquilla = $this->taquillaSeeded();
+
+        // Claves legacy en users.clave_cierre: no participan del cierre.
+        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
+        $this->masterUser()->update(['clave_cierre' => Hash::make('654321')]);
+        $this->superUser()->update(['clave_cierre' => Hash::make('1111')]);
+
+        try {
+            $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
+            $this->fail('Las claves legacy de usuarios no deben validar el cierre.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('ni sus ancestros', $e->getMessage());
+        }
+
+        // La clave operativa de la banca sí participa.
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
+
+        $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_validar_clave_rechaza_clave_de_otro_arbol()
+    {
+        $taquilla = $this->taquillaSeeded();
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
+
+        $otraBanca = Banca::create([
+            'name' => 'Banca Otra Clave',
+            'code' => 'BTOC01',
+            'created_by' => $this->superUser()->id,
+            'master_id' => $this->masterEntityFor($this->masterUser())->id,
+        ]);
+        $this->configurarClaveEntidad('banca', (int) $otraBanca->id, '555555');
 
         try {
             $this->servicio()->validarClaveCierre($taquilla->id, '555555', $this->superUser());
-            $this->fail('La clave de otra taquilla no debe validar.');
+            $this->fail('La clave de otra banca no debe validar.');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('Clave incorrecta', $e->getMessage());
         }
 
         $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_el_lockout_es_por_taquilla_y_no_por_la_clave_de_la_banca()
+    {
+        $taquilla = $this->taquillaSeeded();
+        $otra = Taquilla::create([
+            'name' => 'Taquilla Lockout',
+            'code' => 'TTLOC01',
+            'grupo_id' => $taquilla->grupo_id,
+            'active' => true,
+        ]);
+
+        $this->configurarClaveCierreAncestro($taquilla, '123456');
+
+        $actor = $this->superUser();
+
+        for ($intento = 1; $intento <= 4; $intento++) {
+            try {
+                $this->servicio()->validarClaveCierre($taquilla->id, '999999', $actor);
+            } catch (RuntimeException) {
+                // fallo esperado
+            }
+        }
+
+        try {
+            $this->servicio()->validarClaveCierre($taquilla->id, '999999', $actor);
+            $this->fail('El quinto fallo debe bloquear la taquilla.');
+        } catch (ClaveCierreInvalidaException $e) {
+            $this->assertSame(ClaveCierreInvalidaException::LOCKOUT, $e->motivo);
+            $this->assertSame('banca', $e->claveEntidadTipo);
+        }
+
+        $this->assertDatabaseHas('intentos_clave_operativa', [
+            'user_id' => $actor->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
+            'tipo' => 'cierre_caja',
+            'intentos_fallidos' => 5,
+        ]);
+
+        // La otra taquilla de la misma banca sigue operable: el lockout es por taquilla.
+        $this->servicio()->validarClaveCierre($otra->id, '123456', $actor);
         $this->addToAssertionCount(1);
     }
 }

@@ -91,7 +91,7 @@ rama:
 
 - **A1:** clave operativa con motivo obligatorio y auditoría fail-closed
   (`clave_operativa.updated/reset/deactivated/validated/validation_failed/blocked`).
-- **A2:** `CierreService` solo valida la clave propia de la taquilla; los tests
+- **A2:** `CierreService` dejó de usar claves legacy de usuarios (superado por R7: clave del ancestro); los tests
   de cierre se migraron a `configurarClaveTaquilla()` y ya no usan
   `users.clave_cierre`.
 - **A3:** la cascada B ajusta también los overrides legacy de banca/grupo/taquilla.
@@ -130,6 +130,34 @@ que se corrigieron en el mismo lote:
 - **R6 cobertura:** tests de reset/rollback, lockout, dominio puro de clave,
   sync desde una BD con permisos viejos y target movido de subárbol.
 
+## 9. Tercera pasada — clave de cierre por ancestro (2026-12-12)
+
+La regla de R1/R5 era la opuesta a la de negocio: la taquilla no debe tener
+clave propia. Se reajustó:
+
+- la taquilla no configura, resetea ni desactiva claves;
+- el cierre resuelve la clave del ancestro más cercano
+  (agencia → grupo → banca → master → super_master);
+- el lockout se cuenta por actor + taquilla + tipo, aunque la clave sea de la
+  banca;
+- `cierre.reclosed` y los eventos de validación registran `taquilla_id` y
+  `clave_entidad_tipo/id`;
+- `manage_clave_cierre` se retira de taquilla (matriz 14);
+- migración transaccional de claves de taquilla a ancestros; si el destino tiene una fila inactiva, se reactiva y actualiza el hash (no-op en BD nueva).
+
+Tests nuevos/actualizados: `ResolutorClaveEfectivaTest`, `ClaveCierreTest`,
+`ClaveOperativaApiTest`, `CierreCajaTest`, `AuditoriaCierreTest`,
+`MigrateTaquillaClavesTest`.
+
+Ajustes de la revisión posterior:
+
+- La validación de clave del cierre corre **antes** de la transacción para que
+  los intentos/lockout no se reviertan con el rollback del cierre; hay test
+  HTTP del 423.
+- La migración es transaccional y reactiva/actualiza una fila inactiva del
+  destino en lugar de insertar (evita el choque con el unique).
+- El fallo de clave se audita fail-closed en su propia transacción.
+
 ## Estado final
 
 - Primer run: `1889 tests`, `9 errors`, `65 failures`.
@@ -144,6 +172,11 @@ que se corrigieron en el mismo lote:
   `12,287 assertions`, 0 fallos**; kernel **`118/118`**; panel build verde.
 - Run final con R3 en altas: **`1916/1916 tests`, `12,310 assertions`, 0 fallos**;
   kernel **`118/118`**; panel build verde.
+- Run final con R7 (clave por ancestro): **`1921/1921 tests`,
+  `12,333 assertions`, 0 fallos**; kernel **`121/121`**; panel build verde.
+- Run final con los ajustes de revisión (upsert de migración, 423 HTTP y
+  auditoría fail-closed): **`1924/1924 tests`, `12,356 assertions`, 0 fallos**;
+  kernel **`121/121`**; panel build verde.
 
 ## Lección de fixture
 
