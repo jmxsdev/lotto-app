@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Middleware;
+namespace Lotto\KernelLaravel\Dispositivo;
 
 use App\Models\Taquilla;
 use App\Services\ActivacionEfectivaService;
