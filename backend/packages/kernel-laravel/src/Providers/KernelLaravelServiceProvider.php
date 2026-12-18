@@ -4,6 +4,7 @@ namespace Lotto\KernelLaravel\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use Lotto\KernelLaravel\Console\ProvisionSuperMasterCommand;
+use Lotto\KernelLaravel\Console\ProvisionSystemAdminCommand;
 
 final class KernelLaravelServiceProvider extends ServiceProvider
 {
@@ -23,6 +24,7 @@ final class KernelLaravelServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 ProvisionSuperMasterCommand::class,
+                ProvisionSystemAdminCommand::class,
             ]);
         }
     }
