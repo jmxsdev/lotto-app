@@ -14,6 +14,7 @@ queda implementar, diferir o verificar.
 | **F4** | F2-01, F2-a, F2-b |
 | **F4b** | Adaptadores Laravel del kernel (`kernel-laravel`): persistencia, auth, auditoría, dispositivo — ver [`phase-4b.md`](phase-4b.md). No incluye provisioning (F5d/5e) |
 | **F5** | Invariantes pendientes 5a–5e: rol inmutable, operador único activo, aislamiento de super_master, provisioning por CLI, system_admin — ver [`phase-5.md`](phase-5.md) |
+| **F6** | Cierre técnico: retiro de proyecciones legacy, roles de BD, extracción del cierre de caja al kernel (compartido) y migración a PostgreSQL (compartido) — ver [`phase-6.md`](phase-6.md) |
 | **Proceso** | D-08 gate local; D-09 suite (parte del cierre F3) |
 
 D-02/D-03/D-06 se proponen para F3b. Si se consideran parte de F3, son
