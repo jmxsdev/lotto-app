@@ -38,6 +38,7 @@ de ganancias (D-13) está en
 - [Fase 3 — Alcance puro](phase-3.md)
 - [Fase 3b — Módulos y ajustes de alcance](phase-3b.md)
 - [Fase 4b — Adaptadores Laravel del kernel](phase-4b.md)
+- [Fase 5 — Invariantes de identidad pendientes](phase-5.md)
 
 ## Auditoría de invariantes
 
