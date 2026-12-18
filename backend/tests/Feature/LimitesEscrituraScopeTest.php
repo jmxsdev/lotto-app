@@ -483,4 +483,140 @@ class LimitesEscrituraScopeTest extends TestCase
             'limite_maximo' => 900,
         ]);
     }
+
+    // ==================================================
+    // SUPER_MASTER DE OTRO ÁRBOL → 403
+    // ==================================================
+
+    public function test_super_master_de_otro_arbol_no_puede_crear_limites_para_un_super_master_ajeno(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $superAjeno = $this->superEntityFor($this->superAjenoUser());
+        $juego = $this->juego();
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson('/api/v1/limites/'.$juego->id, [
+                'entidad_tipo' => 'super_master',
+                'entidad_id' => $superAjeno->id,
+                'moneda' => 'bs',
+                'limite_maximo' => 1234,
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes acceso a esta entidad.');
+
+        $this->assertDatabaseMissing('juego_limites', [
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $superAjeno->id,
+        ]);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'game.limits_updated']);
+    }
+
+    public function test_super_master_de_otro_arbol_no_puede_crear_limites_en_lote_con_scope_de_super_master_ajeno(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $superAjeno = $this->superEntityFor($this->superAjenoUser());
+        $juego = $this->juego();
+
+        // Modo scope: la raíz del alcance es el super_master ajeno.
+        $this->actingAs($super, 'sanctum')
+            ->postJson('/api/v1/limites/batch', [
+                'scope' => ['tipo' => 'super_master', 'id' => $superAjeno->id],
+                'limites' => [
+                    [
+                        'juego_id' => $juego->id,
+                        'moneda' => 'bs',
+                        'limite_maximo' => 1234,
+                    ],
+                ],
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes acceso a la entidad raíz del alcance.');
+
+        // Modo legacy: la entidad ajena viaja explícita en el ítem.
+        $this->actingAs($super, 'sanctum')
+            ->postJson('/api/v1/limites/batch', [
+                'limites' => [
+                    [
+                        'juego_id' => $juego->id,
+                        'entidad_tipo' => 'super_master',
+                        'entidad_id' => $superAjeno->id,
+                        'moneda' => 'bs',
+                        'limite_maximo' => 1234,
+                    ],
+                ],
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes acceso a esta entidad.');
+
+        $this->assertDatabaseMissing('juego_limites', [
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $superAjeno->id,
+        ]);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'game.limits_batch_updated']);
+    }
+
+    public function test_super_master_de_otro_arbol_no_puede_eliminar_un_limite_de_super_master_ajeno(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $superAjeno = $this->superEntityFor($this->superAjenoUser());
+
+        $limite = JuegoLimite::create([
+            'juego_id' => $this->juego()->id,
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $superAjeno->id,
+            'moneda' => 'bs',
+            'limite_maximo' => 500,
+        ]);
+
+        $this->actingAs($super, 'sanctum')
+            ->deleteJson('/api/v1/limites/'.$limite->id, [
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes acceso a esta entidad.');
+
+        $this->assertDatabaseHas('juego_limites', [
+            'id' => $limite->id,
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $superAjeno->id,
+        ]);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'game.limit_deleted']);
+    }
+
+    public function test_super_master_crea_limites_para_su_propio_super_master(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $propio = $super->operador->entidad;
+        $juego = $this->juego();
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson('/api/v1/limites/'.$juego->id, [
+                'entidad_tipo' => 'super_master',
+                'entidad_id' => $propio->id,
+                'moneda' => 'bs',
+                'limite_maximo' => 5000,
+            ])
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('juego_limites', [
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $propio->id,
+            'moneda' => 'bs',
+            'limite_maximo' => 5000,
+        ]);
+    }
+
+    /**
+     * Usuario super_master de un árbol distinto al sembrado, con su entidad
+     * raíz y su operador activo.
+     */
+    private function superAjenoUser(): User
+    {
+        return User::factory()->withRole('super_master')->create([
+            'email' => 'super-ajeno@lotto.com',
+        ]);
+    }
 }

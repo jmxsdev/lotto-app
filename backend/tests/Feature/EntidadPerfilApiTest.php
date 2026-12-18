@@ -98,6 +98,65 @@ final class EntidadPerfilApiTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_super_master_de_otro_arbol_no_puede_editar_el_perfil_de_un_super_master_ajeno(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $superAjeno = $this->superEntityFor($this->superAjenoUser());
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson("/api/v1/entidades/super_master/{$superAjeno->id}/perfil", [
+                'contacto' => ['email' => 'ajeno@example.com'],
+                'fiscal' => ['rif' => 'J-87654321-0'],
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes permiso para editar esta entidad.');
+
+        $this->assertDatabaseMissing('perfiles_entidad', [
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $superAjeno->id,
+        ]);
+        $this->assertDatabaseHas('super_masters', [
+            'id' => $superAjeno->id,
+            'name' => $superAjeno->name,
+            'code' => $superAjeno->code,
+        ]);
+        $this->assertDatabaseMissing('audit_events', [
+            'action' => 'entity.profile_updated',
+            'entity_type' => 'super_master',
+            'entity_id' => $superAjeno->id,
+        ]);
+    }
+
+    public function test_super_master_edita_el_perfil_de_su_propio_super_master(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $propio = $super->operador->entidad;
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson("/api/v1/entidades/super_master/{$propio->id}/perfil", [
+                'contacto' => [
+                    'email' => 'super@example.com',
+                    'telefono' => '0414-1234567',
+                    'direccion' => 'Av. Principal',
+                    'estado' => 'Zulia',
+                    'municipio' => 'Maracaibo',
+                ],
+                'fiscal' => [
+                    'rif' => 'J-12345678-9',
+                    'razon_social' => 'Super Ejemplo, C.A.',
+                    'pais' => 'VE',
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('perfil.contacto.email', 'super@example.com')
+            ->assertJsonPath('perfil.fiscal.rif', 'J-12345678-9');
+
+        $this->assertDatabaseHas('perfiles_entidad', [
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $propio->id,
+        ]);
+    }
+
     public function test_tipo_de_entidad_desconocido_404(): void
     {
         $master = User::where('email', 'master@lotto.com')->firstOrFail();
@@ -105,5 +164,16 @@ final class EntidadPerfilApiTest extends TestCase
         $this->actingAs($master, 'sanctum')
             ->getJson('/api/v1/entidades/desconocida/1/perfil')
             ->assertStatus(404);
+    }
+
+    /**
+     * Usuario super_master de un árbol distinto al sembrado, con su entidad
+     * raíz y su operador activo.
+     */
+    private function superAjenoUser(): User
+    {
+        return User::factory()->withRole('super_master')->create([
+            'email' => 'super-ajeno@lotto.com',
+        ]);
     }
 }

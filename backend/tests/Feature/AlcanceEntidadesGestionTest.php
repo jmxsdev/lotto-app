@@ -146,6 +146,40 @@ final class AlcanceEntidadesGestionTest extends TestCase
         $this->assertFalse($this->alcance->puedeGestionar($super, 'agencia', $otraAgencia));
     }
 
+    public function test_super_master_no_gestiona_la_entidad_super_master_de_otro_arbol(): void
+    {
+        $super = $this->user('super@lotto.com');
+        $superAjeno = $this->superEntityFor($this->superAjenoUser());
+
+        $this->assertFalse($this->alcance->puedeGestionar($super, 'super_master', $superAjeno));
+
+        // Control positivo: la raíz de su propio árbol sigue gestionándose.
+        $this->assertTrue($this->alcance->puedeGestionar(
+            $super,
+            'super_master',
+            $super->operador->entidad,
+        ));
+    }
+
+    public function test_super_master_sin_operador_activo_no_gestiona_ninguna_entidad_super_master(): void
+    {
+        $sinArbol = User::factory()->withRole('super_master')->create([
+            'email' => 'super-sin-arbol@lotto.com',
+        ]);
+
+        $this->assertFalse($this->alcance->puedeGestionar(
+            $sinArbol,
+            'super_master',
+            $this->superEntityFor($this->superAjenoUser()),
+        ));
+
+        $this->assertFalse($this->alcance->puedeGestionar(
+            $sinArbol,
+            'super_master',
+            $this->user('super@lotto.com')->operador->entidad,
+        ));
+    }
+
     public function test_master_gestiona_grupo_y_agencia_de_su_arbol(): void
     {
         $master = $this->user('master@lotto.com');
@@ -157,6 +191,17 @@ final class AlcanceEntidadesGestionTest extends TestCase
     private function user(string $email): User
     {
         return User::where('email', $email)->firstOrFail();
+    }
+
+    /**
+     * Usuario super_master de un árbol distinto al sembrado, con su entidad
+     * raíz y su operador activo.
+     */
+    private function superAjenoUser(): User
+    {
+        return User::factory()->withRole('super_master')->create([
+            'email' => 'super-ajeno@lotto.com',
+        ]);
     }
 
     private function banca(): Banca

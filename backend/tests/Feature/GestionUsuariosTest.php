@@ -423,4 +423,63 @@ class GestionUsuariosTest extends TestCase
 
         $response->assertStatus(403);
     }
+
+    public function test_super_master_de_otro_arbol_no_puede_gestionar_al_usuario_del_super_master_ajeno(): void
+    {
+        $super = $this->superUser();
+        $usuarioAjeno = User::factory()->withRole('super_master')->create([
+            'name' => 'Super Ajeno',
+            'email' => 'super-ajeno@lotto.com',
+        ]);
+        $entidadAjena = $this->superEntityFor($usuarioAjeno);
+
+        // Edición de la ficha del usuario ajeno.
+        $this->actingAs($super, 'sanctum')
+            ->putJson('/api/v1/users/'.$usuarioAjeno->id, ['name' => 'Intento de cambio'])
+            ->assertStatus(403);
+
+        // Reasignación de rol sobre el usuario ajeno.
+        $this->actingAs($super, 'sanctum')
+            ->putJson('/api/v1/users/'.$usuarioAjeno->id, ['role' => 'master'])
+            ->assertStatus(403);
+
+        // Borrado del usuario ajeno.
+        $this->actingAs($super, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$usuarioAjeno->id, ['reason_code' => 'employee_offboarding'])
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $usuarioAjeno->id,
+            'name' => 'Super Ajeno',
+            'email' => 'super-ajeno@lotto.com',
+        ]);
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $usuarioAjeno->id,
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $entidadAjena->id,
+            'active' => true,
+        ]);
+        $this->assertTrue($usuarioAjeno->fresh()->hasRole('super_master'));
+        $this->assertDatabaseMissing('audit_events', [
+            'action' => 'user.updated',
+            'entity_id' => $usuarioAjeno->id,
+        ]);
+        $this->assertDatabaseMissing('audit_events', [
+            'action' => 'user.deleted',
+            'entity_id' => $usuarioAjeno->id,
+        ]);
+    }
+
+    public function test_super_master_de_otro_arbol_no_puede_crear_un_usuario_con_rol_super_master(): void
+    {
+        $super = $this->superUser();
+        $payload = $this->payloadUsuario(['role' => 'super_master']);
+
+        $this->actingAs($super, 'sanctum')
+            ->postJson('/api/v1/users', $payload)
+            ->assertStatus(403);
+
+        $this->assertDatabaseMissing('users', ['email' => $payload['user_email']]);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'user.created']);
+    }
 }

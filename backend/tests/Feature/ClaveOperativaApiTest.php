@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditEvent;
 use App\Models\Banca;
+use App\Models\ClaveOperativa;
 use App\Models\Grupo;
 use App\Models\Taquilla;
 use App\Models\User;
@@ -248,5 +249,85 @@ final class ClaveOperativaApiTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('audit_events', ['action' => 'clave_operativa.blocked']);
+    }
+
+    public function test_super_master_de_otro_arbol_no_puede_gestionar_la_clave_operativa_de_un_super_master_ajeno(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $superAjeno = $this->superEntityFor($this->superAjenoUser());
+
+        $this->configurarClaveEntidad('super_master', (int) $superAjeno->id, '1234');
+
+        $clave = ClaveOperativa::query()
+            ->where('entidad_tipo', 'super_master')
+            ->where('entidad_id', $superAjeno->id)
+            ->where('tipo', 'cierre_caja')
+            ->firstOrFail();
+
+        $hashOriginal = $clave->hash;
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson('/api/v1/entidades/super_master/'.$superAjeno->id.'/clave-operativa', [
+                'clave_nueva' => '9999',
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes permiso para gestionar la clave de esta entidad.');
+
+        $this->actingAs($super, 'sanctum')
+            ->postJson('/api/v1/entidades/super_master/'.$superAjeno->id.'/clave-operativa/reset', [
+                'reason_code' => 'security_incident',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes permiso para gestionar la clave de esta entidad.');
+
+        $this->actingAs($super, 'sanctum')
+            ->patchJson('/api/v1/entidades/super_master/'.$superAjeno->id.'/clave-operativa/desactivar', [
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes permiso para gestionar la clave de esta entidad.');
+
+        $this->assertDatabaseHas('claves_operativas', [
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $superAjeno->id,
+            'tipo' => 'cierre_caja',
+            'activa' => true,
+        ]);
+        $this->assertSame($hashOriginal, $clave->fresh()->hash);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'clave_operativa.updated']);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'clave_operativa.reset']);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'clave_operativa.deactivated']);
+    }
+
+    public function test_super_master_gestiona_la_clave_operativa_de_su_propio_super_master(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $propio = $super->operador->entidad;
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson('/api/v1/entidades/super_master/'.$propio->id.'/clave-operativa', [
+                'clave_nueva' => '1234',
+                'reason_code' => 'business_decision',
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('claves_operativas', [
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $propio->id,
+            'tipo' => 'cierre_caja',
+            'activa' => true,
+        ]);
+    }
+
+    /**
+     * Usuario super_master de un árbol distinto al sembrado, con su entidad
+     * raíz y su operador activo.
+     */
+    private function superAjenoUser(): User
+    {
+        return User::factory()->withRole('super_master')->create([
+            'email' => 'super-ajeno@lotto.com',
+        ]);
     }
 }

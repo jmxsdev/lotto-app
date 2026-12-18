@@ -316,6 +316,56 @@ final class EntidadConfiguracionApiTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_super_master_de_otro_arbol_no_puede_actualizar_la_configuracion_de_un_super_master_ajeno(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $superAjeno = $this->superEntityFor($this->superAjenoUser());
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson("/api/v1/entidades/super_master/{$superAjeno->id}/configuracion", [
+                'valores' => ['tiempo_eliminacion' => 5],
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tienes permiso para configurar esta entidad.');
+
+        $this->assertDatabaseMissing('configuraciones_entidad', [
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $superAjeno->id,
+        ]);
+        $this->assertDatabaseHas('super_masters', [
+            'id' => $superAjeno->id,
+            'name' => $superAjeno->name,
+            'code' => $superAjeno->code,
+        ]);
+        $this->assertDatabaseMissing('audit_events', [
+            'action' => 'entity.config_updated',
+            'entity_type' => 'super_master',
+            'entity_id' => $superAjeno->id,
+        ]);
+    }
+
+    public function test_super_master_actualiza_la_configuracion_de_su_propio_super_master(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $propio = $super->operador->entidad;
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson("/api/v1/entidades/super_master/{$propio->id}/configuracion", [
+                'valores' => ['tiempo_eliminacion' => 5],
+                'reason_code' => 'business_decision',
+            ])
+            ->assertOk()
+            ->assertJsonPath('efectiva.tiempo_eliminacion.valor', 5)
+            ->assertJsonPath('efectiva.tiempo_eliminacion.origen', 'propio');
+
+        $this->assertDatabaseHas('configuraciones_entidad', [
+            'entidad_tipo' => 'super_master',
+            'entidad_id' => $propio->id,
+            'clave' => 'tiempo_eliminacion',
+        ]);
+    }
+
     public function test_tipo_de_entidad_desconocido_404(): void
     {
         $master = User::where('email', 'master@lotto.com')->firstOrFail();
@@ -323,5 +373,16 @@ final class EntidadConfiguracionApiTest extends TestCase
         $this->actingAs($master, 'sanctum')
             ->getJson('/api/v1/entidades/desconocida/1/configuracion')
             ->assertStatus(404);
+    }
+
+    /**
+     * Usuario super_master de un árbol distinto al sembrado, con su entidad
+     * raíz y su operador activo.
+     */
+    private function superAjenoUser(): User
+    {
+        return User::factory()->withRole('super_master')->create([
+            'email' => 'super-ajeno@lotto.com',
+        ]);
     }
 }

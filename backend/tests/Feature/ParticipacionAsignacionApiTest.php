@@ -138,4 +138,41 @@ final class ParticipacionAsignacionApiTest extends TestCase
             ])
             ->assertStatus(422);
     }
+
+    public function test_la_participacion_de_un_super_master_no_se_asigna_desde_otro_arbol(): void
+    {
+        $super = User::where('email', 'super@lotto.com')->firstOrFail();
+        $superAjeno = $this->superEntityFor(User::factory()->withRole('super_master')->create([
+            'email' => 'super-ajeno@lotto.com',
+        ]));
+        $propio = $super->operador->entidad;
+
+        // Un super_master no tiene padre en el árbol: la vía responde el mismo
+        // 422 para el actor ajeno y para el propio, sin mutar.
+        $this->actingAs($super, 'sanctum')
+            ->putJson('/api/v1/participaciones/super_master/'.$superAjeno->id, [
+                'porcentaje' => 10,
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'La entidad no tiene un padre en el árbol.');
+
+        $this->actingAs($super, 'sanctum')
+            ->putJson('/api/v1/participaciones/super_master/'.$propio->id, [
+                'porcentaje' => 10,
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'La entidad no tiene un padre en el árbol.');
+
+        $this->assertDatabaseMissing('participaciones', [
+            'hijo_tipo' => 'super_master',
+            'hijo_id' => $superAjeno->id,
+        ]);
+        $this->assertDatabaseMissing('participaciones', [
+            'hijo_tipo' => 'super_master',
+            'hijo_id' => $propio->id,
+        ]);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'participacion.updated']);
+    }
 }
