@@ -10,8 +10,8 @@ use Database\Seeders\EntidadesRaizSeeder;
 use Database\Seeders\OperadoresSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UsersSeeder;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Lotto\Kernel\Identidad\Domain\Excepcion\EntidadYaTieneOperadorActivo;
 use Tests\TestCase;
 
 /**
@@ -62,7 +62,7 @@ class EntidadesRaizYOperadoresTest extends TestCase
         $super = User::where('email', 'super@lotto.com')->firstOrFail();
         $otro = User::factory()->create();
 
-        $this->expectException(QueryException::class);
+        $this->expectException(EntidadYaTieneOperadorActivo::class);
 
         Operador::create([
             'user_id' => $otro->id,

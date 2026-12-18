@@ -9,6 +9,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Lotto\Kernel\Identidad\Domain\Excepcion\EntidadYaTieneOperadorActivo;
 use Lotto\Kernel\Identidad\Domain\Excepcion\RolInmutable;
 use Lotto\KernelLaravel\Dispositivo\VerifyMac;
 use Spatie\Permission\Exceptions\UnauthorizedException;
@@ -86,6 +87,20 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json([
                 'message' => $e->getMessage(),
                 'errors' => ['role' => [$e->getMessage()]],
+            ], 422);
+        });
+
+        // Una entidad tiene como máximo un operador activo: activar un segundo
+        // operador es un error de dominio, no un reemplazo, y se responde con
+        // la misma forma de error de regla de negocio (422 con
+        // `errors.operador`). Es un resultado esperado, no una falla: no se
+        // registra como error.
+        $exceptions->dontReport(EntidadYaTieneOperadorActivo::class);
+
+        $exceptions->render(function (EntidadYaTieneOperadorActivo $e, Request $request) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => ['operador' => [$e->getMessage()]],
             ], 422);
         });
     })->create();
