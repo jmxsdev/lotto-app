@@ -347,6 +347,156 @@ Suite en paralelo (paratest):
 12. Smoke: `ssh deploy@166.1.88.100 'curl -s -o /dev/null -w "%{http_code}" -H "Accept: application/json" http://127.0.0.1:10000/api/v1/juegos'` → 401
 13. Login real: ver sección de operaciones (demo@lotto.com con el password del seeder, headers `X-Device-Fingerprint`/`X-Device-MAC`)
 
+## Roles de base de datos: aplicación sin DDL, migraciones y solo lectura
+
+Scripts versionados (solo MySQL; la migración a PostgreSQL es una unidad aparte y
+estos scripts no aplican):
+
+- `backend/database/sql/database_user_grants.sql` — grants convergentes de las
+  tres cuentas gestionadas.
+- `backend/database/sql/verify_database_user_grants.sh` — tres modos:
+  `--apply-grants` (aplica los grants), `--check-grant-coverage` (comprueba, solo
+  lectura, que una base existente cumple la matriz) y sin argumentos (verificación
+  completa contra una base desechable).
+
+Qué puede cada cuenta, siempre acotado a la base de la app (nunca `ON *.*`,
+nunca privilegios de servidor como `CREATE`/`DROP DATABASE`):
+
+| Cuenta | Uso | Puede | No puede |
+|---|---|---|---|
+| aplicación | runtime de la app | SELECT/INSERT en toda la base; UPDATE/DELETE por tabla | DDL de cualquier tipo; UPDATE/DELETE sobre `audit_events` |
+| migraciones | despliegues | DDL completo dentro de la base, triggers e índices | crear o eliminar bases de datos; tocar otras bases |
+| solo lectura | analítica y reportes | SELECT en toda la base | cualquier escritura o DDL |
+
+`audit_events` sigue siendo append-only en tres capas (modelo, triggers y
+grants): la cuenta de aplicación solo tiene SELECT/INSERT sobre esa tabla.
+
+### Prerrequisitos
+
+La verificación completa aborta con salida 3 (precondición no cumplida, nunca
+PASS) si falta cualquiera de estos:
+
+- MySQL de test accesible y un cliente: `mysql` en el host, o Docker (el script
+  usa `docker run --network host` con la imagen `mysql:8.4`).
+- `log_bin_trust_function_creators = 1` en el servidor. El contenedor de test
+  arranca en `0`; se sube como administrador
+  (`SET GLOBAL log_bin_trust_function_creators = 1;`) y se restaura al cerrar.
+- PHP con `pdo_mysql` y un backend con dependencias instaladas: `composer install`
+  dentro de `backend/`. Si la copia de trabajo no tiene `backend/vendor` (p. ej.
+  un worktree recién creado), exportá `BACKEND_DIR` apuntando a una copia del
+  backend que sí las tenga; el default es `<repo>/backend`.
+- `backend/.env` presente: la sonda de continuidad usa las credenciales vigentes
+  de la app.
+- Base y cuentas desechables que **no existan** (`DB_DATABASE`, `DB_USERNAME`,
+  `DB_MIGRATIONS_USERNAME`, `DB_READONLY_USERNAME`) y cuenta de retención
+  existente, o `DB_VERIFY_SEED_RETENTION_FIXTURE=1` para crearla como fixture.
+- `DB_ADMIN_USERNAME` / `DB_ADMIN_PASSWORD` (la contraseña puede ir vacía en el
+  MySQL de test local).
+
+Ejemplo de invocación de la verificación completa (reemplazá los valores; las
+contraseñas nunca se versionan):
+
+```bash
+DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=lotto_roles_verify_local \
+DB_USERNAME=lotto_app DB_PASSWORD='<app>' \
+DB_MIGRATIONS_USERNAME=lotto_migrator DB_MIGRATIONS_PASSWORD='<migraciones>' \
+DB_READONLY_USERNAME=lotto_readonly DB_READONLY_PASSWORD='<lectura>' \
+DB_RETENTION_USERNAME=lotto_retention DB_RETENTION_PASSWORD='<retencion>' \
+DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD='' \
+DB_VERIFY_SEED_RETENTION_FIXTURE=1 \
+backend/database/sql/verify_database_user_grants.sh
+```
+
+### Orden de trabajo en cada entorno
+
+1. **Precondición del servidor**: `log_bin_trust_function_creators = 1` (sin ese
+   valor, la migración de las guardas append-only falla con el error 1419).
+2. **Bootstrap administrativo**: si la base es nueva, el administrador la crea
+   (`CREATE DATABASE <db>`). La base tiene que existir antes del paso 3.
+3. **Grants**: `verify_database_user_grants.sh --apply-grants`. Crea las tres
+   cuentas con la matriz y exige `DB_GRANTS_CONFIRM_DATABASE=<db>`.
+4. **Migrar** con la cuenta de migraciones. Si la base está vacía, dos
+   migraciones eliminan tablas creadas en la misma corrida (`comisiones`,
+   `comision_defaults`) y MySQL solo lo permite con `DROP` a nivel de base: el
+   administrador concede ese `DROP ON <db>.*` a la cuenta de migraciones antes de
+   migrar (arranque) y lo revoca el paso 5.
+5. **Re-aplicar grants**: `verify_database_user_grants.sh --apply-grants`. Revoca
+   el arranque del paso 4 (convergencia) y otorga los privilegios por tabla de
+   las tablas nuevas. Es obligatorio después de cada migración.
+6. **Verificar**:
+   - sobre la base del entorno, `verify_database_user_grants.sh
+     --check-grant-coverage` con `DB_GRANTS_CONFIRM_DATABASE=<db>` (solo lectura;
+     sale ≠ 0 si alguna tabla o cuenta quedó fuera de la matriz);
+   - la verificación completa (`verify_database_user_grants.sh` sin argumentos)
+     corre contra una base **desechable que no exista**, con cuentas desechables:
+     no se puede usar la base del entorno, porque el harness la crea, la migra
+     desde cero y la elimina.
+
+### Ventana de mantenimiento, snapshot y recuperación
+
+`--apply-grants` revoca todo lo que las cuentas tengan fuera de la matriz antes
+de volver a otorgarla, y **fija la contraseña de las tres cuentas** al valor de
+las variables de entorno. Consecuencias:
+
+- Ejecutalo solo dentro de una ventana de mantenimiento: entre el `REVOKE` y el
+  `GRANT` las cuentas quedan sin privilegios y, si la corrida se interrumpe, la
+  aplicación se queda sin UPDATE/DELETE hasta que se re-ejecute.
+- Antes de aplicar, el script imprime el snapshot de `SHOW GRANTS` de las tres
+  cuentas. `DB_GRANTS_SNAPSHOT_FILE=<ruta fuera del repo>` lo conserva en disco
+  (permisos 600) para reconstruir los grants a mano si hace falta.
+- **Recuperación**: re-ejecutá el mismo comando con las mismas variables; el
+  script es convergente e idempotente y deja la matriz completa. El snapshot
+  previo es el respaldo si la re-ejecución no se puede completar.
+- Guardas del modo apply: `DB_GRANTS_CONFIRM_DATABASE` (debe ser igual a
+  `DB_DATABASE`, aborta antes de conectarse si no coincide),
+  `DB_GRANTS_ALLOW_NON_LOCAL_HOST=1` (obligatorio si `DB_HOST` no es loopback) y
+  `DB_GRANTS_ROTATE_EXISTING_PASSWORDS=1` (obligatorio si alguna cuenta ya
+  existe; sin ese aviso el script aborta sin cambiar ningún grant).
+
+Consecuencias operativas:
+
+- **Tabla nueva ⇒ re-correr grants.** Los privilegios de UPDATE/DELETE de la
+  aplicación y el DROP de la cuenta de migraciones se otorgan tabla por tabla:
+  una tabla creada después de la última corrida no los tiene hasta volver a
+  aplicar los grants. `--check-grant-coverage` lo detecta y sale ≠ 0.
+- **Base nueva (arranque).** Ver paso 4 del orden de trabajo.
+- **Base de datos completa.** MySQL ata `DROP DATABASE` al privilegio `DROP` de
+  esquema; por eso la cuenta de migraciones recibe `DROP` tabla por tabla y no a
+  nivel de base.
+- **Sin rutinas ni eventos.** Ninguna migración del repositorio crea
+  procedimientos almacenados, funciones ni eventos, así que la cuenta de
+  migraciones no recibe `EXECUTE`, `CREATE ROUTINE`, `ALTER ROUTINE` ni `EVENT`:
+  no puede invocar ni reemplazar objetos administrativos que queden en la base.
+  El procedimiento auxiliar del `.sql` corre con `SQL SECURITY INVOKER` y se
+  elimina al terminar; si una invocación directa del `.sql` falla, hay que
+  ejecutar `DROP PROCEDURE IF EXISTS apply_database_user_grants;` en la base
+  destino.
+
+Rotación de contraseñas: se hace re-corriendo el script de grants con las
+variables vigentes y `DB_GRANTS_ROTATE_EXISTING_PASSWORDS=1`; no hay fallback
+entre cuentas y la contraseña anterior de una cuenta existente es
+irrecuperable (MySQL guarda solo el hash): la configuración de la app se
+actualiza en la misma ventana. Variables involucradas: `DB_HOST`, `DB_DATABASE`,
+`DB_USERNAME`, `DB_PASSWORD`, `DB_MIGRATIONS_USERNAME`,
+`DB_MIGRATIONS_PASSWORD`, `DB_READONLY_USERNAME`, `DB_READONLY_PASSWORD`,
+`DB_RETENTION_USERNAME`, `DB_RETENTION_PASSWORD` y las del administrador que
+aplica (`DB_ADMIN_USERNAME`, `DB_ADMIN_PASSWORD`). Si alguna falta o está
+vacía, el script aborta sin conectarse y sin cambiar ningún grant. Ninguna
+contraseña se versiona: el wrapper las materializa en un temporal fuera del
+repositorio.
+
+Códigos de salida del script: `0` todo en verde (o grants aplicados), `1` falló
+una sonda o no se pudieron aplicar los grants, `2` el contrato de variables o
+una guarda de destino abortó antes de conectarse, `3` precondición no cumplida.
+
+Fuera de estos scripts: la cuenta de retención de auditoría y la cuenta de
+monitoreo existente no se crean, modifican ni revocan aquí. El cableado de
+despliegue (compose, `entrypoint.sh`, `.env`) sigue pendiente de decisión: hoy
+la app y las migraciones comparten credencial, y esta tarea no lo cambia.
+
+**Producción no se toca en esta tarea**: la verificación corre contra una base
+desechable del MySQL de test local.
+
 ## Pendientes conocidos
 
 - **Slice 4** (2026-08-20): monitoreo (prometheus/alertmanager→Telegram/grafana/uptime-kuma en `status.gzuz.dev`), backups restic→R2, reglas de alerta, prueba real Telegram. Requiere: chat_id del bot `lotto_status_bot` y credenciales R2 de Cloudflare.
