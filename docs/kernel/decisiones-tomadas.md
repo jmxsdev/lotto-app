@@ -259,10 +259,13 @@ participación.
 **Decisión:** módulo puro en `Lotto\Kernel\Entidades` con:
 
 - `FichaContacto`: email, teléfono, dirección, estado, municipio.
-- `FichaFiscal`: RIF, razón social, dirección fiscal, país, régimen
-  (campo opcional por ahora; los valores se definen después).
+- `FichaFiscal`: RIF, razón social, dirección fiscal, país y régimen fiscal
+  opcional.
+- `CatalogoFichaFiscal`: catálogo por defecto e inyectable de país (`VE`) y
+  régimen fiscal (`ordinario`, `formal`, `especial`).
 - `PerfilEntidad`: nombre, código, contacto, fiscal.
-- `ValidadorFicha`: RIF, email, teléfono y campos requeridos.
+- `ValidadorFicha`: RIF venezolano con dígito verificador módulo 11, email,
+  teléfono, catálogos fiscales y campos requeridos.
 
 La ficha **no se hereda**: cada entidad tiene la suya. Si se necesitan más
 campos, se agregan al kernel. Los límites por juego no son parte de este módulo;

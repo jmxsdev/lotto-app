@@ -125,8 +125,8 @@ Fiscal:
 - `rif`
 - `razon_social`
 - `direccion_fiscal`
-- `pais`
-- `regimen_fiscal` (opcional)
+- `pais` (`VE` por defecto)
+- `regimen_fiscal` (opcional: `ordinario`, `formal` o `especial`)
 
 ### 5.2 Comportamiento
 

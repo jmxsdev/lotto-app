@@ -50,8 +50,21 @@ final class EntidadPerfilController extends Controller
         }
 
         $validated = $request->validate([
-            'contacto' => 'nullable|array',
-            'fiscal' => 'nullable|array',
+            'contacto' => ['nullable', 'array:email,telefono,direccion,estado,municipio'],
+            'contacto.email' => 'nullable|string',
+            'contacto.telefono' => 'nullable|string',
+            'contacto.direccion' => 'nullable|string',
+            'contacto.estado' => 'nullable|string',
+            'contacto.municipio' => 'nullable|string',
+            'fiscal' => ['nullable', 'array:rif,razon_social,razonSocial,direccion_fiscal,direccionFiscal,pais,regimen_fiscal,regimenFiscal'],
+            'fiscal.rif' => 'nullable|string',
+            'fiscal.razon_social' => 'nullable|string',
+            'fiscal.razonSocial' => 'nullable|string',
+            'fiscal.direccion_fiscal' => 'nullable|string',
+            'fiscal.direccionFiscal' => 'nullable|string',
+            'fiscal.pais' => 'nullable|string',
+            'fiscal.regimen_fiscal' => 'nullable|string',
+            'fiscal.regimenFiscal' => 'nullable|string',
             'reason_code' => ['nullable', Rule::enum(AuditReason::class)],
             'reason_text' => 'nullable|string|max:500',
         ]);
@@ -66,25 +79,74 @@ final class EntidadPerfilController extends Controller
                 $request->user(),
             );
 
-            $reason = isset($validated['reason_code'])
-                ? AuditReason::from($validated['reason_code'])
-                : null;
+            $cambios = $this->cambios($antes['perfil'], $despues['perfil']);
 
-            $event = (new AuditEventData(
-                action: AuditAction::EntityProfileUpdated,
-                entityType: $tipo,
-                entityId: (int) $entidad->getKey(),
-                scope: $this->scopeResolver->forModel($entidad),
-                before: $antes['perfil'],
-                after: $despues['perfil'],
-            ))->withReason($reason, $validated['reason_text'] ?? null);
+            if ($cambios !== []) {
+                $reason = isset($validated['reason_code'])
+                    ? AuditReason::from($validated['reason_code'])
+                    : null;
 
-            $this->recorder->critical(AuditAction::EntityProfileUpdated, $event);
+                $event = (new AuditEventData(
+                    action: AuditAction::EntityProfileUpdated,
+                    entityType: $tipo,
+                    entityId: (int) $entidad->getKey(),
+                    scope: $this->scopeResolver->forModel($entidad),
+                    before: $cambios['before'],
+                    after: $cambios['after'],
+                ))->withReason($reason, $validated['reason_text'] ?? null);
+
+                $this->recorder->critical(AuditAction::EntityProfileUpdated, $event);
+            }
 
             return $despues;
         });
 
         return response()->json($despues);
+    }
+
+    /**
+     * Solo los campos que efectivamente cambiaron, aplanados por campo.
+     * El AuditRedactor enmascara email/teléfono/RIF por nombre de clave.
+     *
+     * @param  array<string, mixed>  $antes
+     * @param  array<string, mixed>  $despues
+     * @return array{before: array<string, mixed>, after: array<string, mixed>}|array{}
+     */
+    private function cambios(array $antes, array $despues): array
+    {
+        $aplanar = static function (array $perfil): array {
+            $plano = [];
+
+            foreach (['contacto', 'fiscal'] as $seccion) {
+                foreach (($perfil[$seccion] ?? []) as $campo => $valor) {
+                    $plano[$campo] = $valor;
+                }
+            }
+
+            $plano['nombre'] = $perfil['nombre'] ?? null;
+            $plano['codigo'] = $perfil['codigo'] ?? null;
+
+            return $plano;
+        };
+
+        $antesPlano = $aplanar($antes);
+        $despuesPlano = $aplanar($despues);
+
+        $before = [];
+        $after = [];
+
+        foreach ($despuesPlano as $campo => $valor) {
+            $anterior = $antesPlano[$campo] ?? null;
+
+            if ($anterior === $valor) {
+                continue;
+            }
+
+            $before[$campo] = $anterior;
+            $after[$campo] = $valor;
+        }
+
+        return $before === [] ? [] : ['before' => $before, 'after' => $after];
     }
 
     private function entidad(string $tipo, int $id): Model

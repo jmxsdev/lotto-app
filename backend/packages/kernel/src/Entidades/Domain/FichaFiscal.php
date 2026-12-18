@@ -5,11 +5,26 @@ namespace Lotto\Kernel\Entidades\Domain;
 /**
  * Ficha fiscal de una entidad.
  *
- * `regimenFiscal` queda como campo opcional; sus valores se definen cuando el
- * otro sistema confirme el contrato (D-11).
+ * `regimenFiscal` es opcional y se valida contra `CatalogoFichaFiscal`.
  */
 final readonly class FichaFiscal
 {
+    /**
+     * Claves aceptadas en snake_case y camelCase.
+     *
+     * @var array<string, true>
+     */
+    private const CAMPOS_VALIDOS = [
+        'rif' => true,
+        'razon_social' => true,
+        'razonSocial' => true,
+        'direccion_fiscal' => true,
+        'direccionFiscal' => true,
+        'pais' => true,
+        'regimen_fiscal' => true,
+        'regimenFiscal' => true,
+    ];
+
     public function __construct(
         public ?string $rif = null,
         public ?string $razonSocial = null,
@@ -23,6 +38,8 @@ final readonly class FichaFiscal
      */
     public static function desde(array $datos): self
     {
+        self::validarDatos($datos);
+
         return new self(
             rif: self::texto($datos['rif'] ?? null),
             razonSocial: self::texto($datos['razon_social'] ?? $datos['razonSocial'] ?? null),
@@ -46,13 +63,31 @@ final readonly class FichaFiscal
         ];
     }
 
-    private static function texto(mixed $valor): ?string
+    /**
+     * @param  array<string, mixed>  $datos
+     */
+    private static function validarDatos(array $datos): void
+    {
+        foreach ($datos as $clave => $valor) {
+            if (! is_string($clave) || ! isset(self::CAMPOS_VALIDOS[$clave])) {
+                throw new \InvalidArgumentException("Campo desconocido en la ficha fiscal: {$clave}");
+            }
+
+            if ($valor !== null && ! is_string($valor)) {
+                throw new \InvalidArgumentException("El campo {$clave} de la ficha fiscal debe ser texto o nulo.");
+            }
+        }
+    }
+
+    private static function texto(?string $valor): ?string
     {
         if ($valor === null) {
             return null;
         }
 
-        $texto = trim((string) $valor);
+        // Solo espacios en blanco visibles: los caracteres de control quedan
+        // para que `ValidadorFicha` los rechace con 422.
+        $texto = trim($valor, " \t\n\r");
 
         return $texto === '' ? null : $texto;
     }
