@@ -459,6 +459,7 @@ class AuditoriaLecturaTest extends TestCase
             'email' => 'master-perm@test.com',
             'password' => bcrypt('password'),
         ]);
+        $this->masterEntityFor($master);
         $super = $this->userWithRole('super_master', ['email' => 'super-perm@test.com']);
 
         $login = $this->withHeaders(['X-Panel' => 'true'])->postJson('/api/v1/login', [

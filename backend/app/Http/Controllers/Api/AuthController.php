@@ -117,6 +117,18 @@ class AuthController extends Controller
                 }
             }
 
+            // Fail-closed: el operador activo es la única fuente del vínculo
+            // usuario → entidad del árbol; sin él no hay ámbito que operar y
+            // no se emite credencial. La fila inexistente y la fila inactiva
+            // son el mismo rechazo: no se filtra el estado del operador a
+            // quien ya autenticó. El principal de sistema es el único usuario
+            // legítimo sin operador, porque su alcance es global.
+            if (! $user->hasRole('system_admin') && ! $user->operador()->exists()) {
+                $this->recordLoginFailed($recorder, $context, $redactor, $user->email, 'no_active_operator');
+
+                return response()->json(['message' => 'Usuario sin operador activo.'], 403);
+            }
+
             $newToken = $user->createToken('taquilla-token');
 
             $loginEvent = $this->authEventData(

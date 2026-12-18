@@ -83,6 +83,7 @@ class AuditoriaAuthTest extends TestCase
     public function test_login_exitoso_registra_actor_scope_y_token_sin_plaintext(): void
     {
         $user = $this->userWithRole('master', ['email' => 'master-audit@test.com']);
+        $this->masterEntityFor($user);
 
         $response = $this->login($user->email, 'password', ['X-Panel' => 'true']);
 
@@ -260,6 +261,7 @@ class AuditoriaAuthTest extends TestCase
     public function test_login_hace_rollback_del_token_si_falla_la_auditoria(): void
     {
         $user = $this->userWithRole('master', ['email' => 'rollback-audit@test.com']);
+        $this->masterEntityFor($user);
 
         self::$failAudit = true;
 

@@ -43,6 +43,7 @@ final class AuthContractTest extends TestCase
     public function test_login_panel_devuelve_token_user_y_role(): void
     {
         $user = User::factory()->withRole('master')->create();
+        $this->masterEntityFor($user);
 
         $response = $this->login($user);
 
@@ -62,6 +63,7 @@ final class AuthContractTest extends TestCase
     public function test_login_super_master_devuelve_permissions_vacio(): void
     {
         $user = User::factory()->withRole('super_master')->create();
+        $this->superEntityFor($user);
 
         $response = $this->login($user);
 

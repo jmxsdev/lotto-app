@@ -137,6 +137,7 @@ class UsuarioRolApiTest extends TestCase
             'email' => 'master-login@test.com',
             'password' => bcrypt('password'),
         ]);
+        $this->masterEntityFor($user);
 
         $response = $this->withHeaders(['X-Panel' => 'true'])
             ->postJson('/api/v1/login', [
