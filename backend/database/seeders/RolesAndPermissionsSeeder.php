@@ -8,9 +8,7 @@ use App\Audit\AuditEventData;
 use App\Audit\AuditRecorder;
 use App\Producto\PerfilLoteria;
 use Illuminate\Database\Seeder;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
+use Lotto\KernelLaravel\Auth\SincronizadorPermisosSpatie;
 
 /**
  * Fuente única del catálogo de permisos por capability (BE-04).
@@ -21,6 +19,10 @@ use Spatie\Permission\PermissionRegistrar;
  * - `syncPermissions` reemplaza la matriz de cada rol (contrato del seeder);
  *   los permisos retirados se borran explícitamente y cualquier permiso de
  *   terceros ajeno al catálogo se tolera (no se destruyen datos).
+ *
+ * La escritura del catálogo la hace el adaptador `SincronizadorPermisosSpatie`
+ * a partir del `PerfilProducto` del kernel; este seeder conserva el catálogo
+ * declarado, la lista de retirados y el evento de auditoría.
  */
 class RolesAndPermissionsSeeder extends Seeder
 {
@@ -54,28 +56,11 @@ class RolesAndPermissionsSeeder extends Seeder
 
     public function run(): void
     {
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-
-        foreach (self::PERMISSIONS as $permission) {
-            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'api']);
-        }
-
-        Permission::query()
-            ->whereIn('name', self::RETIRED_PERMISSIONS)
-            ->where('guard_name', 'api')
-            ->delete();
-
-        foreach (self::MATRIX as $roleName => $permissions) {
-            Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'api'])
-                ->syncPermissions($permissions);
-        }
-
-        // `super_master` sin permisos asignados: el bypass vive en
-        // `AppServiceProvider::boot()` (`Gate::before` acotado al catálogo).
-        Role::firstOrCreate(['name' => 'super_master', 'guard_name' => 'api'])
-            ->syncPermissions([]);
-
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $resumen = app(SincronizadorPermisosSpatie::class)->sincronizar(
+            PerfilLoteria::crear(),
+            'api',
+            self::RETIRED_PERMISSIONS,
+        );
 
         $context = app(AuditContext::class);
         $context->reset();
@@ -88,12 +73,9 @@ class RolesAndPermissionsSeeder extends Seeder
                     action: AuditAction::PermissionCatalogSynced,
                     entityType: 'permission_catalog',
                     context: [
-                        'guard' => 'api',
-                        'permissions' => count(self::PERMISSIONS),
-                        'roles' => array_merge(
-                            array_map('count', self::MATRIX),
-                            ['super_master' => 0],
-                        ),
+                        'guard' => $resumen['guard'],
+                        'permissions' => $resumen['permissions'],
+                        'roles' => $resumen['roles'],
                     ],
                 ),
             );

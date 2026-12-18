@@ -2241,7 +2241,7 @@
         },
         {
             "name": "lotto/kernel",
-            "version": "dev-refactor/kernel-identidad",
+            "version": "dev-factory/auth-adaptadores",
             "dist": {
                 "type": "path",
                 "url": "packages/kernel",
@@ -2274,19 +2274,21 @@
         },
         {
             "name": "lotto/kernel-laravel",
-            "version": "dev-refactor/kernel-identidad",
+            "version": "dev-factory/auth-adaptadores",
             "dist": {
                 "type": "path",
                 "url": "packages/kernel-laravel",
-                "reference": "50c93b1bb460243c4bcdbf8a2d7d82a5c99634d5"
+                "reference": "92d7da10e77791bf2498f5b7e58e2a326bb9ee53"
             },
             "require": {
                 "illuminate/console": "^13.0",
                 "illuminate/contracts": "^13.0",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
+                "laravel/sanctum": "^4.3",
                 "lotto/kernel": "@dev",
-                "php": "^8.3"
+                "php": "^8.3",
+                "spatie/laravel-permission": "^8.3"
             },
             "require-dev": {
                 "phpunit/phpunit": "^12.5"
@@ -9278,5 +9280,5 @@
     "platform-overrides": {
         "php": "8.3.36"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.6.0"
 }
