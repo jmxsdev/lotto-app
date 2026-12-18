@@ -3,6 +3,7 @@
 namespace Lotto\KernelLaravel\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Lotto\KernelLaravel\Console\ProvisionSuperMasterCommand;
 
 final class KernelLaravelServiceProvider extends ServiceProvider
 {
@@ -18,5 +19,11 @@ final class KernelLaravelServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../../database/migrations' => database_path('migrations'),
         ], 'kernel-migrations');
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                ProvisionSuperMasterCommand::class,
+            ]);
+        }
     }
 }
