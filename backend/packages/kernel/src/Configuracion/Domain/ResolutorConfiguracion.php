@@ -55,7 +55,6 @@ final class ResolutorConfiguracion
         }
 
         return match (CatalogoConfiguracion::modo($parametro)) {
-            ModoHerencia::Coalesce => ResultadoConfiguracion::permitido($padre),
             ModoHerencia::Subset => $this->validarSubset($valor, $padre),
             ModoHerencia::Techo => $this->validarTecho($valor, $padre),
             ModoHerencia::Piso => $this->validarPiso($valor, $padre),
