@@ -45,6 +45,17 @@ class CreatedByTest extends TestCase
         return Banca::where('code', 'BT001')->first();
     }
 
+    /**
+     * Banca sin operador dentro del árbol sembrado.
+     */
+    private function bancaNueva(): Banca
+    {
+        return Banca::factory()->create([
+            'master_id' => $this->bancaSeeded()->master_id,
+            'active' => true,
+        ]);
+    }
+
     private function grupoSeeded(): Grupo
     {
         return Grupo::where('code', 'GT001')->first();
@@ -69,7 +80,7 @@ class CreatedByTest extends TestCase
                 'user_email' => 'banca-creada@test.com',
                 'user_password' => 'password123',
                 'role' => 'banca',
-                'banca_id' => $this->bancaSeeded()->id,
+                'banca_id' => $this->bancaNueva()->id,
             ]);
 
         $response->assertStatus(201);
@@ -91,7 +102,7 @@ class CreatedByTest extends TestCase
                 'user_email' => 'payload-ajeno@test.com',
                 'user_password' => 'password123',
                 'role' => 'banca',
-                'banca_id' => $this->bancaSeeded()->id,
+                'banca_id' => $this->bancaNueva()->id,
                 'created_by' => $otro->id,
             ]);
 
@@ -173,11 +184,10 @@ class CreatedByTest extends TestCase
 
         $taquilla = Taquilla::where('code', 'TCBY01')->first();
 
-        $this->assertDatabaseHas('users', [
-            'email' => 'taquilla-createdby@test.com',
-            'taquilla_id' => $taquilla->id,
-            'created_by' => $super->id,
-        ]);
+        $creado = User::where('email', 'taquilla-createdby@test.com')->firstOrFail();
+
+        $this->assertSame($super->id, $creado->created_by);
+        $this->assertSame($taquilla->id, $creado->ambito()->taquillaId());
     }
 
     // ==================================================

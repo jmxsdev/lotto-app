@@ -45,11 +45,6 @@ class Taquilla extends Model
         return $this->belongsTo(Agencia::class);
     }
 
-    public function users()
-    {
-        return $this->hasMany(User::class);
-    }
-
     public function operador(): MorphOne
     {
         return $this->morphOne(Operador::class, 'entidad', 'entidad_tipo', 'entidad_id')

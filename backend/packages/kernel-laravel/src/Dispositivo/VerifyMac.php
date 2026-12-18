@@ -43,15 +43,17 @@ class VerifyMac
             ], 403);
         }
 
-        // Verificar que usuario tenga taquilla asociada
-        if (! $user->taquilla_id) {
+        // Verificar que el usuario opere una taquilla
+        $entidad = $user->operador?->entidad;
+
+        if (! $entidad instanceof Taquilla) {
             return response()->json([
                 'message' => 'Usuario sin taquilla asociada.',
             ], 403);
         }
 
         // Obtener la taquilla del usuario (con su cadena para activación efectiva)
-        $taquilla = Taquilla::with('grupo.banca')->where('id', $user->taquilla_id)->first();
+        $taquilla = Taquilla::with('grupo.banca')->whereKey($entidad->getKey())->first();
 
         if (! $taquilla) {
             return response()->json([

@@ -243,7 +243,13 @@ class AgenciaApiTest extends TestCase
         // se desactiva conservando el registro y su local.
         $this->assertSoftDeleted('taquillas', ['id' => $taquilla->id]);
         $this->assertDatabaseHas('taquillas', ['id' => $taquilla->id, 'agencia_id' => $local->id]);
-        $this->assertDatabaseHas('users', ['id' => $user->id, 'agencia_id' => $local->id, 'active' => false]);
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'active' => false]);
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $user->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
+            'active' => true,
+        ]);
     }
 
     public function test_banca_no_crea_agencia_en_grupo_de_otra_banca()

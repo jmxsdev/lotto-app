@@ -10,9 +10,11 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agencia;
 use App\Models\Grupo;
+use App\Models\User;
 use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
 use App\Support\Scope\AlcanceService;
+use App\Support\Scope\UsuariosPorOperador;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -335,11 +337,17 @@ class AgenciaController extends Controller
         [$reason, $reasonText] = $this->auditReason($request);
 
         DB::transaction(function () use ($agencia, $before, $scope, $reason, $reasonText): void {
+            // Usuarios rol taquilla del local: se resuelven antes de la cascada
+            // (las taquillas soft-deleted ya no cuentan como entidades vivas).
+            $usuariosDelLocal = UsuariosPorOperador::deEntidad('agencia', [(int) $agencia->id])
+                ->role('taquilla')
+                ->pluck('id');
+
             // CASCADA: soft-delete de las taquillas del local (conservan agencia_id)
             $agencia->taquillas()->delete();
 
             // Usuarios rol taquilla del local: se desactivan (no se borran)
-            $agencia->users()->role('taquilla')->update(['active' => false]);
+            User::query()->whereKey($usuariosDelLocal)->update(['active' => false]);
 
             $agencia->delete();
 
@@ -464,7 +472,7 @@ class AgenciaController extends Controller
         }
 
         if ($user->hasRole('banca')) {
-            if (! $user->banca_id || $user->banca_id != $grupo->banca_id) {
+            if (! $user->ambito()->bancaId() || $user->ambito()->bancaId() != $grupo->banca_id) {
                 abort(403, 'No tienes acceso a este grupo.');
             }
 
@@ -472,7 +480,7 @@ class AgenciaController extends Controller
         }
 
         if ($user->hasRole('grupo')) {
-            if (! $user->grupo_id || $user->grupo_id != $grupo->id) {
+            if (! $user->ambito()->grupoId() || $user->ambito()->grupoId() != $grupo->id) {
                 abort(403, 'No tienes acceso a este grupo.');
             }
 

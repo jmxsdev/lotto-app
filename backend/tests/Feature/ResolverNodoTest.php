@@ -95,19 +95,14 @@ final class ResolverNodoTest extends TestCase
         );
     }
 
-    public function test_usuario_sin_operador_usa_sus_proyecciones(): void
+    public function test_usuario_sin_operador_no_tiene_nodo(): void
     {
-        $banca = Banca::where('code', 'BT001')->firstOrFail();
-        $user = User::factory()->withRole('banca')->create(['banca_id' => $banca->id]);
+        $user = User::factory()->withRole('banca')->create();
 
-        $nodo = $this->resolver->paraUsuario($user);
-
-        $this->assertNotNull($nodo);
-        $this->assertSame(Nivel::Banca, $nodo->nivel());
-        $this->assertSame($banca->id, $nodo->id->id);
+        $this->assertNull($this->resolver->paraUsuario($user));
     }
 
-    public function test_usuario_sin_operador_ni_proyeccion_no_tiene_nodo(): void
+    public function test_usuario_sin_operador_ni_vinculo_no_tiene_nodo(): void
     {
         $user = User::factory()->withRole('master')->create();
 
@@ -169,12 +164,19 @@ final class ResolverNodoTest extends TestCase
         $this->assertSame(Nivel::Grupo, $padreAgencia->nivel());
     }
 
-    public function test_padre_para_rol_usa_el_target_si_falta_el_binding(): void
+    public function test_padre_para_rol_usa_el_operador_del_target_si_falta_el_binding(): void
     {
         $padre = $this->resolver->padreParaRol(Rol::Banca, [], $this->user('banca@lotto.com'));
 
         $this->assertNotNull($padre);
         $this->assertSame(Nivel::Master, $padre->nivel());
+    }
+
+    public function test_padre_para_rol_sin_binding_ni_operador_del_target_es_null(): void
+    {
+        $user = User::factory()->withRole('banca')->create();
+
+        $this->assertNull($this->resolver->padreParaRol(Rol::Banca, [], $user));
     }
 
     public function test_padre_para_rol_taquilla_sin_agencia_es_null(): void

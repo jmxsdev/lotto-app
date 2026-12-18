@@ -9,6 +9,7 @@ use App\Audit\AuditRecorder;
 use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agencia;
+use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Master;
 use App\Models\Operador;
@@ -17,14 +18,19 @@ use App\Models\Taquilla;
 use App\Models\User;
 use App\Policies\UserPolicy;
 use App\Support\Scope\AlcanceService;
+use App\Support\Scope\UsuariosPorOperador;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Lotto\Kernel\Identidad\Domain\Excepcion\EntidadYaTieneOperadorActivo;
 use Lotto\Kernel\Identidad\Domain\Excepcion\RolInmutable;
 
 class UserController extends Controller
@@ -62,30 +68,22 @@ class UserController extends Controller
         // Filtros explícitos por entidad (validados previamente).
         // Se aplican DESPUÉS del alcance jerárquico: intersectan, nunca amplían.
         // Un filtro fuera del alcance del rol devuelve lista vacía (no hay fuga de datos).
-        if (isset($filtros['banca_id'])) {
-            $query->where('banca_id', $filtros['banca_id']);
-        }
-
-        if (isset($filtros['grupo_id'])) {
-            $query->where('grupo_id', $filtros['grupo_id']);
-        }
-
-        if (isset($filtros['agencia_id'])) {
-            $query->where('agencia_id', $filtros['agencia_id']);
-        }
-
-        if (isset($filtros['taquilla_id'])) {
-            $query->where('taquilla_id', $filtros['taquilla_id']);
+        // El vínculo del usuario listado sale de su operador activo, no de columnas.
+        foreach (['banca_id', 'grupo_id', 'agencia_id', 'taquilla_id'] as $clave) {
+            if (isset($filtros[$clave])) {
+                $this->filtrarPorEntidadDelOperador($query, substr($clave, 0, -3), (int) $filtros[$clave]);
+            }
         }
 
         // Filtro por rol: intersección con el alcance jerárquico (nunca amplía).
-        // Un master que filtre role=master solo vería masters con banca_id dentro
-        // de sus bancas, que no existen (los masters no pertenecen a una banca) → vacío.
+        // Un master que filtre role=master solo vería masters de su árbol.
         if (isset($filtros['role'])) {
             $query->role($filtros['role']);
         }
 
-        $users = $query->with('banca', 'grupo', 'taquilla', 'roles', 'bancas', 'operador.entidad')->get();
+        $users = $query->with('roles', 'bancas', 'operador.entidad')->get();
+
+        $this->exponerEntidadesDeLosUsuarios($users);
 
         return response()->json($users);
     }
@@ -93,7 +91,8 @@ class UserController extends Controller
     /**
      * Crear un nuevo usuario.
      * Acepta vínculos de entidad (banca_id/grupo_id/taquilla_id) con
-     * autorización jerárquica y derivación automática de la cadena.
+     * autorización jerárquica y derivación automática de la cadena. El usuario
+     * nace con el operador activo de la entidad que se le asigna.
      */
     public function store(Request $request, AuditRecorder $recorder)
     {
@@ -123,24 +122,32 @@ class UserController extends Controller
             'email' => $request->user_email,
             'password' => Hash::make($request->user_password),
             'active' => $request->active ?? true,
-        ] + $bindings;
+        ];
 
         // Consistencia rol ↔ vínculo de entidad
-        $this->validateRoleBindings($request->role, $data);
+        $this->validateRoleBindings($request->role, $bindings);
 
         // Verificar que el usuario autenticado pueda asignar este rol y vínculos
-        $this->authorizeEntityBinding($user, $data, $request->role);
+        $this->authorizeEntityBinding($user, $bindings, $request->role);
 
         // Destino del alta de un master: el super del actor, nunca el payload.
         $superDelActor = $request->role === 'master'
             ? $this->superEntityOfActor($user)
             : null;
 
-        $newUser = DB::transaction(function () use ($request, $data, $recorder, $user, $superDelActor) {
+        // Una entidad tiene un solo operador activo: el alta de un usuario
+        // para una entidad ya operada se rechaza antes de escribir nada.
+        if ($superDelActor === null) {
+            $this->rechazarEntidadYaOperada($request->role, $bindings);
+        }
+
+        $newUser = DB::transaction(function () use ($request, $data, $bindings, $recorder, $user, $superDelActor) {
             $newUser = User::create($data);
 
             if ($superDelActor !== null) {
                 $this->createMasterEntity($newUser, $superDelActor, $user);
+            } else {
+                $this->vincularOperador($newUser, $request->role, $bindings);
             }
 
             $newUser->syncRoles([$request->role]);
@@ -158,7 +165,7 @@ class UserController extends Controller
             return $newUser;
         });
 
-        return response()->json($newUser->load('roles'), 201);
+        return response()->json($newUser->load('roles', 'operador.entidad'), 201);
     }
 
     /**
@@ -168,7 +175,11 @@ class UserController extends Controller
     {
         $this->authorize('view', $user);
 
-        return response()->json($user->load('banca', 'grupo', 'taquilla', 'roles'));
+        $user->load('roles', 'operador.entidad');
+
+        $this->exponerEntidadesDeLosUsuarios(collect([$user]));
+
+        return response()->json($user);
     }
 
     /**
@@ -221,9 +232,6 @@ class UserController extends Controller
 
         // Derivar los nuevos vínculos de entidad si se enviaron
         $bindings = $this->deriveEntityBindings($request);
-        if ($bindings !== []) {
-            $data = array_merge($data, $bindings);
-        }
 
         $finalRole = $request->input('role', $user->primaryRole());
 
@@ -248,15 +256,16 @@ class UserController extends Controller
             throw new RolInmutable($rolesBefore, $rolSolicitado);
         }
 
-        // Con el rol ya validado, solo los vínculos pueden cambiar: validar su
-        // consistencia y la autorización jerárquica. `canAssign` impide pares,
-        // superiores y mover al usuario fuera del subárbol del actor.
-        if ($rolSolicitado !== null || $bindings !== []) {
-            $this->validateRoleBindings($finalRole, $data, $user);
+        // Con el rol ya validado, solo los vínculos pueden cambiar: primero la
+        // autorización jerárquica (`canAssign` impide pares, superiores y mover
+        // al usuario fuera del subárbol del actor) y después la consistencia
+        // del vínculo con el rol.
+        if ($bindings !== []) {
+            $this->authorizeEntityBinding($currentUser, $bindings, $finalRole, $user);
         }
 
-        if ($bindings !== []) {
-            $this->authorizeEntityBinding($currentUser, $data, $finalRole, $user);
+        if ($rolSolicitado !== null || $bindings !== []) {
+            $this->validateRoleBindings($finalRole, $bindings, $user);
         }
 
         // Nadie desactiva a un super_master por HTTP. La denegación sale por la
@@ -292,6 +301,8 @@ class UserController extends Controller
         DB::transaction(function () use (
             $user,
             $data,
+            $bindings,
+            $finalRole,
             $recorder,
             $passwordChanging,
             $beforeAttributes,
@@ -299,28 +310,43 @@ class UserController extends Controller
             $reason,
             $reasonText
         ): void {
+            $operadorAntes = $this->entidadDelOperador($user);
+
+            if ($bindings !== []) {
+                $this->moverOperador($user, $finalRole, $bindings);
+            }
+
             $user->update($data);
 
             $scope = app(AuditScopeResolver::class)->forModel($user);
             $entityId = (int) $user->id;
 
-            // `user.updated` only covers non-semantic identity/link changes;
-            // active and password have their own explicit events. El rol no
-            // cambia acá: la invariante se impone antes de abrir la transacción.
+            // `user.updated` solo cubre cambios de identidad y de vínculo; el
+            // estado de activación y la contraseña tienen sus propios eventos.
+            // El rol no cambia acá: la invariante se impone antes de abrir la
+            // transacción.
             $changes = $user->getChanges();
-            $auditedKeys = array_intersect(
-                array_keys($changes),
-                ['name', 'email', 'banca_id', 'grupo_id', 'agencia_id', 'taquilla_id'],
-            );
+            $auditedKeys = array_intersect(array_keys($changes), ['name', 'email']);
 
-            if ($auditedKeys !== []) {
+            $operadorDespues = $this->entidadDelOperador($user);
+            $movioOperador = $operadorAntes !== $operadorDespues;
+
+            if ($auditedKeys !== [] || $movioOperador) {
+                $before = Arr::only($beforeAttributes, $auditedKeys);
+                $after = Arr::only($changes, $auditedKeys);
+
+                if ($movioOperador) {
+                    $before['entidad'] = $operadorAntes;
+                    $after['entidad'] = $operadorDespues;
+                }
+
                 $event = (new AuditEventData(
                     action: AuditAction::UserUpdated,
                     entityType: 'user',
                     entityId: $entityId,
                     scope: $scope,
-                    before: Arr::only($beforeAttributes, $auditedKeys),
-                    after: Arr::only($changes, $auditedKeys),
+                    before: $before,
+                    after: $after,
                 ))->withReason($reason, $reasonText);
 
                 $recorder->record(AuditAction::UserUpdated, $event);
@@ -355,7 +381,7 @@ class UserController extends Controller
             }
         });
 
-        return response()->json($user->load('roles'));
+        return response()->json($user->load('roles', 'operador.entidad'));
     }
 
     /**
@@ -642,8 +668,13 @@ class UserController extends Controller
     /**
      * Valida que el rol requiera (y tenga) el vínculo de entidad correspondiente:
      * banca → banca_id, grupo → grupo_id, agencia → agencia_id, taquilla → taquilla_id.
+     *
+     * Con vínculos en el payload, el nivel del rol tiene que venir en él: no se
+     * puede mover un usuario fuera de la entidad que su rol exige.
+     *
+     * @param  array<string, mixed>  $bindings
      */
-    private function validateRoleBindings(string $role, array $data, ?User $existing = null): void
+    private function validateRoleBindings(string $role, array $bindings, ?User $existing = null): void
     {
         $required = match ($role) {
             'banca' => 'banca_id',
@@ -657,7 +688,11 @@ class UserController extends Controller
             return;
         }
 
-        $hasBinding = $data[$required] ?? $existing?->{$required} ?? null;
+        $hasBinding = $bindings[$required] ?? null;
+
+        if ($hasBinding === null && $bindings === []) {
+            $hasBinding = $this->vinculoVigente($existing, $required);
+        }
 
         if (! $hasBinding) {
             throw ValidationException::withMessages([
@@ -667,74 +702,184 @@ class UserController extends Controller
     }
 
     /**
-     * Resuelve la banca efectiva de un usuario recorriendo su cadena de vínculos.
+     * Vínculo vigente del usuario con una entidad, derivado de su operador.
      */
-    private function resolveBancaId(?User $user): ?int
+    private function vinculoVigente(?User $user, string $clave): ?int
     {
-        if (! $user) {
+        if ($user === null) {
             return null;
         }
 
-        if ($user->banca_id) {
-            return $user->banca_id;
-        }
+        $ambito = $user->ambito();
 
-        if ($user->grupo_id) {
-            return Grupo::find($user->grupo_id)?->banca_id;
-        }
-
-        if ($user->agencia_id) {
-            return Agencia::find($user->agencia_id)?->grupo?->banca_id;
-        }
-
-        if ($user->taquilla_id) {
-            return Taquilla::find($user->taquilla_id)?->grupo?->banca_id;
-        }
-
-        return null;
+        return match ($clave) {
+            'banca_id' => $ambito->bancaId(),
+            'grupo_id' => $ambito->grupoId(),
+            'agencia_id' => $ambito->agenciaId(),
+            'taquilla_id' => $ambito->taquillaId(),
+            default => null,
+        };
     }
 
     /**
-     * Resuelve el grupo efectivo de un usuario recorriendo su cadena de vínculos.
+     * Entidad que opera hoy el usuario, para el antes/después de la auditoría.
+     *
+     * @return array{tipo: string, id: int}|null
      */
-    private function resolveGrupoId(?User $user): ?int
+    private function entidadDelOperador(User $user): ?array
     {
-        if (! $user) {
+        $operador = $user->operador;
+
+        if ($operador === null) {
             return null;
         }
 
-        if ($user->grupo_id) {
-            return $user->grupo_id;
-        }
-
-        if ($user->agencia_id) {
-            return Agencia::find($user->agencia_id)?->grupo_id;
-        }
-
-        if ($user->taquilla_id) {
-            return Taquilla::find($user->taquilla_id)?->grupo_id;
-        }
-
-        return null;
+        return [
+            'tipo' => (string) $operador->entidad_tipo,
+            'id' => (int) $operador->entidad_id,
+        ];
     }
 
     /**
-     * Resuelve el local (agencia) efectivo de un usuario recorriendo su cadena.
+     * Rechaza el alta de un usuario para una entidad que ya tiene operador
+     * activo: una entidad se opera con un único usuario.
+     *
+     * @param  array<string, mixed>  $bindings
      */
-    private function resolveAgenciaId(?User $user): ?int
+    private function rechazarEntidadYaOperada(string $rol, array $bindings): void
     {
-        if (! $user) {
-            return null;
+        $entidadId = $bindings[$rol.'_id'] ?? null;
+
+        if ($entidadId === null) {
+            return;
         }
 
-        if ($user->agencia_id) {
-            return $user->agencia_id;
+        $yaOperada = Operador::query()
+            ->where('entidad_tipo', $rol)
+            ->where('entidad_id', $entidadId)
+            ->where('active', true)
+            ->exists();
+
+        if ($yaOperada) {
+            throw new EntidadYaTieneOperadorActivo($rol, (int) $entidadId);
+        }
+    }
+
+    /**
+     * El usuario recién creado nace como operador activo de la entidad de su rol.
+     *
+     * @param  array<string, mixed>  $bindings
+     */
+    private function vincularOperador(User $user, string $rol, array $bindings): void
+    {
+        $entidadId = $bindings[$rol.'_id'] ?? null;
+
+        if ($entidadId === null) {
+            throw ValidationException::withMessages([
+                $rol.'_id' => ["Un usuario con rol '{$rol}' debe estar vinculado a una entidad."],
+            ]);
         }
 
-        if ($user->taquilla_id) {
-            return Taquilla::find($user->taquilla_id)?->agencia_id;
+        Operador::create([
+            'user_id' => $user->id,
+            'entidad_tipo' => $rol,
+            'entidad_id' => (int) $entidadId,
+            'active' => true,
+        ]);
+
+        $user->unsetRelation('operador');
+    }
+
+    /**
+     * Mueve el operador del usuario a la entidad de su rol. Una entidad que ya
+     * tiene otro operador activo rechaza el movimiento y la transacción se
+     * deshace entera.
+     *
+     * @param  array<string, mixed>  $bindings
+     */
+    private function moverOperador(User $user, string $rol, array $bindings): void
+    {
+        $entidadId = $bindings[$rol.'_id'] ?? null;
+
+        if ($entidadId === null) {
+            throw ValidationException::withMessages([
+                $rol.'_id' => ["Un usuario con rol '{$rol}' debe estar vinculado a una entidad."],
+            ]);
         }
 
-        return null;
+        $entidadId = (int) $entidadId;
+
+        $operador = Operador::query()
+            ->where('user_id', $user->id)
+            ->where('active', true)
+            ->first();
+
+        if ($operador === null) {
+            Operador::create([
+                'user_id' => $user->id,
+                'entidad_tipo' => $rol,
+                'entidad_id' => $entidadId,
+                'active' => true,
+            ]);
+
+            $user->unsetRelation('operador');
+
+            return;
+        }
+
+        $operador->fill([
+            'entidad_tipo' => $rol,
+            'entidad_id' => $entidadId,
+        ])->save();
+
+        $user->unsetRelation('operador');
+    }
+
+    /**
+     * Expone en el payload las entidades del ámbito de cada usuario (banca,
+     * grupo y taquilla), derivadas de su operador. El contrato de la API las
+     * sigue incluyendo aunque ya no sean relaciones de `users`.
+     *
+     * @param  Collection<int, User>  $users
+     */
+    private function exponerEntidadesDeLosUsuarios(Collection $users): void
+    {
+        $ambitos = $users->mapWithKeys(fn (User $user) => [$user->id => $user->ambito()]);
+
+        $bancas = $this->porId(Banca::class, $ambitos->map(fn ($ambito) => $ambito->bancaId()));
+        $grupos = $this->porId(Grupo::class, $ambitos->map(fn ($ambito) => $ambito->grupoId()));
+        $taquillas = $this->porId(Taquilla::class, $ambitos->map(fn ($ambito) => $ambito->taquillaId()));
+
+        foreach ($users as $user) {
+            $ambito = $ambitos[$user->id];
+
+            $user->setRelation('banca', $bancas->get($ambito->bancaId()));
+            $user->setRelation('grupo', $grupos->get($ambito->grupoId()));
+            $user->setRelation('taquilla', $taquillas->get($ambito->taquillaId()));
+        }
+    }
+
+    /**
+     * @param  Collection<int, int|null>  $ids
+     * @return Collection<int, Model>
+     */
+    private function porId(string $modelo, Collection $ids): Collection
+    {
+        $ids = $ids->filter()->unique()->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return $modelo::query()->whereKey($ids)->get()->keyBy(fn (Model $entidad) => $entidad->getKey());
+    }
+
+    /**
+     * Acota el listado a los usuarios cuyo operador activo cae dentro de la
+     * entidad filtrada (la propia o su descendencia).
+     */
+    private function filtrarPorEntidadDelOperador(Builder $query, string $tipo, int $id): void
+    {
+        UsuariosPorOperador::restringiendo($query, UsuariosPorOperador::entidades($tipo, [$id]));
     }
 }

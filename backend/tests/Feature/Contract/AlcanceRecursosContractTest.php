@@ -11,7 +11,6 @@ use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Master;
-use App\Models\Operador;
 use App\Models\Taquilla;
 use App\Models\Ticket;
 use App\Models\User;
@@ -90,12 +89,6 @@ final class AlcanceRecursosContractTest extends TestCase
             'banca_id' => $taquilla->grupo->banca_id,
             'grupo_id' => $grupo->id,
             'agencia_id' => $hermana->id,
-        ]);
-        Operador::create([
-            'user_id' => $this->agenciaHermana->id,
-            'entidad_tipo' => 'agencia',
-            'entidad_id' => $hermana->id,
-            'active' => true,
         ]);
 
         $this->ajeno = $this->crearArbolAjeno();

@@ -9,12 +9,12 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 
 /**
- * Crea el vínculo operador → entidad para los usuarios ya sembrados.
+ * Crea el vínculo operador → entidad raíz de los usuarios ya sembrados.
  *
  * Depende de `EntidadesRaizSeeder`: resuelve cada raíz por su código
- * determinista (`SM-{user_id}`) y cada master por `M-{user_id}`. Para banca,
- * grupo, agencia y taquilla usa las proyecciones `users.*_id` del esquema
- * actual.
+ * determinista (`SM-{user_id}`) y cada master por `M-{user_id}`. Los usuarios
+ * de negocio (banca, grupo, agencia, taquilla) ya nacen con su operador en
+ * `UsersSeeder`, que es quien conoce la entidad que operan.
  */
 class OperadoresSeeder extends Seeder
 {
@@ -45,10 +45,6 @@ class OperadoresSeeder extends Seeder
         foreach ($users as $user) {
             $rol = $user->primaryRole();
 
-            if ($rol === null) {
-                continue;
-            }
-
             $entidadId = match ($rol) {
                 'super_master' => isset($superPorUsuario[$user->id])
                     ? $superPorUsuario[$user->id]->id
@@ -56,10 +52,6 @@ class OperadoresSeeder extends Seeder
                 'master' => Master::query()
                     ->where('code', 'M-'.$user->id)
                     ->value('id'),
-                'banca' => $user->banca_id,
-                'grupo' => $user->grupo_id,
-                'agencia' => $user->agencia_id,
-                'taquilla' => $user->taquilla_id,
                 default => null,
             };
 

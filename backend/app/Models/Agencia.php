@@ -41,11 +41,6 @@ class Agencia extends Model
         return $this->hasMany(Taquilla::class);
     }
 
-    public function users()
-    {
-        return $this->hasMany(User::class);
-    }
-
     public function juegoLimites()
     {
         return $this->hasMany(JuegoLimite::class, 'entidad_id')

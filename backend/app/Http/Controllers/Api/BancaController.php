@@ -10,12 +10,15 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Banca;
 use App\Models\Master;
+use App\Models\Operador;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
 use App\Support\Scope\AlcanceService;
+use App\Support\Scope\UsuariosPorOperador;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +54,7 @@ class BancaController extends Controller
     {
         $user = $request->user();
 
-        $query = Banca::query()->withCount('grupos', 'users')->with('master');
+        $query = Banca::query()->withCount('grupos')->with('master');
 
         // Scoping jerárquico por rol (fuente única: AlcanceService, ENTIDADES).
         // master ve solo las bancas que administra; sin bancas ve NADA.
@@ -62,7 +65,15 @@ class BancaController extends Controller
             'No tienes permiso para ver bancas.'
         );
 
-        return response()->json($query->get());
+        $bancas = $query->get();
+
+        // Los usuarios de una banca son los que operan su subárbol.
+        $bancas->each(fn (Banca $banca) => $banca->setAttribute(
+            'users_count',
+            $this->usuariosDeBanca($banca)->count(),
+        ));
+
+        return response()->json($bancas);
     }
 
     public function store(Request $request)
@@ -161,11 +172,20 @@ class BancaController extends Controller
                 'name' => $request->user_name,
                 'email' => $request->user_email,
                 'password' => Hash::make($request->user_password),
-                'banca_id' => $banca->id,
                 'active' => $request->active ?? true,
             ]);
 
             $user->assignRole('banca');
+
+            // El usuario nace como operador activo de la banca recién creada.
+            Operador::create([
+                'user_id' => $user->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
+                'active' => true,
+            ]);
+
+            $user->unsetRelation('operador');
 
             // P0 fail-closed: the generated operator shares the transaction
             // with the banca, so a failed insert rolls everything back.
@@ -198,7 +218,10 @@ class BancaController extends Controller
             return response()->json(['message' => 'No tienes permiso para ver esta banca.'], 403);
         }
 
-        return response()->json($banca->load('grupos', 'users', 'master'));
+        return response()->json($banca->load('grupos', 'master')->setRelation(
+            'users',
+            $this->usuariosDeBanca($banca)->get(),
+        ));
     }
 
     public function update(Request $request, Banca $banca)
@@ -413,7 +436,7 @@ class BancaController extends Controller
             return response()->json(['message' => 'No se puede eliminar la banca porque tiene grupos asociados.'], 422);
         }
 
-        if ($banca->users()->count() > 0) {
+        if ($this->usuariosDeBanca($banca)->exists()) {
             return response()->json(['message' => 'No se puede eliminar la banca porque tiene usuarios asociados.'], 422);
         }
 
@@ -478,9 +501,19 @@ class BancaController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'active' => (bool) $user->active,
-            'banca_id' => $user->banca_id,
+            'banca_id' => $user->ambito()->bancaId(),
             'created_by' => $user->created_by,
             'roles' => $user->getRoleNames()->all(),
         ];
+    }
+
+    /**
+     * Usuarios que operan la banca o alguna de sus entidades descendientes.
+     *
+     * @return Builder<User>
+     */
+    private function usuariosDeBanca(Banca $banca): Builder
+    {
+        return UsuariosPorOperador::deEntidad('banca', [(int) $banca->id]);
     }
 }

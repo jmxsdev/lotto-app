@@ -48,11 +48,6 @@ class Banca extends Model
         return $this->hasMany(Configuracion::class);
     }
 
-    public function users()
-    {
-        return $this->hasMany(User::class);
-    }
-
     public function operador(): MorphOne
     {
         return $this->morphOne(Operador::class, 'entidad', 'entidad_tipo', 'entidad_id')

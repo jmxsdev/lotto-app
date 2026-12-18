@@ -119,7 +119,7 @@ class AgenciaScopeTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('role', 'agencia')
             ->assertJsonPath('user.agencia_id', $local->id)
-            ->assertJsonPath('user.agencia.id', $local->id);
+            ->assertJsonPath('user.operador.entidad.id', $local->id);
     }
 
     public function test_login_agencia_local_inactivo_mensaje_cadena()
@@ -192,13 +192,13 @@ class AgenciaScopeTest extends TestCase
     {
         [$user] = $this->jerarquiaLocal();
         $taquilla = Taquilla::factory()->create([
-            'grupo_id' => $user->agencia->grupo_id,
+            'grupo_id' => $user->operador->entidad->grupo_id,
             'agencia_id' => $user->agencia_id,
             'active' => true,
             'mac_address' => 'AA:BB:CC:DD:EE:FF',
             'device_fingerprint' => 'fp-001',
         ]);
-        $user->agencia->update(['active' => false]);
+        $user->operador->entidad->update(['active' => false]);
 
         $taquillaUser = User::factory()->create([
             'taquilla_id' => $taquilla->id,
@@ -360,12 +360,10 @@ class AgenciaScopeTest extends TestCase
             'grupo_id' => $agencia->grupo_id,
         ]);
 
-        // El usuario taquilla creado incluye agencia_id
-        $this->assertDatabaseHas('users', [
-            'email' => 'taquilla-nueva@test.com',
-            'agencia_id' => $agencia->id,
-            'taquilla_id' => $taquillaId,
-        ]);
+        // El usuario taquilla creado opera la taquilla nueva de su local
+        $creado = User::where('email', 'taquilla-nueva@test.com')->firstOrFail();
+        $this->assertSame($agencia->id, $creado->ambito()->agenciaId());
+        $this->assertSame($taquillaId, $creado->ambito()->taquillaId());
     }
 
     public function test_agencia_no_crea_taquilla_en_otro_local()
@@ -442,11 +440,9 @@ class AgenciaScopeTest extends TestCase
 
         $response->assertStatus(201);
 
-        $this->assertDatabaseHas('users', [
-            'email' => 'usuario-local@test.com',
-            'agencia_id' => $agencia->id,
-            'taquilla_id' => $taquilla1->id,
-        ]);
+        $creado = User::where('email', 'usuario-local@test.com')->firstOrFail();
+        $this->assertSame($agencia->id, $creado->ambito()->agenciaId());
+        $this->assertSame($taquilla1->id, $creado->ambito()->taquillaId());
     }
 
     public function test_agencia_no_crea_usuario_fuera_de_su_local()

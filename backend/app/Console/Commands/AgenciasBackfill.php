@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\Agencia;
 use App\Models\Grupo;
-use App\Models\Taquilla;
 use App\Models\User;
 use Illuminate\Console\Command;
 
@@ -29,8 +28,6 @@ class AgenciasBackfill extends Command
             'agencias_creadas' => 0,
             'taquillas_asignadas' => 0,
             'taquillas_skipped' => 0,
-            'usuarios_asignados' => 0,
-            'usuarios_skipped' => 0,
         ];
 
         $super = User::query()->role('super_master')->orderBy('id')->first();
@@ -61,7 +58,7 @@ class AgenciasBackfill extends Command
             $this->line("Creada agencia '{$grupo->name} - Local' ({$code}) para el grupo {$grupo->id}");
         }
 
-        // 2. Asignar agencia_id a taquillas y usuarios (rol taquilla) por grupo
+        // 2. Asignar agencia_id a las taquillas del grupo
         foreach (Grupo::query()->with('agencias')->get() as $grupo) {
             $agencia = $grupo->agencias()->first();
 
@@ -87,42 +84,19 @@ class AgenciasBackfill extends Command
                 $counts['taquillas_asignadas']++;
                 $this->line("Asignada agencia {$agencia->id} a la taquilla {$taquilla->id}");
             }
-
-            $usuarios = User::query()
-                ->role('taquilla')
-                ->whereHas('taquilla', fn ($q) => $q->where('grupo_id', $grupo->id))
-                ->get();
-
-            foreach ($usuarios as $usuario) {
-                if ($usuario->agencia_id !== null) {
-                    $counts['usuarios_skipped']++;
-
-                    continue;
-                }
-
-                if ($dryRun) {
-                    $this->line("[dry-run] Asignaría agencia {$agencia->id} al usuario {$usuario->id}");
-                    $counts['usuarios_asignados']++;
-
-                    continue;
-                }
-
-                $usuario->update(['agencia_id' => $agencia->id]);
-                $counts['usuarios_asignados']++;
-                $this->line("Asignada agencia {$agencia->id} al usuario {$usuario->id}");
-            }
         }
+
+        // El local de un usuario ya no es una columna suya: sale de la cadena
+        // de la entidad que opera, así que no hay nada que backfillear acá.
 
         // Toda banca tiene master (`bancas.master_id` NOT NULL): no queda
         // ninguna sección que asigne masters a bancas.
 
         $this->info(sprintf(
-            'Backfill completado: %d agencias creadas, %d taquillas asignadas (%d ya tenían), %d usuarios asignados (%d ya tenían).',
+            'Backfill completado: %d agencias creadas, %d taquillas asignadas (%d ya tenían).',
             $counts['agencias_creadas'],
             $counts['taquillas_asignadas'],
             $counts['taquillas_skipped'],
-            $counts['usuarios_asignados'],
-            $counts['usuarios_skipped'],
         ));
 
         return self::SUCCESS;

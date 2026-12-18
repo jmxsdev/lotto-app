@@ -1176,7 +1176,7 @@ class JuegoController extends Controller
             return;
         }
 
-        if ($user->hasRole('banca') && $user->banca_id == $bancaId) {
+        if ($user->hasRole('banca') && $user->ambito()->bancaId() == $bancaId) {
             return;
         }
 
@@ -1238,12 +1238,12 @@ class JuegoController extends Controller
     private function limiteDentroDelGrupo($user, JuegoLimite $limite): bool
     {
         if ($limite->grupo_id !== null) {
-            return (int) $limite->grupo_id === (int) $user->grupo_id;
+            return (int) $limite->grupo_id === (int) $user->ambito()->grupoId();
         }
 
         if ($limite->taquilla_id !== null) {
             return Taquilla::whereKey($limite->taquilla_id)
-                ->where('grupo_id', $user->grupo_id)
+                ->where('grupo_id', $user->ambito()->grupoId())
                 ->exists();
         }
 
@@ -1259,7 +1259,7 @@ class JuegoController extends Controller
     private function assertObjetivosDentroDelGrupo($user, array $objetivos): void
     {
         foreach ($objetivos as $objetivo) {
-            if ($objetivo['nivel'] === 'grupo' && (int) $objetivo['id'] === (int) $user->grupo_id) {
+            if ($objetivo['nivel'] === 'grupo' && (int) $objetivo['id'] === (int) $user->ambito()->grupoId()) {
                 continue;
             }
 
@@ -1280,7 +1280,7 @@ class JuegoController extends Controller
         }
 
         $propias = Taquilla::whereIn('id', $taquillaIds)
-            ->where('grupo_id', $user->grupo_id)
+            ->where('grupo_id', $user->ambito()->grupoId())
             ->count();
 
         if ($propias !== $taquillaIds->count()) {

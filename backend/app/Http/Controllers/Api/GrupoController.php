@@ -10,6 +10,7 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Operador;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
@@ -144,12 +145,20 @@ class GrupoController extends Controller
                 'name' => $request->user_name,
                 'email' => $request->user_email,
                 'password' => Hash::make($request->user_password),
-                'banca_id' => $request->banca_id,
-                'grupo_id' => $grupo->id,
                 'active' => $request->active ?? true,
             ]);
 
             $userCreado->assignRole('grupo');
+
+            // El usuario nace como operador activo del grupo recién creado.
+            Operador::create([
+                'user_id' => $userCreado->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $grupo->id,
+                'active' => true,
+            ]);
+
+            $userCreado->unsetRelation('operador');
 
             // P0 fail-closed: the generated operator shares the transaction
             // with the grupo, so a failed insert rolls everything back.
@@ -422,8 +431,8 @@ class GrupoController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'active' => (bool) $user->active,
-            'banca_id' => $user->banca_id,
-            'grupo_id' => $user->grupo_id,
+            'banca_id' => $user->ambito()->bancaId(),
+            'grupo_id' => $user->ambito()->grupoId(),
             'created_by' => $user->created_by,
             'roles' => $user->getRoleNames()->all(),
         ];
@@ -462,7 +471,7 @@ class GrupoController extends Controller
 
         // Banca solo puede gestionar su propia banca
         if ($user->hasRole('banca')) {
-            if (! $user->banca_id || $user->banca_id != $bancaId) {
+            if (! $user->ambito()->bancaId() || $user->ambito()->bancaId() != $bancaId) {
                 abort(403, 'No tienes acceso a esta banca.');
             }
 

@@ -119,10 +119,9 @@ class TaquillaLocalObligatorioTest extends TestCase
             ->assertJsonPath('taquilla.agencia_id', $local->id);
 
         // El usuario taquilla creado también queda vinculado al local
-        $this->assertDatabaseHas('users', [
-            'email' => 'con-local@test.com',
-            'agencia_id' => $local->id,
-        ]);
+        $creado = User::where('email', 'con-local@test.com')->firstOrFail();
+
+        $this->assertSame($local->id, $creado->ambito()->agenciaId());
     }
 
     public function test_update_parcial_sin_agencia_id_sigue_valido()

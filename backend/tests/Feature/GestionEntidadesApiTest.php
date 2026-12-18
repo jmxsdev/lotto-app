@@ -174,12 +174,17 @@ class GestionEntidadesApiTest extends TestCase
     {
         $local = Agencia::where('code', 'LT001')->first();
         $taquilla = $this->taquillaSeeded();
-        $taquilla->update(['agencia_id' => $local->id]);
+
+        $taquillaDelLocal = Taquilla::factory()->create([
+            'grupo_id' => $taquilla->grupo_id,
+            'agencia_id' => $local->id,
+            'active' => true,
+        ]);
 
         $this->crearUsuario('taquilla', [
             'banca_id' => $taquilla->grupo->banca_id,
             'grupo_id' => $taquilla->grupo_id,
-            'taquilla_id' => $taquilla->id,
+            'taquilla_id' => $taquillaDelLocal->id,
             'agencia_id' => $local->id,
         ]);
 

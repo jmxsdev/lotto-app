@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Scope\AmbitoDeUsuario;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -17,12 +18,13 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     /**
-     * Atributo calculado `role` (no persistido) para conservar el contrato
-     * de API/panel; sale siempre de Spatie.
+     * Atributos calculados (no persistidos) que conservan el contrato de
+     * API/panel: `role` sale siempre de Spatie y los identificadores de
+     * banca, grupo, agencia y taquilla salen del operador activo del usuario.
      *
      * @var array<int, string>
      */
-    protected $appends = ['role'];
+    protected $appends = ['role', 'banca_id', 'grupo_id', 'agencia_id', 'taquilla_id'];
 
     /**
      * The attributes that are mass assignable.
@@ -34,10 +36,6 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'banca_id',
-        'grupo_id',
-        'taquilla_id',
-        'agencia_id',
         'active',
         'clave_cierre',
     ];
@@ -97,12 +95,37 @@ class User extends Authenticatable
         return $this->primaryRole();
     }
 
-    // Relaciones
-    public function banca()
+    /**
+     * Ámbito de negocio del usuario: única fuente de sus identificadores de
+     * banca, grupo, agencia y taquilla. Sale del operador activo y de la
+     * cadena de ancestros de la entidad que opera; sin operador no hay ámbito.
+     */
+    public function ambito(): AmbitoDeUsuario
     {
-        return $this->belongsTo(Banca::class);
+        return AmbitoDeUsuario::desdeOperador($this);
     }
 
+    public function getBancaIdAttribute(): ?int
+    {
+        return $this->ambito()->bancaId();
+    }
+
+    public function getGrupoIdAttribute(): ?int
+    {
+        return $this->ambito()->grupoId();
+    }
+
+    public function getAgenciaIdAttribute(): ?int
+    {
+        return $this->ambito()->agenciaId();
+    }
+
+    public function getTaquillaIdAttribute(): ?int
+    {
+        return $this->ambito()->taquillaId();
+    }
+
+    // Relaciones
     /**
      * Bancas que este usuario administra como super banca (master).
      *
@@ -151,21 +174,6 @@ class User extends Authenticatable
     public function createdUsers()
     {
         return $this->hasMany(User::class, 'created_by');
-    }
-
-    public function grupo()
-    {
-        return $this->belongsTo(Grupo::class);
-    }
-
-    public function taquilla()
-    {
-        return $this->belongsTo(Taquilla::class);
-    }
-
-    public function agencia()
-    {
-        return $this->belongsTo(Agencia::class);
     }
 
     public function logs()

@@ -100,7 +100,7 @@ class ApuestaController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->taquilla_id) {
+        if (! $user->ambito()->taquillaId()) {
             return response()->json([
                 'message' => 'Solo las taquillas pueden crear apuestas.',
             ], 403);
@@ -109,7 +109,7 @@ class ApuestaController extends Controller
         try {
             $apuesta = $this->apuestaService->createApuesta(
                 $request->validated(),
-                $user->taquilla_id,
+                $user->ambito()->taquillaId(),
                 $user->id
             );
 

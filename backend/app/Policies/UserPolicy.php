@@ -144,7 +144,7 @@ class UserPolicy
             return $this->superIdOf($actor) !== null && ! $this->hasEntityBinding($data);
         }
 
-        return $this->bindingWithinScopeLegacy($actor, $data, null);
+        return $this->bindingWithinScopePorAmbito($actor, $data, null);
     }
 
     /**
@@ -182,7 +182,7 @@ class UserPolicy
             return $decision;
         }
 
-        return $this->bindingWithinScopeLegacy($actor, $data, $target);
+        return $this->bindingWithinScopePorAmbito($actor, $data, $target);
     }
 
     /**
@@ -209,37 +209,41 @@ class UserPolicy
             return $subarbol;
         }
 
-        return $this->isWithinSubtreeLegacy($actor, $target);
+        return $this->isWithinSubtreePorAmbito($actor, $target);
     }
 
     /**
-     * ¿El usuario cuelga del subárbol de la entidad del actor?
+     * ¿El usuario cuelga del subárbol de la entidad del actor, según el
+     * ámbito que deriva del operador de cada uno?
      */
-    private function isWithinSubtreeLegacy(User $actor, User $target): bool
+    private function isWithinSubtreePorAmbito(User $actor, User $target): bool
     {
         if ($actor->hasRole('super_master')) {
             return $this->superCanAccessTarget($actor, $target);
         }
 
         if ($actor->hasRole('master')) {
-            $bancaId = $this->bancaIdOf($target);
+            $bancaId = $target->ambito()->bancaId();
 
             return $bancaId !== null && $actor->masterCanAccessBanca($bancaId);
         }
 
+        $ambitoActor = $actor->ambito();
+        $ambitoTarget = $target->ambito();
+
         if ($actor->hasRole('banca')) {
-            return $actor->banca_id !== null
-                && $this->bancaIdOf($target) === (int) $actor->banca_id;
+            return $ambitoActor->bancaId() !== null
+                && $ambitoTarget->bancaId() === $ambitoActor->bancaId();
         }
 
         if ($actor->hasRole('grupo')) {
-            return $actor->grupo_id !== null
-                && $this->grupoIdOf($target) === (int) $actor->grupo_id;
+            return $ambitoActor->grupoId() !== null
+                && $ambitoTarget->grupoId() === $ambitoActor->grupoId();
         }
 
         if ($actor->hasRole('agencia')) {
-            return $actor->agencia_id !== null
-                && $this->agenciaIdOf($target) === (int) $actor->agencia_id;
+            return $ambitoActor->agenciaId() !== null
+                && $ambitoTarget->agenciaId() === $ambitoActor->agenciaId();
         }
 
         // Taquilla no administra subárbol alguno.
@@ -290,31 +294,35 @@ class UserPolicy
 
     /**
      * ¿Los vínculos resultantes caen dentro del subárbol del actor?
+     *
+     * @param  array<string, mixed>  $data
      */
-    private function bindingWithinScopeLegacy(User $actor, array $data, ?User $target): bool
+    private function bindingWithinScopePorAmbito(User $actor, array $data, ?User $target): bool
     {
         if ($actor->hasRole('super_master')) {
             return $this->superCanAccessBindings($actor, $data, $target);
         }
 
-        $bancaId = $this->bindingValue($data, 'banca_id', $target, fn (User $u) => $this->bancaIdOf($u));
-        $grupoId = $this->bindingValue($data, 'grupo_id', $target, fn (User $u) => $this->grupoIdOf($u));
-        $agenciaId = $this->bindingValue($data, 'agencia_id', $target, fn (User $u) => $this->agenciaIdOf($u));
+        $bancaId = $this->bindingValue($data, 'banca_id', $target, fn (User $u) => $u->ambito()->bancaId());
+        $grupoId = $this->bindingValue($data, 'grupo_id', $target, fn (User $u) => $u->ambito()->grupoId());
+        $agenciaId = $this->bindingValue($data, 'agencia_id', $target, fn (User $u) => $u->ambito()->agenciaId());
+
+        $ambitoActor = $actor->ambito();
 
         if ($actor->hasRole('master')) {
             return $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId);
         }
 
         if ($actor->hasRole('banca')) {
-            return $actor->banca_id !== null && $bancaId === (int) $actor->banca_id;
+            return $ambitoActor->bancaId() !== null && $bancaId === $ambitoActor->bancaId();
         }
 
         if ($actor->hasRole('grupo')) {
-            return $actor->grupo_id !== null && $grupoId === (int) $actor->grupo_id;
+            return $ambitoActor->grupoId() !== null && $grupoId === $ambitoActor->grupoId();
         }
 
         if ($actor->hasRole('agencia')) {
-            return $actor->agencia_id !== null && $agenciaId === (int) $actor->agencia_id;
+            return $ambitoActor->agenciaId() !== null && $agenciaId === $ambitoActor->agenciaId();
         }
 
         return false;
@@ -385,7 +393,7 @@ class UserPolicy
             return (int) $entidad->id === $superId;
         }
 
-        $bancaId = $this->bancaIdOf($target);
+        $bancaId = $target->ambito()->bancaId();
 
         return $bancaId !== null
             && Banca::query()
@@ -407,7 +415,7 @@ class UserPolicy
             return false;
         }
 
-        $bancaId = $this->bindingValue($data, 'banca_id', $target, fn (User $u) => $this->bancaIdOf($u));
+        $bancaId = $this->bindingValue($data, 'banca_id', $target, fn (User $u) => $u->ambito()->bancaId());
 
         if ($bancaId !== null) {
             return Banca::query()
@@ -416,7 +424,7 @@ class UserPolicy
                 ->exists();
         }
 
-        $grupoId = $this->bindingValue($data, 'grupo_id', $target, fn (User $u) => $this->grupoIdOf($u));
+        $grupoId = $this->bindingValue($data, 'grupo_id', $target, fn (User $u) => $u->ambito()->grupoId());
 
         if ($grupoId !== null) {
             return Grupo::query()
@@ -425,7 +433,7 @@ class UserPolicy
                 ->exists();
         }
 
-        $agenciaId = $this->bindingValue($data, 'agencia_id', $target, fn (User $u) => $this->agenciaIdOf($u));
+        $agenciaId = $this->bindingValue($data, 'agencia_id', $target, fn (User $u) => $u->ambito()->agenciaId());
 
         if ($agenciaId !== null) {
             return Agencia::query()
@@ -438,7 +446,7 @@ class UserPolicy
             $data,
             'taquilla_id',
             $target,
-            fn (User $u) => $u->taquilla_id !== null ? (int) $u->taquilla_id : null,
+            fn (User $u) => $u->ambito()->taquillaId(),
         );
 
         if ($taquillaId !== null) {
@@ -454,69 +462,6 @@ class UserPolicy
 
         return $entidad instanceof Master
             && (int) $entidad->super_master_id === $superId;
-    }
-
-    private function bancaIdOf(User $user): ?int
-    {
-        if ($user->banca_id !== null) {
-            return (int) $user->banca_id;
-        }
-
-        if ($user->grupo_id !== null) {
-            $bancaId = $user->grupo?->banca_id;
-
-            return $bancaId !== null ? (int) $bancaId : null;
-        }
-
-        if ($user->agencia_id !== null) {
-            $bancaId = $user->agencia?->grupo?->banca_id;
-
-            return $bancaId !== null ? (int) $bancaId : null;
-        }
-
-        if ($user->taquilla_id !== null) {
-            $bancaId = $user->taquilla?->grupo?->banca_id;
-
-            return $bancaId !== null ? (int) $bancaId : null;
-        }
-
-        return null;
-    }
-
-    private function grupoIdOf(User $user): ?int
-    {
-        if ($user->grupo_id !== null) {
-            return (int) $user->grupo_id;
-        }
-
-        if ($user->agencia_id !== null) {
-            $grupoId = $user->agencia?->grupo_id;
-
-            return $grupoId !== null ? (int) $grupoId : null;
-        }
-
-        if ($user->taquilla_id !== null) {
-            $grupoId = $user->taquilla?->grupo_id;
-
-            return $grupoId !== null ? (int) $grupoId : null;
-        }
-
-        return null;
-    }
-
-    private function agenciaIdOf(User $user): ?int
-    {
-        if ($user->agencia_id !== null) {
-            return (int) $user->agencia_id;
-        }
-
-        if ($user->taquilla_id !== null) {
-            $agenciaId = $user->taquilla?->agencia_id;
-
-            return $agenciaId !== null ? (int) $agenciaId : null;
-        }
-
-        return null;
     }
 
     private function roleRank(?string $role): ?int

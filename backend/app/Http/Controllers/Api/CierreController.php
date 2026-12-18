@@ -222,7 +222,7 @@ class CierreController extends Controller
     private function assertTaquillaEnAlcance($user, Taquilla $taquilla): void
     {
         if ($user->hasRole('taquilla')) {
-            if (! $user->taquilla_id || (int) $user->taquilla_id !== (int) $taquilla->id) {
+            if (! $user->ambito()->taquillaId() || (int) $user->ambito()->taquillaId() !== (int) $taquilla->id) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 
@@ -247,7 +247,7 @@ class CierreController extends Controller
         }
 
         if ($user->hasRole('agencia')) {
-            if (! $user->agencia_id || $user->agencia_id != $taquilla->agencia_id) {
+            if (! $user->ambito()->agenciaId() || $user->ambito()->agenciaId() != $taquilla->agencia_id) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 
@@ -255,7 +255,7 @@ class CierreController extends Controller
         }
 
         if ($user->hasRole('banca')) {
-            if (! $user->banca_id || $user->banca_id != $taquilla->grupo?->banca_id) {
+            if (! $user->ambito()->bancaId() || $user->ambito()->bancaId() != $taquilla->grupo?->banca_id) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 
@@ -263,7 +263,7 @@ class CierreController extends Controller
         }
 
         if ($user->hasRole('grupo')) {
-            if (! $user->grupo_id || $user->grupo_id != $taquilla->grupo_id) {
+            if (! $user->ambito()->grupoId() || $user->ambito()->grupoId() != $taquilla->grupo_id) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 
@@ -331,15 +331,15 @@ class CierreController extends Controller
     {
         // La taquilla (rol taquilla) cierra su propia caja
         if ($user->hasRole('taquilla')) {
-            if (! $user->taquilla_id) {
+            if (! $user->ambito()->taquillaId()) {
                 abort(403, 'No tienes una taquilla asociada.');
             }
 
-            if ($request->filled('taquilla_id') && (int) $request->taquilla_id !== (int) $user->taquilla_id) {
+            if ($request->filled('taquilla_id') && (int) $request->taquilla_id !== (int) $user->ambito()->taquillaId()) {
                 abort(403, 'Solo puedes cerrar la caja de tu propia taquilla.');
             }
 
-            return (int) $user->taquilla_id;
+            return (int) $user->ambito()->taquillaId();
         }
 
         // Roles administrativos: deben indicar la taquilla a cerrar
@@ -369,7 +369,7 @@ class CierreController extends Controller
 
         // La agencia (local) puede cerrar la caja de cualquiera de sus taquillas
         if ($user->hasRole('agencia')) {
-            if (! $user->agencia_id || $user->agencia_id != $taquilla->agencia_id) {
+            if (! $user->ambito()->agenciaId() || $user->ambito()->agenciaId() != $taquilla->agencia_id) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 
@@ -377,7 +377,7 @@ class CierreController extends Controller
         }
 
         if ($user->hasRole('banca')) {
-            if (! $user->banca_id || $user->banca_id != $taquilla->grupo?->banca_id) {
+            if (! $user->ambito()->bancaId() || $user->ambito()->bancaId() != $taquilla->grupo?->banca_id) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 
@@ -385,7 +385,7 @@ class CierreController extends Controller
         }
 
         if ($user->hasRole('grupo')) {
-            if (! $user->grupo_id || $user->grupo_id != $taquilla->grupo_id) {
+            if (! $user->ambito()->grupoId() || $user->ambito()->grupoId() != $taquilla->grupo_id) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 

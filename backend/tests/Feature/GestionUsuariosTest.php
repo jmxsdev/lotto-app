@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Operador;
 use App\Models\Taquilla;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -85,9 +86,33 @@ class GestionUsuariosTest extends TestCase
         ], $overrides);
     }
 
-    public function test_master_puede_crear_usuario_adicional_para_una_banca()
+    public function test_master_no_puede_crear_usuario_adicional_para_una_banca_con_operador()
     {
         $banca = $this->bancaSeeded();
+        $usuariosAntes = User::query()->count();
+        $operadoresAntes = Operador::query()->count();
+
+        $response = $this->actingAs($this->masterUser(), 'sanctum')
+            ->postJson('/api/v1/users', $this->payloadUsuario([
+                'role' => 'banca',
+                'banca_id' => $banca->id,
+            ]));
+
+        $response->assertStatus(422)
+            ->assertJsonStructure(['message', 'errors' => ['operador']]);
+
+        $this->assertSame($usuariosAntes, User::query()->count());
+        $this->assertSame($operadoresAntes, Operador::query()->count());
+    }
+
+    public function test_master_puede_crear_el_primer_usuario_de_una_banca_sin_operador()
+    {
+        $banca = Banca::create([
+            'master_id' => $this->masterEntityFor($this->masterUser())->id,
+            'name' => 'Banca Nueva',
+            'code' => 'BN001',
+            'created_by' => $this->superUser()->id,
+        ]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
             ->postJson('/api/v1/users', $this->payloadUsuario([
@@ -101,16 +126,23 @@ class GestionUsuariosTest extends TestCase
 
         $creado = User::where('email', $response->json('email'))->firstOrFail();
 
-        $this->assertDatabaseHas('users', [
-            'email' => $response->json('email'),
-            'banca_id' => $banca->id,
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $creado->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'active' => true,
         ]);
         $this->assertTrue($creado->hasRole('banca'));
     }
 
     public function test_banca_puede_crear_usuario_para_uno_de_sus_grupos()
     {
-        $grupo = $this->grupoSeeded();
+        $grupo = Grupo::create([
+            'name' => 'Grupo Nuevo',
+            'code' => 'GN001',
+            'banca_id' => $this->bancaSeeded()->id,
+            'created_by' => $this->bancaUser()->id,
+        ]);
 
         $response = $this->actingAs($this->bancaUser(), 'sanctum')
             ->postJson('/api/v1/users', $this->payloadUsuario([
@@ -120,21 +152,30 @@ class GestionUsuariosTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('role', 'grupo')
-            ->assertJsonPath('grupo_id', $grupo->id);
+            ->assertJsonPath('grupo_id', $grupo->id)
+            ->assertJsonPath('banca_id', $grupo->banca_id);
 
         $creado = User::where('email', $response->json('email'))->firstOrFail();
 
-        $this->assertDatabaseHas('users', [
-            'email' => $response->json('email'),
-            'grupo_id' => $grupo->id,
-            'banca_id' => $grupo->banca_id,
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $creado->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
+            'active' => true,
         ]);
         $this->assertTrue($creado->hasRole('grupo'));
     }
 
     public function test_grupo_puede_crear_usuario_para_una_de_sus_agencias()
     {
-        $taquilla = $this->taquillaSeeded();
+        $taquilla = Taquilla::create([
+            'name' => 'Agencia Nueva del Grupo',
+            'code' => 'AGN01',
+            'grupo_id' => $this->grupoSeeded()->id,
+            'activation_code' => 'AGN01-CODE',
+            'active' => true,
+            'created_by' => $this->grupoUser()->id,
+        ]);
 
         $response = $this->actingAs($this->grupoUser(), 'sanctum')
             ->postJson('/api/v1/users', $this->payloadUsuario([
@@ -144,15 +185,17 @@ class GestionUsuariosTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('role', 'taquilla')
-            ->assertJsonPath('taquilla_id', $taquilla->id);
+            ->assertJsonPath('taquilla_id', $taquilla->id)
+            ->assertJsonPath('grupo_id', $taquilla->grupo_id)
+            ->assertJsonPath('banca_id', $taquilla->grupo->banca_id);
 
         $creado = User::where('email', $response->json('email'))->firstOrFail();
 
-        $this->assertDatabaseHas('users', [
-            'email' => $response->json('email'),
-            'taquilla_id' => $taquilla->id,
-            'grupo_id' => $taquilla->grupo_id,
-            'banca_id' => $taquilla->grupo->banca_id,
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $creado->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
+            'active' => true,
         ]);
         $this->assertTrue($creado->hasRole('taquilla'));
     }
@@ -229,7 +272,14 @@ class GestionUsuariosTest extends TestCase
 
     public function test_taquilla_id_deriva_banca_y_grupo_automaticamente()
     {
-        $taquilla = $this->taquillaSeeded();
+        $taquilla = Taquilla::create([
+            'name' => 'Taquilla Derivada',
+            'code' => 'TD001',
+            'grupo_id' => $this->grupoSeeded()->id,
+            'activation_code' => 'TD001-CODE',
+            'active' => true,
+            'created_by' => $this->superUser()->id,
+        ]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/users', $this->payloadUsuario([
@@ -243,28 +293,25 @@ class GestionUsuariosTest extends TestCase
             ->assertJsonPath('banca_id', $taquilla->grupo->banca_id);
     }
 
-    public function test_varios_usuarios_pueden_vincularse_a_la_misma_entidad()
+    public function test_una_entidad_no_admite_un_segundo_usuario()
     {
         $taquilla = $this->taquillaSeeded();
 
-        $primero = $this->actingAs($this->superUser(), 'sanctum')
+        $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/users', $this->payloadUsuario([
                 'role' => 'taquilla',
                 'taquilla_id' => $taquilla->id,
             ]));
 
-        $primero->assertStatus(201);
+        $response->assertStatus(422)
+            ->assertJsonStructure(['message', 'errors' => ['operador']]);
 
-        $segundo = $this->actingAs($this->superUser(), 'sanctum')
-            ->postJson('/api/v1/users', $this->payloadUsuario([
-                'role' => 'taquilla',
-                'taquilla_id' => $taquilla->id,
-            ]));
-
-        $segundo->assertStatus(201);
-
-        // taquilla@lotto.com (seeder) + los dos nuevos
-        $this->assertEquals(3, User::where('taquilla_id', $taquilla->id)->count());
+        // La taquilla sembrada conserva un único operador activo.
+        $this->assertSame(1, Operador::query()
+            ->where('entidad_tipo', 'taquilla')
+            ->where('entidad_id', $taquilla->id)
+            ->where('active', true)
+            ->count());
     }
 
     public function test_index_banca_solo_ve_usuarios_de_su_banca()
@@ -406,11 +453,11 @@ class GestionUsuariosTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('taquilla_id', $nuevaTaquilla->id);
 
-        $this->assertDatabaseHas('users', [
-            'id' => $taquillaUser->id,
-            'taquilla_id' => $nuevaTaquilla->id,
-            'grupo_id' => $grupo->id,
-            'banca_id' => $grupo->banca_id,
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $taquillaUser->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $nuevaTaquilla->id,
+            'active' => true,
         ]);
     }
 

@@ -62,15 +62,9 @@ class AuthController extends Controller
                 return response()->json(['message' => 'Usuario sin rol asignado.'], 403);
             }
 
-            if ($user->hasRole('taquilla') && $user->taquilla_id) {
-                $taquilla = $user->taquilla;
+            $taquilla = $this->entidadOperada($user, Taquilla::class);
 
-                if (! $taquilla) {
-                    $this->recordLoginFailed($recorder, $context, $redactor, $user->email, 'taquilla_missing');
-
-                    return response()->json(['message' => 'Este dispositivo no ha sido activado. Use el código de activación.'], 403);
-                }
-
+            if ($user->hasRole('taquilla') && $taquilla !== null) {
                 if (! $taquilla->active) {
                     $this->recordLoginFailed($recorder, $context, $redactor, $user->email, 'taquilla_inactive');
 
@@ -203,47 +197,26 @@ class AuthController extends Controller
     {
         $entidad = $user->operador?->entidad;
 
-        if ($entidad !== null) {
-            return [
-                'tipo' => $this->tipoDeEntidad($entidad),
-                'id' => (int) $entidad->getKey(),
-                'nombre' => $entidad->getAttribute('name'),
-                'codigo' => $entidad->getAttribute('code'),
-            ];
-        }
-
-        $tipo = match (true) {
-            $user->banca_id !== null => 'banca',
-            $user->grupo_id !== null => 'grupo',
-            $user->agencia_id !== null => 'agencia',
-            $user->taquilla_id !== null => 'taquilla',
-            default => null,
-        };
-
-        if ($tipo === null) {
+        if ($entidad === null) {
             return null;
         }
 
-        $id = match ($tipo) {
-            'banca' => (int) $user->banca_id,
-            'grupo' => (int) $user->grupo_id,
-            'agencia' => (int) $user->agencia_id,
-            'taquilla' => (int) $user->taquilla_id,
-        };
-
-        $modelo = match ($tipo) {
-            'banca' => Banca::find($id),
-            'grupo' => Grupo::find($id),
-            'agencia' => Agencia::find($id),
-            'taquilla' => Taquilla::find($id),
-        };
-
         return [
-            'tipo' => $tipo,
-            'id' => $id,
-            'nombre' => $modelo?->getAttribute('name'),
-            'codigo' => $modelo?->getAttribute('code'),
+            'tipo' => $this->tipoDeEntidad($entidad),
+            'id' => (int) $entidad->getKey(),
+            'nombre' => $entidad->getAttribute('name'),
+            'codigo' => $entidad->getAttribute('code'),
         ];
+    }
+
+    /**
+     * Entidad del árbol que el usuario opera, cuando es del tipo buscado.
+     */
+    private function entidadOperada(User $user, string $clase): ?object
+    {
+        $entidad = $user->operador?->entidad;
+
+        return $entidad instanceof $clase ? $entidad : null;
     }
 
     private function tipoDeEntidad(object $entidad): string
@@ -335,13 +308,9 @@ class AuthController extends Controller
      */
     private function bloqueoCadenaInactiva(User $user): ?array
     {
-        if ($user->hasRole('taquilla') && $user->taquilla_id) {
-            $taquilla = $user->taquilla;
+        $taquilla = $this->entidadOperada($user, Taquilla::class);
 
-            if (! $taquilla) {
-                return null;
-            }
-
+        if ($user->hasRole('taquilla') && $taquilla !== null) {
             $estado = app(ActivacionEfectivaService::class)->estadoTaquilla($taquilla);
 
             if ($estado['active'] || $estado['causa'] === 'taquilla') {
@@ -356,11 +325,9 @@ class AuthController extends Controller
             };
         }
 
-        if ($user->hasRole('agencia') && $user->agencia_id) {
-            $agencia = $user->agencia;
-            if (! $agencia) {
-                return null;
-            }
+        $agencia = $this->entidadOperada($user, Agencia::class);
+
+        if ($user->hasRole('agencia') && $agencia !== null) {
             if (! $agencia->active) {
                 return ['cause' => 'agencia', 'message' => 'Tu cuenta está pausada porque su local está desactivado.'];
             }
@@ -374,11 +341,9 @@ class AuthController extends Controller
             return null;
         }
 
-        if ($user->hasRole('grupo') && $user->grupo_id) {
-            $grupo = $user->grupo;
-            if (! $grupo) {
-                return null;
-            }
+        $grupo = $this->entidadOperada($user, Grupo::class);
+
+        if ($user->hasRole('grupo') && $grupo !== null) {
             if (! $grupo->active) {
                 return ['cause' => 'grupo', 'message' => 'Tu cuenta está pausada porque su grupo está desactivado.'];
             }
@@ -389,11 +354,9 @@ class AuthController extends Controller
             return null;
         }
 
-        if ($user->hasRole('banca') && $user->banca_id) {
-            $banca = $user->banca;
-            if (! $banca) {
-                return null;
-            }
+        $banca = $this->entidadOperada($user, Banca::class);
+
+        if ($user->hasRole('banca') && $banca !== null) {
             if (! $banca->active) {
                 return ['cause' => 'banca', 'message' => 'Tu cuenta está pausada porque su banca está desactivada.'];
             }

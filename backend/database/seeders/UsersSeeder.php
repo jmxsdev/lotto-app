@@ -6,6 +6,7 @@ use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Master;
+use App\Models\Operador;
 use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
@@ -70,10 +71,10 @@ class UsersSeeder extends Seeder
             'name' => 'Banca User',
             'email' => 'banca@lotto.com',
             'password' => Hash::make(env('SEEDER_PASSWORD', 'password')),
-            'banca_id' => $banca->id,
             'active' => true,
         ]);
         $bancaUser->assignRole('banca');
+        $this->vincularOperador($bancaUser, 'banca', $banca->id);
 
         // Grupo (necesitamos un grupo)
         $grupo = Grupo::create([
@@ -87,11 +88,10 @@ class UsersSeeder extends Seeder
             'name' => 'Grupo User',
             'email' => 'grupo@lotto.com',
             'password' => Hash::make(env('SEEDER_PASSWORD', 'password')),
-            'banca_id' => $grupo->banca_id,
-            'grupo_id' => $grupo->id,
             'active' => true,
         ]);
         $grupoUser->assignRole('grupo');
+        $this->vincularOperador($grupoUser, 'grupo', $grupo->id);
 
         // Taquilla normal (requiere activación manual)
         $taquilla = Taquilla::create([
@@ -107,12 +107,10 @@ class UsersSeeder extends Seeder
             'name' => 'Taquilla User',
             'email' => 'taquilla@lotto.com',
             'password' => Hash::make(env('SEEDER_PASSWORD', 'password')),
-            'banca_id' => $grupo->banca_id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $taquilla->id,
             'active' => true,
         ]);
         $taquillaUser->assignRole('taquilla');
+        $this->vincularOperador($taquillaUser, 'taquilla', $taquilla->id);
 
         // Taquilla DEMO (pre-activada para web/Vercel)
         $demoTaquilla = Taquilla::create([
@@ -130,12 +128,10 @@ class UsersSeeder extends Seeder
             'name' => 'Demo User',
             'email' => 'demo@lotto.com',
             'password' => Hash::make(env('SEEDER_PASSWORD', 'password')),
-            'banca_id' => $grupo->banca_id,
-            'grupo_id' => $grupo->id,
-            'taquilla_id' => $demoTaquilla->id,
             'active' => true,
         ]);
         $demoUser->assignRole('taquilla');
+        $this->vincularOperador($demoUser, 'taquilla', $demoTaquilla->id);
 
         // Agencia (local físico) del Grupo Test + usuario agencia demo
         $agencia = Agencia::create([
@@ -150,11 +146,25 @@ class UsersSeeder extends Seeder
             'name' => 'Agencia User',
             'email' => 'agencia@lotto.com',
             'password' => Hash::make(env('SEEDER_PASSWORD', 'password')),
-            'banca_id' => $grupo->banca_id,
-            'grupo_id' => $grupo->id,
-            'agencia_id' => $agencia->id,
             'active' => true,
         ]);
         $agenciaUser->assignRole('agencia');
+        $this->vincularOperador($agenciaUser, 'agencia', $agencia->id);
+    }
+
+    /**
+     * El ámbito de un usuario sembrado es su operador activo: la entidad del
+     * árbol que opera.
+     */
+    private function vincularOperador(User $user, string $tipo, int $entidadId): void
+    {
+        Operador::updateOrCreate(
+            ['user_id' => $user->id],
+            [
+                'entidad_tipo' => $tipo,
+                'entidad_id' => $entidadId,
+                'active' => true,
+            ],
+        );
     }
 }

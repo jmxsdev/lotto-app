@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Operador;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Policies\UserPolicy;
@@ -14,11 +15,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Regresión de actores sin operador (usuarios creados por API).
+ * Alcance de los actores sin operador activo.
  *
- * `ResolverActor` devuelve un Actor sin raíces cuando el usuario no tiene
- * operador activo. La fachada debe devolver null para que `UserPolicy` use el
- * fallback legacy por `users.*_id`, no false (denegación definitiva).
+ * El ámbito de un usuario sale de su operador: sin operador no hay nodo, el
+ * actor no tiene subárbol y la policy deniega. No hay vía alternativa por
+ * columnas del usuario.
  */
 final class AlcanceUsuariosSinOperadorTest extends TestCase
 {
@@ -69,74 +70,67 @@ final class AlcanceUsuariosSinOperadorTest extends TestCase
         ]);
     }
 
-    public function test_banca_sin_operador_gestiona_su_subarbol_y_no_el_ajeno(): void
+    public function test_banca_sin_operador_no_gestiona_usuarios(): void
     {
-        $actor = $this->bancaUser($this->banca);
-        $propio = $this->grupoUser($this->banca, $this->grupo);
-        $ajeno = $this->grupoUser($this->otraBanca, $this->otroGrupo);
+        $actor = $this->usuarioSinOperador('banca');
+        $propio = $this->usuarioSinOperador('grupo');
+        $ajeno = $this->usuarioSinOperador('grupo');
 
         $this->assertNull($this->alcance->usuarioEnSubarbol($actor, $propio));
+        $this->assertFalse($this->policy->update($actor, $propio));
+        $this->assertFalse($this->policy->update($actor, $ajeno));
+    }
+
+    public function test_grupo_sin_operador_no_gestiona_usuarios(): void
+    {
+        $actor = $this->usuarioSinOperador('grupo');
+        $propia = $this->usuarioSinOperador('agencia');
+        $ajena = $this->usuarioSinOperador('agencia');
+
+        $this->assertNull($this->alcance->usuarioEnSubarbol($actor, $propia));
+        $this->assertFalse($this->policy->update($actor, $propia));
+        $this->assertFalse($this->policy->update($actor, $ajena));
+    }
+
+    public function test_agencia_sin_operador_no_gestiona_usuarios(): void
+    {
+        $actor = $this->usuarioSinOperador('agencia');
+        $propia = $this->usuarioSinOperador('taquilla');
+        $ajena = $this->usuarioSinOperador('taquilla');
+
+        $this->assertNull($this->alcance->usuarioEnSubarbol($actor, $propia));
+        $this->assertFalse($this->policy->update($actor, $propia));
+        $this->assertFalse($this->policy->update($actor, $ajena));
+    }
+
+    public function test_usuario_con_operador_gestiona_su_subarbol_y_no_el_ajeno(): void
+    {
+        $actor = $this->usuarioConOperador('banca', 'banca', $this->banca->id);
+        $propio = $this->usuarioConOperador('grupo', 'grupo', $this->grupo->id);
+        $ajeno = $this->usuarioConOperador('grupo', 'grupo', $this->otroGrupo->id);
+
+        $this->assertTrue($this->alcance->usuarioEnSubarbol($actor, $propio));
+        $this->assertFalse($this->alcance->usuarioEnSubarbol($actor, $ajeno));
         $this->assertTrue($this->policy->update($actor, $propio));
         $this->assertFalse($this->policy->update($actor, $ajeno));
     }
 
-    public function test_grupo_sin_operador_gestiona_su_agencia_y_no_la_ajena(): void
+    private function usuarioSinOperador(string $rol): User
     {
-        $actor = $this->grupoUser($this->banca, $this->grupo);
-        $propia = $this->agenciaUser($this->banca, $this->grupo, $this->agencia);
-        $ajena = $this->agenciaUser($this->otraBanca, $this->otroGrupo, $this->otraAgencia);
-
-        $this->assertNull($this->alcance->usuarioEnSubarbol($actor, $propia));
-        $this->assertTrue($this->policy->update($actor, $propia));
-        $this->assertFalse($this->policy->update($actor, $ajena));
+        return User::factory()->withRole($rol)->create();
     }
 
-    public function test_agencia_sin_operador_gestiona_su_taquilla_y_no_la_ajena(): void
+    private function usuarioConOperador(string $rol, string $tipo, int $entidadId): User
     {
-        $actor = $this->agenciaUser($this->banca, $this->grupo, $this->agencia);
-        $propia = $this->taquillaUser($this->banca, $this->grupo, $this->agencia, $this->taquilla);
-        $ajena = $this->taquillaUser($this->otraBanca, $this->otroGrupo, $this->otraAgencia, $this->otraTaquilla);
+        $user = User::factory()->withRole($rol)->create();
 
-        $this->assertNull($this->alcance->usuarioEnSubarbol($actor, $propia));
-        $this->assertTrue($this->policy->update($actor, $propia));
-        $this->assertFalse($this->policy->update($actor, $ajena));
-    }
-
-    private function bancaUser(Banca $banca): User
-    {
-        return User::factory()->withRole('banca')->create([
-            'banca_id' => $banca->id,
+        Operador::query()->create([
+            'user_id' => $user->id,
+            'entidad_tipo' => $tipo,
+            'entidad_id' => $entidadId,
+            'active' => true,
         ]);
-    }
 
-    private function grupoUser(Banca $banca, Grupo $grupo): User
-    {
-        return User::factory()->withRole('grupo')->create([
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-        ]);
-    }
-
-    private function agenciaUser(Banca $banca, Grupo $grupo, Agencia $agencia): User
-    {
-        return User::factory()->withRole('agencia')->create([
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'agencia_id' => $agencia->id,
-        ]);
-    }
-
-    private function taquillaUser(
-        Banca $banca,
-        Grupo $grupo,
-        Agencia $agencia,
-        Taquilla $taquilla,
-    ): User {
-        return User::factory()->withRole('taquilla')->create([
-            'banca_id' => $banca->id,
-            'grupo_id' => $grupo->id,
-            'agencia_id' => $agencia->id,
-            'taquilla_id' => $taquilla->id,
-        ]);
+        return $user->fresh();
     }
 }

@@ -74,11 +74,13 @@ final class AuditScopeResolver
         }
 
         if ($model instanceof User) {
+            $ambito = $model->ambito();
+
             return new AuditScope(
-                bancaId: $this->attribute($model, 'banca_id'),
-                grupoId: $this->attribute($model, 'grupo_id'),
-                agenciaId: $this->attribute($model, 'agencia_id'),
-                taquillaId: $this->attribute($model, 'taquilla_id'),
+                bancaId: $ambito->bancaId(),
+                grupoId: $ambito->grupoId(),
+                agenciaId: $ambito->agenciaId(),
+                taquillaId: $ambito->taquillaId(),
             );
         }
 

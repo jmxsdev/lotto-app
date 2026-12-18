@@ -58,9 +58,7 @@ class ExchangeRateTest extends TestCase
 
         $response->assertStatus(403);
 
-        $userMaster = User::factory()->create([
-            'banca_id' => $banca->id,
-        ]);
+        $userMaster = User::factory()->create();
         $userMaster->assignRole('master');
 
         $response = $this->actingAs($userMaster, 'sanctum')

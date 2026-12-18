@@ -47,9 +47,13 @@ final class UserContractTest extends TestCase
             ->assertJsonPath('banca_id', $banca->id)
             ->assertJsonPath('email', 'banca-contrato@test.com');
 
-        $this->assertDatabaseHas('users', [
-            'email' => 'banca-contrato@test.com',
-            'banca_id' => $banca->id,
+        $creado = User::where('email', 'banca-contrato@test.com')->firstOrFail();
+
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $creado->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'active' => true,
         ]);
     }
 

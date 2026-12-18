@@ -127,12 +127,11 @@ class TaquillaStoreTest extends TestCase
         ]);
 
         // El usuario taquilla hereda la banca del grupo.
-        $this->assertDatabaseHas('users', [
-            'email' => 'taquilla-store@test.com',
-            'banca_id' => $grupo->banca_id,
-            'grupo_id' => $grupo->id,
-            'agencia_id' => $local->id,
-        ]);
+        $creado = User::where('email', 'taquilla-store@test.com')->firstOrFail();
+
+        $this->assertSame($grupo->banca_id, $creado->ambito()->bancaId());
+        $this->assertSame($grupo->id, $creado->ambito()->grupoId());
+        $this->assertSame($local->id, $creado->ambito()->agenciaId());
     }
 
     // ==================================================

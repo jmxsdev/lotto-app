@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Banca;
 use App\Models\Master;
-use App\Models\Operador;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,13 +44,6 @@ class BancaSelfUpdateTest extends TestCase
         ]);
         $user->assignRole('banca');
 
-        Operador::create([
-            'user_id' => $user->id,
-            'entidad_tipo' => 'banca',
-            'entidad_id' => $banca->id,
-            'active' => true,
-        ]);
-
         return [$user, $banca];
     }
 
@@ -68,16 +60,13 @@ class BancaSelfUpdateTest extends TestCase
             'active' => true,
         ]);
 
-        $user = User::factory()->create([
-            'banca_id' => $banca->id,
-            'active' => true,
-        ]);
+        $user = User::factory()->create(['active' => true]);
         $user->assignRole('banca');
 
         return [$user, $banca];
     }
 
-    public function test_banca_sin_operador_edita_su_ficha(): void
+    public function test_banca_sin_operador_no_edita_su_ficha(): void
     {
         [$user, $banca] = $this->bancaSinOperador();
 
@@ -86,13 +75,11 @@ class BancaSelfUpdateTest extends TestCase
                 'name' => 'Banca Sin Operador',
                 'email' => 'sin-operador@example.com',
             ])
-            ->assertOk()
-            ->assertJsonPath('name', 'Banca Sin Operador');
+            ->assertStatus(403);
 
         $this->assertDatabaseHas('bancas', [
             'id' => $banca->id,
-            'name' => 'Banca Sin Operador',
-            'email' => 'sin-operador@example.com',
+            'name' => $banca->name,
         ]);
     }
 

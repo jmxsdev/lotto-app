@@ -7,6 +7,7 @@ use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Taquilla;
 use App\Models\User;
+use App\Support\Scope\UsuariosPorOperador;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -41,9 +42,11 @@ class AgenciaModelTest extends TestCase
 
         $this->assertEquals($grupo->id, $agencia->grupo->id);
         $this->assertTrue($agencia->taquillas->contains($taquilla));
-        $this->assertTrue($agencia->users->contains($user));
+        $this->assertTrue(
+            UsuariosPorOperador::deEntidad('agencia', [$agencia->id])->get()->contains($user)
+        );
         $this->assertEquals($agencia->id, $taquilla->agencia->id);
-        $this->assertEquals($agencia->id, $user->agencia->id);
+        $this->assertEquals($agencia->id, $user->ambito()->agenciaId());
         $this->assertTrue($grupo->agencias->contains($agencia));
     }
 

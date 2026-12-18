@@ -25,8 +25,8 @@ use Lotto\Kernel\Jerarquia\Domain\NodoJerarquico;
  * `NodoJerarquico` con su cadena de ancestros.
  *
  * Devuelve null cuando la entidad no tiene la cadena completa (por ejemplo,
- * una banca sin master o una taquilla sin agencia): el llamador puede usar el
- * fallback legacy mientras dure el strangler.
+ * una banca sin master o una taquilla sin agencia) o cuando el usuario no
+ * tiene operador activo: sin operador no hay nodo.
  */
 final class ResolverNodo
 {
@@ -34,17 +34,7 @@ final class ResolverNodo
     {
         $entidad = $user->operador?->entidad;
 
-        if ($entidad instanceof Model) {
-            return $this->paraEntidad($entidad);
-        }
-
-        return match ($user->primaryRole()) {
-            'banca' => $user->banca !== null ? $this->paraBanca($user->banca) : null,
-            'grupo' => $user->grupo !== null ? $this->paraGrupo($user->grupo) : null,
-            'agencia' => $user->agencia !== null ? $this->paraAgencia($user->agencia) : null,
-            'taquilla' => $user->taquilla !== null ? $this->paraTaquilla($user->taquilla) : null,
-            default => null,
-        };
+        return $entidad instanceof Model ? $this->paraEntidad($entidad) : null;
     }
 
     public function paraEntidad(Model $entidad): ?NodoJerarquico
@@ -154,6 +144,9 @@ final class ResolverNodo
     }
 
     /**
+     * Vínculo efectivo de un alta/edición: el del payload cuando viaja y, si
+     * no, el que se deriva del operador activo del usuario destino.
+     *
      * @param  array<string, mixed>  $data
      */
     private function bindingId(string $key, array $data, ?User $target): ?int
@@ -162,11 +155,19 @@ final class ResolverNodo
             return $data[$key] !== null ? (int) $data[$key] : null;
         }
 
-        if ($target !== null && $target->{$key} !== null) {
-            return (int) $target->{$key};
+        if ($target === null) {
+            return null;
         }
 
-        return null;
+        $ambito = $target->ambito();
+
+        return match ($key) {
+            'banca_id' => $ambito->bancaId(),
+            'grupo_id' => $ambito->grupoId(),
+            'agencia_id' => $ambito->agenciaId(),
+            'taquilla_id' => $ambito->taquillaId(),
+            default => null,
+        };
     }
 
     private function paraSuperMaster(SuperMaster $super): NodoJerarquico

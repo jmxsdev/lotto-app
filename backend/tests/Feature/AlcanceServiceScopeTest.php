@@ -267,9 +267,9 @@ class AlcanceServiceScopeTest extends TestCase
     public function test_apply_to_cierres_deniega_vinculos_faltantes(): void
     {
         $bancaSinVinculo = User::factory()->withRole('banca')->create();
-        $grupoSinVinculo = User::factory()->withRole('grupo')->create(['banca_id' => $this->bancaA->id]);
-        $agenciaSinVinculo = User::factory()->withRole('agencia')->create(['banca_id' => $this->bancaA->id]);
-        $taquillaSinVinculo = User::factory()->withRole('taquilla')->create(['banca_id' => $this->bancaA->id]);
+        $grupoSinVinculo = User::factory()->withRole('grupo')->create();
+        $agenciaSinVinculo = User::factory()->withRole('agencia')->create();
+        $taquillaSinVinculo = User::factory()->withRole('taquilla')->create();
         $mensaje = 'No tienes permisos para ver cierres de caja.';
 
         $this->assertDeniega(
@@ -333,8 +333,8 @@ class AlcanceServiceScopeTest extends TestCase
     {
         $mensaje = 'No tienes permisos para ver usuarios.';
         $bancaSinVinculo = User::factory()->withRole('banca')->create();
-        $grupoSinVinculo = User::factory()->withRole('grupo')->create(['banca_id' => $this->bancaA->id]);
-        $agenciaSinVinculo = User::factory()->withRole('agencia')->create(['banca_id' => $this->bancaA->id]);
+        $grupoSinVinculo = User::factory()->withRole('grupo')->create();
+        $agenciaSinVinculo = User::factory()->withRole('agencia')->create();
 
         $this->assertDeniega(
             fn () => $this->usuariosDe($bancaSinVinculo, $mensaje),

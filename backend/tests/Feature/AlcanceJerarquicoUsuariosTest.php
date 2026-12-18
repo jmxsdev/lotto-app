@@ -209,7 +209,7 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
     public function test_agencia_no_puede_crear_otra_agencia()
     {
         $agencia = $this->agenciaUser();
-        $local = $agencia->agencia;
+        $local = $agencia->operador->entidad;
         $email = 'agencia-par-'.uniqid().'@lotto.com';
 
         $response = $this->actingAs($agencia, 'sanctum')
@@ -252,7 +252,7 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
     public function test_agencia_puede_eliminar_usuario_de_rango_menor_de_su_local()
     {
         $agencia = $this->agenciaUser();
-        $local = $agencia->agencia;
+        $local = $agencia->operador->entidad;
 
         $taquilla = Taquilla::create([
             'name' => 'Taquilla del local',
@@ -323,10 +323,7 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
             ]);
 
         $response->assertStatus(403);
-        $this->assertDatabaseHas('users', [
-            'id' => $target->id,
-            'grupo_id' => $this->grupoSeeded()->id,
-        ]);
+        $this->assertSame($this->grupoSeeded()->id, $target->fresh()->ambito()->grupoId());
     }
 
     public function test_banca_no_puede_autopromocionarse()
@@ -404,7 +401,10 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
     {
         $actor = $this->superUser();
         $otro = $this->masterUser();
-        $banca = $this->bancaSeeded();
+        $banca = Banca::factory()->create([
+            'master_id' => $this->bancaSeeded()->master_id,
+            'active' => true,
+        ]);
 
         $response = $this->actingAs($actor, 'sanctum')
             ->postJson('/api/v1/users', $this->payloadUsuario([
@@ -424,14 +424,19 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
     public function test_index_incluye_subarbol_y_excluye_creados_fuera()
     {
         $banca = $this->bancaUser();
-        $taquilla = Taquilla::where('code', 'DEMO01')->firstOrFail();
+        $grupo = $this->grupoSeeded();
 
         // La visibilidad la da el subárbol actual, no `created_by`.
+        $taquillaPropia = Taquilla::factory()->create([
+            'grupo_id' => $grupo->id,
+            'active' => true,
+        ]);
+
         $enSubarbol = User::factory()->withRole('taquilla')->create([
             'created_by' => $banca->id,
-            'banca_id' => $taquilla->grupo->banca_id,
-            'grupo_id' => $taquilla->grupo_id,
-            'taquilla_id' => $taquilla->id,
+            'banca_id' => $grupo->banca_id,
+            'grupo_id' => $grupo->id,
+            'taquilla_id' => $taquillaPropia->id,
         ]);
 
         // Creado por la banca pero fuera de su subárbol: NO debe verse.
@@ -441,8 +446,9 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
             'banca_id' => $otraBanca->id,
         ]);
 
+        $bancaAjena = Banca::factory()->create(['active' => true]);
         $ajeno = User::factory()->withRole('taquilla')->create([
-            'banca_id' => $otraBanca->id,
+            'banca_id' => $bancaAjena->id,
         ]);
 
         $response = $this->actingAs($banca, 'sanctum')

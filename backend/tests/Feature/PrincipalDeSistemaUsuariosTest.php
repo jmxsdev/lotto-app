@@ -99,19 +99,27 @@ final class PrincipalDeSistemaUsuariosTest extends TestCase
             ])
             ->assertCreated();
 
-        $this->assertDatabaseHas('users', [
-            'email' => 'alta-banca-a@lotto.com',
-            'banca_id' => $arbolA['banca']->id,
-            'created_by' => $principal->id,
+        $bancaA = User::where('email', 'alta-banca-a@lotto.com')->firstOrFail();
+        $taquillaB = User::where('email', 'alta-taquilla-b@lotto.com')->firstOrFail();
+
+        $this->assertSame($principal->id, $bancaA->created_by);
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $bancaA->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $arbolA['banca']->id,
+            'active' => true,
         ]);
 
-        $this->assertDatabaseHas('users', [
-            'email' => 'alta-taquilla-b@lotto.com',
-            'taquilla_id' => $arbolB['taquilla']->id,
-            'grupo_id' => $arbolB['grupo']->id,
-            'banca_id' => $arbolB['banca']->id,
-            'created_by' => $principal->id,
+        $this->assertSame($principal->id, $taquillaB->created_by);
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $taquillaB->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $arbolB['taquilla']->id,
+            'active' => true,
         ]);
+
+        $this->assertSame($arbolB['grupo']->id, $taquillaB->ambito()->grupoId());
+        $this->assertSame($arbolB['banca']->id, $taquillaB->ambito()->bancaId());
     }
 
     public function test_edita_usuarios_de_negocio_de_dos_arboles_incluido_desactivar_y_reactivar(): void

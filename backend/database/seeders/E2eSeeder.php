@@ -8,6 +8,7 @@ use App\Models\DetalleApuesta;
 use App\Models\ExchangeRate;
 use App\Models\Grupo;
 use App\Models\Juego;
+use App\Models\Operador;
 use App\Models\Pago;
 use App\Models\Resultado;
 use App\Models\Taquilla;
@@ -81,7 +82,12 @@ class E2eSeeder extends Seeder
         $creadoPor = $super?->id;
         // El usuario taquilla del fixture lo crea el actor de su nivel
         // (usuario grupo del mismo grupo sembrado); fallback al super_master.
-        $creadorUsuario = User::role('grupo')->where('grupo_id', $grupo->id)->first()?->id ?? $creadoPor;
+        $creadorUsuario = User::query()
+            ->role('grupo')
+            ->whereHas('operador', fn ($q) => $q
+                ->where('entidad_tipo', 'grupo')
+                ->where('entidad_id', $grupo->id))
+            ->first()?->id ?? $creadoPor;
 
         // 0. Liberar la identidad E2E: DEMO01 (provisional de S1) pudo haber
         // tomado el MAC/fingerprint E2E a mano. Se restaura a sus valores de
@@ -111,27 +117,35 @@ class E2eSeeder extends Seeder
             ]
         );
 
-        // 2. Usuario E2E (role taquilla) ligado a E2E01.
+        // 2. Usuario E2E (role taquilla) que opera E2E01.
         $user = User::updateOrCreate(
             ['email' => 'e2e@lotto.com'],
             [
                 'created_by' => $creadorUsuario,
                 'name' => 'E2E User',
                 'password' => Hash::make((string) env('SEEDER_PASSWORD', 'password')),
-                'banca_id' => $grupo->banca_id,
-                'grupo_id' => $grupo->id,
-                'taquilla_id' => $taquilla->id,
                 'active' => true,
                 'clave_cierre' => Hash::make($clave),
             ]
         );
         $user->syncRoles(['taquilla']);
+        Operador::updateOrCreate(
+            ['user_id' => $user->id],
+            [
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquilla->id,
+                'active' => true,
+            ]
+        );
 
         // 3. clave_cierre en los candidatos que valida CierreService::validarClaveCierre
         // (banca del grupo + super_master). Determinista para el harness: la clave
         // E2E siempre funciona en re-cierre (spec 07).
-        $candidatos = User::role('super_master')
-            ->orWhere(fn ($q) => $q->role('banca')->where('banca_id', $grupo->banca_id))
+        $candidatos = User::query()
+            ->role('super_master')
+            ->orWhere(fn ($q) => $q->role('banca')->whereHas('operador', fn ($o) => $o
+                ->where('entidad_tipo', 'banca')
+                ->where('entidad_id', $grupo->banca_id)))
             ->get();
         foreach ($candidatos as $candidato) {
             $candidato->update(['clave_cierre' => Hash::make($clave)]);

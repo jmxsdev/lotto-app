@@ -10,6 +10,7 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agencia;
 use App\Models\Grupo;
+use App\Models\Operador;
 use App\Models\Taquilla;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
@@ -108,14 +109,14 @@ class TaquillaController extends Controller
         // La agencia (local) crea taquillas solo en su local: agencia_id y
         // grupo_id se derivan de su agencia (no editables; valores ajenos → 403).
         if ($user->hasRole('agencia')) {
-            if (! $user->agencia_id) {
+            if (! $user->ambito()->agenciaId()) {
                 return response()->json(['message' => 'No tienes una agencia asociada.'], 403);
             }
-            $agencia = Agencia::find($user->agencia_id);
+            $agencia = Agencia::find($user->ambito()->agenciaId());
             if (! $agencia) {
                 return response()->json(['message' => 'Agencia no encontrada.'], 403);
             }
-            if ($request->filled('agencia_id') && (int) $request->agencia_id !== (int) $user->agencia_id) {
+            if ($request->filled('agencia_id') && (int) $request->agencia_id !== (int) $user->ambito()->agenciaId()) {
                 return response()->json(['message' => 'No tienes acceso a esta agencia.'], 403);
             }
             if ($request->filled('grupo_id') && (int) $request->grupo_id !== (int) $agencia->grupo_id) {
@@ -158,7 +159,7 @@ class TaquillaController extends Controller
         $userCreado = null;
         [$reason, $reasonText] = $this->auditReason($request);
 
-        DB::transaction(function () use ($request, $user, $grupo, $activationCode, $reason, $reasonText, &$taquilla, &$userCreado) {
+        DB::transaction(function () use ($request, $user, $activationCode, $reason, $reasonText, &$taquilla, &$userCreado) {
             $taquilla = Taquilla::create([
                 'name' => $request->name,
                 'code' => $request->code,
@@ -192,14 +193,20 @@ class TaquillaController extends Controller
                 'name' => $request->user_name,
                 'email' => $request->user_email,
                 'password' => Hash::make($request->user_password),
-                'banca_id' => $grupo->banca_id,
-                'grupo_id' => $request->grupo_id,
-                'taquilla_id' => $taquilla->id,
-                'agencia_id' => $taquilla->agencia_id,
                 'active' => $request->active ?? true,
             ]);
 
             $userCreado->assignRole('taquilla');
+
+            // El usuario nace como operador activo de la taquilla recién creada.
+            Operador::create([
+                'user_id' => $userCreado->id,
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquilla->id,
+                'active' => true,
+            ]);
+
+            $userCreado->unsetRelation('operador');
 
             // P0 fail-closed: the generated taquilla operator shares the
             // transaction with the taquilla and its limits, so a failed insert
@@ -525,10 +532,10 @@ class TaquillaController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'active' => (bool) $user->active,
-            'banca_id' => $user->banca_id,
-            'grupo_id' => $user->grupo_id,
-            'agencia_id' => $user->agencia_id,
-            'taquilla_id' => $user->taquilla_id,
+            'banca_id' => $user->ambito()->bancaId(),
+            'grupo_id' => $user->ambito()->grupoId(),
+            'agencia_id' => $user->ambito()->agenciaId(),
+            'taquilla_id' => $user->ambito()->taquillaId(),
             'created_by' => $user->created_by,
             'roles' => $user->getRoleNames()->all(),
         ];
@@ -592,7 +599,7 @@ class TaquillaController extends Controller
 
         // Banca solo puede acceder a grupos de su banca
         if ($user->hasRole('banca')) {
-            if (! $user->banca_id || $user->banca_id != $grupo->banca_id) {
+            if (! $user->ambito()->bancaId() || $user->ambito()->bancaId() != $grupo->banca_id) {
                 abort(403, 'No tienes acceso a este grupo.');
             }
 
@@ -601,7 +608,7 @@ class TaquillaController extends Controller
 
         // Grupo solo puede acceder a su propio grupo
         if ($user->hasRole('grupo')) {
-            if (! $user->grupo_id || $user->grupo_id != $grupo->id) {
+            if (! $user->ambito()->grupoId() || $user->ambito()->grupoId() != $grupo->id) {
                 abort(403, 'No tienes acceso a este grupo.');
             }
 
@@ -610,7 +617,7 @@ class TaquillaController extends Controller
 
         // Agencia solo puede acceder al grupo de su local
         if ($user->hasRole('agencia')) {
-            if (! $user->agencia_id || ! $grupo->agencias()->where('id', $user->agencia_id)->exists()) {
+            if (! $user->ambito()->agenciaId() || ! $grupo->agencias()->where('id', $user->ambito()->agenciaId())->exists()) {
                 abort(403, 'No tienes acceso a este grupo.');
             }
 
@@ -655,7 +662,7 @@ class TaquillaController extends Controller
 
         // Banca solo accede a locales de su banca
         if ($user->hasRole('banca')) {
-            if (! $user->banca_id || $user->banca_id != $agencia->grupo?->banca_id) {
+            if (! $user->ambito()->bancaId() || $user->ambito()->bancaId() != $agencia->grupo?->banca_id) {
                 abort(403, 'No tienes acceso a esta agencia.');
             }
 
@@ -664,7 +671,7 @@ class TaquillaController extends Controller
 
         // Grupo solo accede a locales de su grupo
         if ($user->hasRole('grupo')) {
-            if (! $user->grupo_id || $user->grupo_id != $agencia->grupo_id) {
+            if (! $user->ambito()->grupoId() || $user->ambito()->grupoId() != $agencia->grupo_id) {
                 abort(403, 'No tienes acceso a esta agencia.');
             }
 
@@ -673,7 +680,7 @@ class TaquillaController extends Controller
 
         // Agencia solo accede a su propio local
         if ($user->hasRole('agencia')) {
-            if (! $user->agencia_id || $user->agencia_id != $agencia->id) {
+            if (! $user->ambito()->agenciaId() || $user->ambito()->agenciaId() != $agencia->id) {
                 abort(403, 'No tienes acceso a esta agencia.');
             }
 

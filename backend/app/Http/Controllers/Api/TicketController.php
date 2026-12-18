@@ -121,7 +121,7 @@ class TicketController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->taquilla_id) {
+        if (! $user->ambito()->taquillaId()) {
             return response()->json([
                 'message' => 'Solo las taquillas pueden crear tickets.',
             ], 403);
@@ -156,7 +156,7 @@ class TicketController extends Controller
         }
 
         if ($hasBs || $hasUsd) {
-            $monedas = $this->apuestaService->getEffectiveMonedas($user->taquilla_id);
+            $monedas = $this->apuestaService->getEffectiveMonedas($user->ambito()->taquillaId());
             if ($hasUsd && ! $monedas['usd']) {
                 return response()->json([
                     'message' => 'Moneda USD no permitida para esta taquilla.',
@@ -180,10 +180,10 @@ class TicketController extends Controller
             // createApuesta dentro de esta misma transacción y verificarán el
             // lock en su savepoint, sin volver a resolver la cadena antes.
             $ticket = $this->apuestaService->conBancaDeVentaBloqueada(
-                (int) $user->taquilla_id,
+                (int) $user->ambito()->taquillaId(),
                 function () use ($request, $user) {
                     $ticket = Ticket::create([
-                        'taquilla_id' => $user->taquilla_id,
+                        'taquilla_id' => $user->ambito()->taquillaId(),
                         'total_bs' => 0,
                         'total_usd' => 0,
                         'estado' => 'pendiente',
@@ -197,7 +197,7 @@ class TicketController extends Controller
 
                         $apuesta = $this->apuestaService->createApuesta(
                             $line,
-                            $user->taquilla_id,
+                            $user->ambito()->taquillaId(),
                             $user->id,
                             $ticket->id
                         );

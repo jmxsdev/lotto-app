@@ -155,7 +155,13 @@ class AgenciaDestroyCascadaTest extends TestCase
         $this->assertDatabaseHas('taquillas', ['id' => $taquilla->id, 'agencia_id' => $local->id]);
 
         // El usuario rol taquilla se DESACTIVA y conserva su local
-        $this->assertDatabaseHas('users', ['id' => $usuario->id, 'agencia_id' => $local->id, 'active' => false]);
+        $this->assertDatabaseHas('users', ['id' => $usuario->id, 'active' => false]);
+        $this->assertDatabaseHas('operadores', [
+            'user_id' => $usuario->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
+            'active' => true,
+        ]);
 
         // El destroy NUNCA deja taquillas sin local en el grupo del local borrado
         $this->assertSame(

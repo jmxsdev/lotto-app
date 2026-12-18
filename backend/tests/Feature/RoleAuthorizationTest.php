@@ -116,7 +116,7 @@ class RoleAuthorizationTest extends TestCase
     public function test_agencia_puede_eliminar_usuario_de_rango_menor_en_su_local()
     {
         $agencia = User::where('email', 'agencia@lotto.com')->firstOrFail();
-        $local = $agencia->agencia;
+        $local = $agencia->operador->entidad;
 
         $taquilla = Taquilla::factory()->create([
             'grupo_id' => $local->grupo_id,
@@ -241,7 +241,7 @@ class RoleAuthorizationTest extends TestCase
         $agencia = User::where('email', 'agencia@lotto.com')->first();
         $agencia->assignRole('agencia');
 
-        $local = $agencia->agencia;
+        $local = $agencia->operador->entidad;
         $taquillaPropia = Taquilla::factory()->create([
             'grupo_id' => $local->grupo_id,
             'agencia_id' => $local->id,
@@ -278,7 +278,7 @@ class RoleAuthorizationTest extends TestCase
     {
         $agencia = User::where('email', 'agencia@lotto.com')->first();
         $agencia->assignRole('agencia');
-        $local = $agencia->agencia;
+        $local = $agencia->operador->entidad;
 
         $juego = Juego::where('slug', 'lotto-activo')->firstOrFail();
         $banca = Banca::where('code', 'BT001')->firstOrFail();

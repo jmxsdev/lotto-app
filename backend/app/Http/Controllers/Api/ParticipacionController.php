@@ -283,10 +283,10 @@ final class ParticipacionController extends Controller
         }
 
         $tipo = match (true) {
-            $user->banca_id !== null => 'banca',
-            $user->grupo_id !== null => 'grupo',
-            $user->agencia_id !== null => 'agencia',
-            $user->taquilla_id !== null => 'taquilla',
+            $user->ambito()->bancaId() !== null => 'banca',
+            $user->ambito()->grupoId() !== null => 'grupo',
+            $user->ambito()->agenciaId() !== null => 'agencia',
+            $user->ambito()->taquillaId() !== null => 'taquilla',
             default => null,
         };
 
@@ -295,10 +295,10 @@ final class ParticipacionController extends Controller
         }
 
         $id = match ($tipo) {
-            'banca' => (int) $user->banca_id,
-            'grupo' => (int) $user->grupo_id,
-            'agencia' => (int) $user->agencia_id,
-            'taquilla' => (int) $user->taquilla_id,
+            'banca' => (int) $user->ambito()->bancaId(),
+            'grupo' => (int) $user->ambito()->grupoId(),
+            'agencia' => (int) $user->ambito()->agenciaId(),
+            'taquilla' => (int) $user->ambito()->taquillaId(),
         };
 
         return new EntidadRef($tipo, $id);

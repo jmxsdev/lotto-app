@@ -121,16 +121,17 @@ final class AlcanceEntidadesGestionTest extends TestCase
         ));
     }
 
-    public function test_banca_sin_operador_gestiona_su_banca(): void
+    public function test_banca_gestiona_su_propia_banca(): void
     {
+        $banca = Banca::factory()->create();
         $user = User::factory()->withRole('banca')->create([
-            'banca_id' => $this->banca()->id,
+            'banca_id' => $banca->id,
         ]);
 
         $this->assertTrue($this->alcance->puedeGestionar(
             $user,
             'banca',
-            $this->banca(),
+            $banca,
         ));
     }
 
