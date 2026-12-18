@@ -9,6 +9,7 @@ use App\Audit\AuditRecorder;
 use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Banca;
+use App\Models\Master;
 use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
@@ -274,6 +275,20 @@ class BancaController extends Controller
             $nuevoMasterId = (int) $data['master_id'];
             $moverMaster = (int) $banca->master_id !== $nuevoMasterId;
             unset($data['master_id']);
+        }
+
+        // El destino también debe caer dentro del alcance de gestión del actor:
+        // un master de otro árbol, o fuera del alcance del rol del actor, se
+        // rechaza antes de abrir la transacción, sin tocar banca, contadores,
+        // configuración ni auditoría. Un destino inexistente ya lo rechazó la
+        // validación (422); si desapareciera entre la validación y este punto,
+        // el movimiento lo sigue rechazando con su propio 422.
+        if ($moverMaster) {
+            $destino = Master::find($nuevoMasterId);
+
+            if ($destino !== null && ! $this->alcance->puedeGestionar($user, 'master', $destino)) {
+                return response()->json(['message' => 'No tienes permiso para modificar esta banca.'], 403);
+            }
         }
 
         // P1 best-effort: a failed audit write never blocks the update.
