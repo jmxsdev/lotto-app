@@ -49,6 +49,24 @@ class UserPolicy
         return $this->canManageTarget($actor, $target);
     }
 
+    /**
+     * ¿El actor puede desactivar al usuario destino?
+     *
+     * Nadie desactiva a un super_master por HTTP, tampoco él mismo: la
+     * recuperación de un super_master inactivo es por provisioning CLI. La
+     * denegación usa el mismo criterio que el borrado (`hasRole`). Para el
+     * resto de los usuarios la respuesta es la de `update`: esta ability no
+     * concede ni quita permisos sobre usuarios que no son super_master.
+     */
+    public function deactivate(User $actor, User $target): bool
+    {
+        if ($target->hasRole('super_master')) {
+            return false;
+        }
+
+        return $this->update($actor, $target);
+    }
+
     public function delete(User $actor, User $target): bool
     {
         // Nadie borra a un super_master (incluido otro super_master).

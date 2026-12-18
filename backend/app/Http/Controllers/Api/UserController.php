@@ -17,6 +17,8 @@ use App\Models\Taquilla;
 use App\Models\User;
 use App\Policies\UserPolicy;
 use App\Support\Scope\AlcanceService;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -176,7 +178,18 @@ class UserController extends Controller
     {
         $currentUser = auth()->user();
 
-        $this->authorize('update', $user);
+        try {
+            $this->authorize('update', $user);
+        } catch (AuthorizationException $e) {
+            // La policy ya denegó. Si el intento es desactivar a un
+            // super_master, el rechazo se responde con el contrato JSON de la
+            // API; el resto de las denegaciones conserva su respuesta actual.
+            if ($this->intentaDesactivar($request) && $user->hasRole('super_master')) {
+                return $this->rechazoDeAutorizacion();
+            }
+
+            throw $e;
+        }
 
         $request->validate([
             'name' => 'sometimes|string|max:255',
@@ -232,6 +245,19 @@ class UserController extends Controller
 
         if ($bindings !== []) {
             $this->authorizeEntityBinding($currentUser, $data, $finalRole, $user);
+        }
+
+        // Nadie desactiva a un super_master por HTTP. La denegación sale por la
+        // vía de autorización de la policy y ocurre antes de abrir la
+        // transacción: el rechazo no muta al usuario ni deja eventos de
+        // auditoría, tampoco en una solicitud mixta con otros campos válidos.
+        // `active` ausente o con forma activante no dispara el guard.
+        if ($this->intentaDesactivar($request)) {
+            try {
+                $this->authorize('deactivate', $user);
+            } catch (AuthorizationException $e) {
+                return $this->rechazoDeAutorizacion();
+            }
         }
 
         $passwordChanging = $request->filled('password');
@@ -357,6 +383,34 @@ class UserController extends Controller
     }
 
     // --- Métodos de autorización ---
+
+    /**
+     * ¿El request trae `active` con un valor que dejaría al usuario inactivo?
+     *
+     * La regla `boolean` solo acepta `true`, `false`, `1`, `0`, `"1"` y `"0"`:
+     * las formas activantes son `true`, `1` y `"1"`. Cualquier otro valor se
+     * trata como desactivante para que un valor inesperado no esquive el guard.
+     */
+    private function intentaDesactivar(Request $request): bool
+    {
+        if (! $request->has('active')) {
+            return false;
+        }
+
+        return ! in_array($request->input('active'), [true, 1, '1'], true);
+    }
+
+    /**
+     * Contrato JSON de la API para una denegación de la policy.
+     *
+     * La excepción de autorización se convierte a `AccessDeniedHttpException`
+     * antes de los render callbacks globales, así que el cuerpo se normaliza
+     * acá: 403 con `{"message":"No autorizado."}`.
+     */
+    private function rechazoDeAutorizacion(): JsonResponse
+    {
+        return response()->json(['message' => 'No autorizado.'], 403);
+    }
 
     /**
      * Autorizar la creación/asignación de un usuario con un rol y unos
