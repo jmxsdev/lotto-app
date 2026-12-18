@@ -158,6 +158,9 @@ class AuditoriaAuthTest extends TestCase
 
         $response->assertStatus(403)->assertJsonPath('message', 'Usuario sin rol asignado.');
 
+        // El rechazo no emite credencial: sin rol no hay token que revocar después
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+
         $event = $this->auditEvent('auth.login_failed');
         $this->assertSame('no_role', $event->context['failure_reason']);
     }

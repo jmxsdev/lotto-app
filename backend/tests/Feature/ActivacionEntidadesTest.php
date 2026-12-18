@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Agencia;
+use App\Models\AuditEvent;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Taquilla;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Services\ActivacionEfectivaService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ActivacionEntidadesTest extends TestCase
@@ -59,6 +61,22 @@ class ActivacionEntidadesTest extends TestCase
         $user->assignRole('taquilla');
 
         return $user;
+    }
+
+    /**
+     * Credenciales emitidas al usuario: un login rechazado no debe sumar ninguna.
+     */
+    private function tokensDe(User $user): int
+    {
+        return DB::table('personal_access_tokens')
+            ->where('tokenable_type', User::class)
+            ->where('tokenable_id', $user->id)
+            ->count();
+    }
+
+    private function ultimoLoginFallido(): AuditEvent
+    {
+        return AuditEvent::query()->where('action', 'auth.login_failed')->latest('id')->firstOrFail();
     }
 
     // ==================================================
@@ -366,6 +384,84 @@ class ActivacionEntidadesTest extends TestCase
 
         $response->assertStatus(403)
             ->assertJsonPath('message', 'Tu cuenta está pausada porque su banca está desactivada.');
+    }
+
+    public function test_login_bloqueado_para_usuario_grupo_con_banca_inactiva()
+    {
+        $banca = Banca::factory()->create(['active' => false]);
+        $grupo = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
+        $user = User::factory()->create([
+            'grupo_id' => $grupo->id,
+            'banca_id' => $banca->id,
+            'email' => 'grupo-cadena@test.com',
+            'password' => bcrypt('password'),
+        ]);
+        $user->assignRole('grupo');
+
+        $tokensAntes = $this->tokensDe($user);
+
+        $response = $this->withHeaders(['X-Panel' => 'true'])
+            ->postJson('/api/v1/login', [
+                'email' => 'grupo-cadena@test.com',
+                'password' => 'password',
+            ]);
+
+        $response->assertStatus(403)
+            ->assertJsonPath('message', 'Tu cuenta está pausada porque su banca está desactivada.')
+            ->assertJsonMissingPath('token');
+
+        $evento = $this->ultimoLoginFallido();
+        $this->assertSame('chain_inactive', $evento->context['failure_reason']);
+        $this->assertSame('banca', $evento->context['chain_cause']);
+        $this->assertSame(
+            'Tu cuenta está pausada porque su banca está desactivada.',
+            $evento->context['chain_message'],
+        );
+
+        // El rechazo no emite credencial: el usuario sigue con las mismas filas
+        $this->assertSame($tokensAntes, $this->tokensDe($user));
+    }
+
+    public function test_login_bloqueado_para_taquilla_con_banca_inactiva()
+    {
+        [, , $taquilla] = $this->crearJerarquia([
+            'banca' => ['active' => false],
+            'grupo' => ['active' => true],
+            'taquilla' => [
+                'active' => true,
+                'mac_address' => 'AA:BB:CC:DD:EE:FF',
+                'device_fingerprint' => 'fp-001',
+            ],
+        ]);
+        $user = User::factory()->create([
+            'taquilla_id' => $taquilla->id,
+            'email' => 'taq-banca-inactiva@test.com',
+            'password' => bcrypt('password'),
+        ]);
+        $user->assignRole('taquilla');
+
+        $tokensAntes = $this->tokensDe($user);
+
+        $response = $this->withHeaders(['X-Device-Fingerprint' => 'fp-001'])
+            ->postJson('/api/v1/login', [
+                'email' => 'taq-banca-inactiva@test.com',
+                'password' => 'password',
+            ]);
+
+        $response->assertStatus(403)
+            ->assertJsonPath('message', 'Tu cuenta está pausada porque su banca está desactivada.')
+            ->assertJsonMissingPath('token');
+
+        $evento = $this->ultimoLoginFallido();
+        $this->assertSame('chain_inactive', $evento->context['failure_reason']);
+        $this->assertSame('banca', $evento->context['chain_cause']);
+        $this->assertSame(
+            'Tu cuenta está pausada porque su banca está desactivada.',
+            $evento->context['chain_message'],
+        );
+
+        // El rechazo no emite credencial: el usuario sigue con las mismas filas
+        $this->assertSame($tokensAntes, $this->tokensDe($user));
     }
 
     public function test_login_master_no_se_ve_afectado_por_cadena()
