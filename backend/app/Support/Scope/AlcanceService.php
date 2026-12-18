@@ -180,6 +180,10 @@ final class AlcanceService
      */
     public function applyToApuestas(Builder $q, User $actor): Builder
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $q;
+        }
+
         $rol = $this->primerRol($actor, self::APUESTAS);
 
         if ($rol === null) {
@@ -214,6 +218,10 @@ final class AlcanceService
      */
     public function applyToTickets(Builder $q, User $actor): Builder
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $q;
+        }
+
         $rol = $this->primerRol($actor, self::TICKETS);
 
         return match ($rol) {
@@ -246,6 +254,10 @@ final class AlcanceService
      */
     public function applyToAuditoria(Builder $q, User $actor): Builder
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $q;
+        }
+
         $rol = $this->primerRol($actor, self::AUDITORIA);
 
         if ($rol === null) {
@@ -799,6 +811,74 @@ final class AlcanceService
     }
 
     /**
+     * ¿El actor es el principal de sistema?
+     *
+     * Es el único actor con alcance global: no tiene rol de negocio, nivel ni
+     * raíces. Su identidad se resuelve por el rol Spatie `system_admin` a
+     * través del resolver vigente; sin actor resoluble la respuesta es `false`
+     * (fail-closed).
+     */
+    public function esActorDeSistema(User $actor): bool
+    {
+        return $this->actorPuro($actor)?->esSistema() === true;
+    }
+
+    /**
+     * Decisión de gestión de un recurso de negocio según la política pura.
+     *
+     * Devuelve null cuando el recurso no se puede representar como nodo o el
+     * actor no se puede resolver.
+     */
+    private function puedeGestionarRecursoPuro(User $actor, Model $modelo): ?bool
+    {
+        $nodo = $this->resolverNodo->paraRecurso($modelo);
+
+        if ($nodo === null) {
+            return null;
+        }
+
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
+            return null;
+        }
+
+        return $this->politica->puedeGestionar($actorModel, $nodo)->esPermitido();
+    }
+
+    /**
+     * Visibilidad del principal de sistema sobre un recurso: decisión pura
+     * sobre el nodo del recurso. Sin nodo resoluble es fail-closed.
+     */
+    private function visibilidadDeSistema(User $actor, string $entidad, Model $modelo): bool
+    {
+        return match ($entidad) {
+            'super_master', 'master', 'banca', 'grupo', 'agencia', 'taquilla' => $this->visibilidadDeEntidad($actor, $modelo) ?? false,
+            'limite', 'apuesta', 'ticket', 'cierre' => $this->visibilidadDeRecurso($actor, $modelo) ?? false,
+            default => false,
+        };
+    }
+
+    /**
+     * Gestión del principal de sistema sobre un recurso: decisión pura sobre
+     * el nodo del recurso. Sin nodo resoluble es fail-closed.
+     *
+     * Las ventas y sus cobros no se gestionan desde el alcance global: crear
+     * un pago o anular una apuesta o un ticket es escritura financiera y queda
+     * fuera de esta unidad. La lectura de esos recursos sigue siendo global
+     * (`alcanceDeEntidad`).
+     */
+    private function gestionDeSistema(User $actor, string $entidad, Model $modelo): bool
+    {
+        return match ($entidad) {
+            'super_master', 'master', 'banca', 'grupo', 'agencia', 'taquilla' => $this->puedeGestionarEntidadPura($actor, $modelo) ?? false,
+            'limite', 'cierre' => $this->puedeGestionarRecursoPuro($actor, $modelo) ?? false,
+            'apuesta', 'ticket' => false,
+            default => false,
+        };
+    }
+
+    /**
      * Acotar un listado de entidades (`banca|grupo|agencia|taquilla|limite`).
      *
      * `$mensaje` es el texto de denegación para un rol sin listado permitido
@@ -819,6 +899,10 @@ final class AlcanceService
     /** ¿La entidad está dentro del alcance de VISIBILIDAD del actor? */
     public function alcanceDeEntidad(User $actor, string $entidad, Model $modelo): bool
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $this->visibilidadDeSistema($actor, $entidad, $modelo);
+        }
+
         return match ($entidad) {
             'super_master', 'master' => $this->visibilidadDeEntidad($actor, $modelo) ?? false,
             'banca' => $this->bancaVisible($actor, $modelo),
@@ -836,6 +920,10 @@ final class AlcanceService
     /** ¿El actor puede GESTIONAR (crear/editar/borrar) la entidad? */
     public function puedeGestionar(User $actor, string $entidad, Model $modelo): bool
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $this->gestionDeSistema($actor, $entidad, $modelo);
+        }
+
         return match ($entidad) {
             'super_master', 'master' => $this->puedeGestionarEntidadPura($actor, $modelo) ?? false,
             'banca' => $this->puedeGestionarEntidadPura($actor, $modelo)
@@ -951,7 +1039,10 @@ final class AlcanceService
             'taquilla' => Taquilla::query(),
         };
 
-        if ($actor->hasRole('banca')) {
+        if ($this->esActorDeSistema($actor)) {
+            // Alcance global: sin filtro por rol. La raíz de la pestaña sigue
+            // intersectando más abajo.
+        } elseif ($actor->hasRole('banca')) {
             if ($tipo === 'banca') {
                 $query->whereKey($actor->banca_id);
             } elseif ($tipo === 'grupo') {
@@ -1051,6 +1142,17 @@ final class AlcanceService
      */
     public function idsPorTipo(User $actor, string $singular): Collection
     {
+        if ($this->esActorDeSistema($actor)) {
+            // Alcance global: todas las entidades del tipo, de cualquier árbol.
+            return match ($singular) {
+                'banca' => Banca::query()->pluck('id'),
+                'grupo' => Grupo::query()->pluck('id'),
+                'agencia' => Agencia::query()->pluck('id'),
+                'taquilla' => Taquilla::query()->pluck('id'),
+                default => $this->denegar('No tienes acceso a la entidad raíz del alcance.'),
+            };
+        }
+
         if ($singular === 'banca') {
             // Mismo orden efectivo que el `match` original: banca/agencia
             // primero, master después, super_master como rama sin filtro y
@@ -1210,6 +1312,10 @@ final class AlcanceService
 
     private function applyToBancas(Builder $q, User $actor, string $mensaje): Builder
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $q;
+        }
+
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
@@ -1233,6 +1339,10 @@ final class AlcanceService
 
     private function applyToGrupos(Builder $q, User $actor, string $mensaje): Builder
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $q;
+        }
+
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
@@ -1264,6 +1374,10 @@ final class AlcanceService
 
     private function applyToAgencias(Builder $q, User $actor, string $mensaje): Builder
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $q;
+        }
+
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
@@ -1306,6 +1420,10 @@ final class AlcanceService
 
     private function applyToTaquillas(Builder $q, User $actor, string $mensaje): Builder
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $q;
+        }
+
         $rol = $this->primerRol($actor, self::ENTIDADES);
 
         if ($rol === 'super_master') {
@@ -1348,6 +1466,10 @@ final class AlcanceService
 
     private function applyToLimites(Builder $q, User $actor, string $mensaje): Builder
     {
+        if ($this->esActorDeSistema($actor)) {
+            return $q;
+        }
+
         $rol = $this->primerRol($actor, self::LIMITES);
 
         if ($rol === null) {

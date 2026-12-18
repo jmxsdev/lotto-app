@@ -171,8 +171,8 @@ class AgenciaController extends Controller
             $before = $this->agenciaSnapshot($agencia);
             [$reason, $reasonText] = $this->auditReason($request);
 
-            // P1 best-effort: a failed audit write never blocks the self-service
-            // update, but it still shares the entity transaction.
+            // Sin fila de auditoría no hay commit: la autoedición de la
+            // agencia y su evidencia comparten transacción.
             DB::transaction(function () use ($agencia, $data, $before, $reason, $reasonText): void {
                 $agencia->update($data);
 
@@ -233,7 +233,8 @@ class AgenciaController extends Controller
                 $cambios = array_merge($cambios, array_keys($agencia->getChanges()));
             }
 
-            // P1 best-effort: a failed audit write never blocks the update.
+            // Sin fila de auditoría no hay commit: la edición de la agencia y
+            // su evidencia comparten transacción.
             $this->recordAgenciaUpdated($agencia, $before, $reason, $reasonText, $cambios);
 
             // P0 fail-closed: moving an agencia to another grupo changes its
@@ -373,8 +374,11 @@ class AgenciaController extends Controller
     }
 
     /**
-     * Record the P1 `agencia.updated` event for the fields that actually
+     * Record the `agencia.updated` event for the fields that actually
      * changed, when at least one auditable field changed.
+     *
+     * The row must be persisted: without it the surrounding transaction rolls
+     * back and the client receives the recorder's own error.
      *
      * @param  array<int, string>|null  $cambios  Claves ya capturadas cuando el
      *                                            update se partió en varias
@@ -398,7 +402,7 @@ class AgenciaController extends Controller
 
         $agencia->unsetRelation('grupo');
 
-        $this->audit->record(AuditAction::AgenciaUpdated, (new AuditEventData(
+        $this->audit->criticalPersisted(AuditAction::AgenciaUpdated, (new AuditEventData(
             action: AuditAction::AgenciaUpdated,
             entityType: 'agencia',
             entityId: (int) $agencia->id,

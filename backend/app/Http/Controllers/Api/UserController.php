@@ -178,6 +178,12 @@ class UserController extends Controller
     {
         $currentUser = auth()->user();
 
+        // El rol de un principal de sistema no se degrada por HTTP: es un
+        // error de dominio (rol inmutable), no de autorización, y se responde
+        // antes de autorizar la edición para que cualquier actor reciba la
+        // misma respuesta y el set de roles quede intacto.
+        $this->rechazarDegradacionDePrincipalDeSistema($request, $user);
+
         try {
             $this->authorize('update', $user);
         } catch (AuthorizationException $e) {
@@ -188,6 +194,12 @@ class UserController extends Controller
                 return $this->rechazoDeAutorizacion();
             }
 
+            // Un principal de sistema es intocable para otro actor: la
+            // denegación de la policy se responde con el mismo contrato JSON.
+            if ($user->hasRole('system_admin')) {
+                return $this->rechazoDeAutorizacion();
+            }
+
             throw $e;
         }
 
@@ -195,7 +207,7 @@ class UserController extends Controller
             'name' => 'sometimes|string|max:255',
             'email' => 'sometimes|email|unique:users,email,'.$user->id,
             'password' => 'sometimes|string|min:8',
-            'role' => ['sometimes', Rule::in(['super_master', 'master', 'banca', 'grupo', 'agencia', 'taquilla'])],
+            'role' => ['sometimes', Rule::in($this->rolesAdmitidosEnEdicion($user))],
             'active' => 'boolean',
             'banca_id' => 'nullable|exists:bancas,id',
             'grupo_id' => 'nullable|exists:grupos,id',
@@ -223,13 +235,13 @@ class UserController extends Controller
 
         // Snapshot del set completo de roles actuales: la comparación con el rol
         // pedido es por set, no por pertenencia.
-        $rolesBefore = $user->getRoleNames()->sort()->values()->all();
+        $rolesBefore = $this->rolesActuales($user);
 
         // Única lectura de "¿se pide un rol distinto del actual?". El rol de un
         // usuario no cambia una vez asignado: cualquier diferencia con el set
         // actual es un error de dominio y el set queda intacto (sin colapsar);
         // reenviar el mismo rol es no-op. El rol inicial solo se fija en el alta.
-        $rolSolicitado = $request->filled('role') ? (string) $request->role : null;
+        $rolSolicitado = $this->rolSolicitado($request);
         $rolDistintoDelActual = $rolSolicitado !== null && $rolesBefore !== [$rolSolicitado];
 
         if ($rolDistintoDelActual) {
@@ -398,6 +410,65 @@ class UserController extends Controller
         }
 
         return ! in_array($request->input('active'), [true, 1, '1'], true);
+    }
+
+    /**
+     * Set completo de roles actuales del usuario, ordenado.
+     *
+     * @return array<int, string>
+     */
+    private function rolesActuales(User $user): array
+    {
+        return $user->getRoleNames()->sort()->values()->all();
+    }
+
+    /**
+     * Rol pedido en la request, o null cuando no se pide ninguno.
+     */
+    private function rolSolicitado(Request $request): ?string
+    {
+        return $request->filled('role') ? (string) $request->role : null;
+    }
+
+    /**
+     * Roles que la validación de `role` admite al editar un usuario.
+     *
+     * Son los roles de negocio de la whitelist vigente y, cuando el destino es
+     * un principal de sistema, su propio rol: reenviar el mismo rol es un
+     * no-op que no debe morir en validación. Cualquier otro rol —incluido
+     * `system_admin` sobre un usuario de negocio— sigue fuera de la whitelist
+     * y se responde 422.
+     *
+     * @return array<int, string>
+     */
+    private function rolesAdmitidosEnEdicion(User $user): array
+    {
+        $roles = ['super_master', 'master', 'banca', 'grupo', 'agencia', 'taquilla'];
+
+        if ($user->hasRole('system_admin')) {
+            $roles[] = 'system_admin';
+        }
+
+        return $roles;
+    }
+
+    /**
+     * El rol de un principal de sistema no se degrada por HTTP: pedir un rol
+     * distinto del suyo es un error de dominio de rol inmutable, con el set de
+     * roles intacto y sin eventos de auditoría.
+     */
+    private function rechazarDegradacionDePrincipalDeSistema(Request $request, User $user): void
+    {
+        if (! $user->hasRole('system_admin')) {
+            return;
+        }
+
+        $rolSolicitado = $this->rolSolicitado($request);
+        $rolesBefore = $this->rolesActuales($user);
+
+        if ($rolSolicitado !== null && $rolesBefore !== [$rolSolicitado]) {
+            throw new RolInmutable($rolesBefore, $rolSolicitado);
+        }
     }
 
     /**

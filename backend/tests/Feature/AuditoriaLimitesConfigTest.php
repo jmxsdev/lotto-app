@@ -18,9 +18,10 @@ use Tests\TestCase;
  * WU-6b — limit and bet-expiration-window audit events.
  *
  * `game.limits_updated` is P0 fail-closed (limit write rolls back when the
- * evidence cannot be persisted); `game.limits_batch_updated`,
- * `game.limit_deleted` and `config.bet_expiration_window_updated` are P1
- * best-effort (the business change persists even when the audit insert fails).
+ * evidence cannot be persisted); `game.limits_batch_updated` and
+ * `game.limit_deleted` are P1 in the catalogue but their surfaces require the
+ * persisted row (no commit without evidence);
+ * `config.bet_expiration_window_updated` stays P1 best-effort.
  */
 class AuditoriaLimitesConfigTest extends TestCase
 {
@@ -208,9 +209,9 @@ class AuditoriaLimitesConfigTest extends TestCase
         );
     }
 
-    // --- game.limits_batch_updated (P1 best-effort) ---
+    // --- game.limits_batch_updated (P1 con fila exigida) ---
 
-    public function test_batch_emite_resumen_y_no_bloquea_si_la_auditoria_falla(): void
+    public function test_batch_emite_resumen_y_revierte_el_lote_si_la_auditoria_falla(): void
     {
         $user = $this->superUser();
         $juego = $this->juego();
@@ -248,17 +249,20 @@ class AuditoriaLimitesConfigTest extends TestCase
                     ['juego_id' => $juego->id, 'banca_id' => $banca->id, 'moneda' => 'bs', 'limite_maximo' => 250],
                 ],
             ])
-            ->assertStatus(201);
+            ->assertStatus(500)
+            ->assertJsonPath('message', 'No se pudo registrar la auditoría.');
 
-        $this->assertEquals(250.0, (float) JuegoLimite::where('juego_id', $juego->id)
+        self::$failAudit = false;
+
+        $this->assertEquals(500.0, (float) JuegoLimite::where('juego_id', $juego->id)
             ->where('moneda', 'bs')
             ->value('limite_maximo'));
         $this->assertSame(1, AuditEvent::where('action', '!=', 'permission.catalog_synced')->count());
     }
 
-    // --- game.limit_deleted (P1 best-effort) ---
+    // --- game.limit_deleted (P1 con fila exigida) ---
 
-    public function test_destroy_emite_snapshot_y_no_bloquea_si_la_auditoria_falla(): void
+    public function test_destroy_emite_snapshot_y_revierte_el_borrado_si_la_auditoria_falla(): void
     {
         $user = $this->superUser();
         $juego = $this->juego();
@@ -293,9 +297,12 @@ class AuditoriaLimitesConfigTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->deleteJson("/api/v1/limites/{$otro->id}", ['reason_code' => 'business_decision'])
-            ->assertStatus(200);
+            ->assertStatus(500)
+            ->assertJsonPath('message', 'No se pudo registrar la auditoría.');
 
-        $this->assertDatabaseMissing('juego_limites', ['id' => $otro->id]);
+        self::$failAudit = false;
+
+        $this->assertDatabaseHas('juego_limites', ['id' => $otro->id]);
         $this->assertSame(1, AuditEvent::where('action', '!=', 'permission.catalog_synced')->count());
     }
 

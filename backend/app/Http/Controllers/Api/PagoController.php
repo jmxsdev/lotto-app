@@ -11,6 +11,7 @@ use App\Models\Apuesta;
 use App\Models\Pago;
 use App\Models\Ticket;
 use App\Services\PremiosLiquidador;
+use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -43,6 +44,7 @@ class PagoController extends Controller
         private readonly PremiosLiquidador $premios,
         private readonly AuditRecorder $recorder,
         private readonly AuditScopeResolver $scopeResolver,
+        private readonly AlcanceService $alcance,
     ) {}
 
     /**
@@ -60,6 +62,14 @@ class PagoController extends Controller
      */
     public function store(Request $request)
     {
+        // El alcance global del principal de sistema es de lectura: crear un
+        // pago es escritura financiera y se deniega antes de validar, de abrir
+        // la transacción y de cargar la apuesta, así que la respuesta no
+        // depende del estado ni de la existencia de la apuesta.
+        if ($this->alcance->esActorDeSistema($request->user())) {
+            return response()->json(['message' => 'No autorizado.'], 403);
+        }
+
         // Validar input
         $validator = Validator::make($request->all(), [
             'apuesta_id' => 'required|exists:apuestas,id',

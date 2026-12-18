@@ -300,7 +300,7 @@ class JuegoController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value]) && ! $this->alcance->esActorDeSistema($user)) {
             return response()->json(['message' => 'No tienes permiso para ver límites.'], 403);
         }
 
@@ -372,7 +372,7 @@ class JuegoController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value]) && ! $this->alcance->esActorDeSistema($user)) {
             return response()->json(['message' => 'No tienes permiso para ver límites.'], 403);
         }
 
@@ -530,7 +530,7 @@ class JuegoController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value]) && ! $this->alcance->esActorDeSistema($user)) {
             return response()->json(['message' => 'No tienes permiso para configurar límites.'], 403);
         }
 
@@ -657,7 +657,7 @@ class JuegoController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value]) && ! $this->alcance->esActorDeSistema($user)) {
             return response()->json(['message' => 'No tienes permiso para configuración masiva de límites.'], 403);
         }
 
@@ -748,7 +748,19 @@ class JuegoController extends Controller
 
         $resultados = [];
 
-        DB::transaction(function () use ($request, $objetivos, &$resultados) {
+        DB::transaction(function () use (
+            $request,
+            $objetivos,
+            &$resultados,
+            $claves,
+            $juegoIds,
+            $antes,
+            $scope,
+            $totalClaves,
+            $truncado,
+            $reason,
+            $reasonText
+        ): void {
             foreach ($request->limites as $item) {
                 $item['juego_id'] = (int) $item['juego_id'];
 
@@ -777,31 +789,32 @@ class JuegoController extends Controller
                     $this->limites->aplicarItemLimite($item, $objetivo, $resultados);
                 }
             }
+
+            // Sin fila de auditoría no hay commit: el resumen posterior y su
+            // evento se emiten dentro de la misma transacción del lote, así
+            // que un fallo de escritura revierte el batch completo.
+            $despues = $this->resumenLimites($claves, $juegoIds);
+
+            $event = (new AuditEventData(
+                action: AuditAction::GameLimitsBatchUpdated,
+                entityType: 'juego_limite',
+                entityId: null,
+                scope: $this->scopeDeBatch($scope),
+                before: $antes,
+                after: $despues,
+                context: [
+                    'count' => $totalClaves,
+                    'tracked' => count($claves),
+                    'truncated' => $truncado,
+                    'scope' => ! empty($scope) ? [
+                        'tipo' => (string) ($scope['tipo'] ?? ''),
+                        'id' => isset($scope['id']) ? (int) $scope['id'] : null,
+                    ] : null,
+                ],
+            ))->withReason($reason, $reasonText);
+
+            $this->audit->criticalPersisted(AuditAction::GameLimitsBatchUpdated, $event);
         });
-
-        // P1 best-effort: una caída de auditoría no bloquea el batch ya
-        // aplicado.
-        $despues = $this->resumenLimites($claves, $juegoIds);
-
-        $event = (new AuditEventData(
-            action: AuditAction::GameLimitsBatchUpdated,
-            entityType: 'juego_limite',
-            entityId: null,
-            scope: $this->scopeDeBatch($scope),
-            before: $antes,
-            after: $despues,
-            context: [
-                'count' => $totalClaves,
-                'tracked' => count($claves),
-                'truncated' => $truncado,
-                'scope' => ! empty($scope) ? [
-                    'tipo' => (string) ($scope['tipo'] ?? ''),
-                    'id' => isset($scope['id']) ? (int) $scope['id'] : null,
-                ] : null,
-            ],
-        ))->withReason($reason, $reasonText);
-
-        $this->audit->record(AuditAction::GameLimitsBatchUpdated, $event);
 
         return response()->json($resultados, 201);
     }
@@ -932,7 +945,7 @@ class JuegoController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value]) && ! $this->alcance->esActorDeSistema($user)) {
             return response()->json(['message' => 'No tienes permiso para eliminar límites.'], 403);
         }
 
@@ -952,20 +965,23 @@ class JuegoController extends Controller
         $scope = $this->scopeResolver->forModel($limite);
         $entityId = (int) $limite->id;
 
-        $limite->delete();
+        // Sin fila de auditoría no hay commit: el borrado y su evidencia
+        // comparten transacción, así que un fallo de escritura conserva el
+        // límite. El motivo es obligatorio y ya fue validado antes de mutar.
+        DB::transaction(function () use ($limite, $before, $scope, $entityId, $reason, $reasonText): void {
+            $limite->delete();
 
-        // P1 best-effort: una caída de auditoría no bloquea el borrado, pero
-        // el motivo es obligatorio y ya fue validado antes de mutar la fila.
-        $event = (new AuditEventData(
-            action: AuditAction::GameLimitDeleted,
-            entityType: 'juego_limite',
-            entityId: $entityId,
-            scope: $scope,
-            before: $before,
-            after: null,
-        ))->withReason($reason, $reasonText);
+            $event = (new AuditEventData(
+                action: AuditAction::GameLimitDeleted,
+                entityType: 'juego_limite',
+                entityId: $entityId,
+                scope: $scope,
+                before: $before,
+                after: null,
+            ))->withReason($reason, $reasonText);
 
-        $this->audit->record(AuditAction::GameLimitDeleted, $event);
+            $this->audit->criticalPersisted(AuditAction::GameLimitDeleted, $event);
+        });
 
         return response()->json(['message' => 'Límite eliminado correctamente.']);
     }

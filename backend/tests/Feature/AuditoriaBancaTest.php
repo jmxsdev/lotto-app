@@ -12,10 +12,10 @@ use RuntimeException;
 use Tests\TestCase;
 
 /**
- * WU-7a-1 — banca audit events: `banca.created`/`banca.updated` P1
- * best-effort, `banca.toggled`/`banca.deleted` P0 fail-closed with a required
- * reason, and the generated `user.created` P0 that shares the store
- * transaction.
+ * WU-7a-1 — banca audit events: `banca.created` P1 best-effort,
+ * `banca.updated` P1 with its row required (no commit without evidence),
+ * `banca.toggled`/`banca.deleted` P0 fail-closed with a required reason, and
+ * the generated `user.created` P0 that shares the store transaction.
  */
 class AuditoriaBancaTest extends TestCase
 {
@@ -192,7 +192,7 @@ class AuditoriaBancaTest extends TestCase
         $this->assertArrayNotHasKey('updated_at', $event->after);
     }
 
-    public function test_update_audit_failure_does_not_block_business_change(): void
+    public function test_update_audit_failure_rolls_back_the_business_change(): void
     {
         $actor = $this->superMaster();
         $banca = Banca::factory()->create(['name' => 'Nombre Estable']);
@@ -201,9 +201,10 @@ class AuditoriaBancaTest extends TestCase
 
         $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/bancas/'.$banca->id, ['name' => 'Nombre Actualizado'])
-            ->assertStatus(200);
+            ->assertStatus(500)
+            ->assertJsonPath('message', 'No se pudo registrar la auditoría.');
 
-        $this->assertSame('Nombre Actualizado', $banca->fresh()->name);
+        $this->assertSame('Nombre Estable', $banca->fresh()->name);
         $this->assertDatabaseMissing('audit_events', ['action' => 'banca.updated']);
     }
 

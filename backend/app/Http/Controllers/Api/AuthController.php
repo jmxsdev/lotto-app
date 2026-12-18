@@ -108,7 +108,9 @@ class AuthController extends Controller
 
             // Validar rol según tipo de cliente (fuente única: Spatie)
             if ($request->header('X-Panel') === 'true') {
-                if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value])) {
+                // El principal de sistema opera el panel existente: entra por
+                // la misma vía que los roles administrativos.
+                if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Banca->value, Rol::Grupo->value, Rol::Agencia->value, 'system_admin'])) {
                     $this->recordLoginFailed($recorder, $context, $redactor, $user->email, 'panel_wrong_role');
 
                     return response()->json(['message' => 'Las taquillas deben usar la app de escritorio.'], 403);
@@ -258,14 +260,15 @@ class AuthController extends Controller
     }
 
     /**
-     * Permisos efectivos para el panel (aditivo). `super_master` devuelve []
-     * porque su acceso se resuelve por bypass de rol, no por filas.
+     * Permisos efectivos para el panel (aditivo). `super_master` y el
+     * principal de sistema devuelven [] porque su acceso se resuelve por
+     * bypass de rol, no por filas.
      *
      * @return array<int, string>
      */
     private function permissionsFor(User $user): array
     {
-        if ($user->hasRole('super_master')) {
+        if ($user->hasRole('super_master') || $user->hasRole('system_admin')) {
             return [];
         }
 

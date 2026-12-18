@@ -35,6 +35,14 @@ class UserPolicy
             return true;
         }
 
+        if ($this->alcance->esActorDeSistema($actor)) {
+            // Otro principal de sistema se puede ver; sobre un usuario de
+            // negocio manda la decisión pura y, sin nodo resoluble, es
+            // fail-closed.
+            return $target->hasRole('system_admin')
+                || ($this->alcance->usuarioEnSubarbol($actor, $target) ?? false);
+        }
+
         return $this->canManageTarget($actor, $target);
     }
 
@@ -46,6 +54,17 @@ class UserPolicy
             return ! $actor->hasRole('taquilla');
         }
 
+        if ($this->alcance->esActorDeSistema($actor)) {
+            // Un principal de sistema ajeno es intocable por HTTP: ni
+            // credenciales ni atributos. Sobre un usuario de negocio manda la
+            // decisión pura y, sin nodo resoluble, es fail-closed.
+            if ($target->hasRole('system_admin')) {
+                return false;
+            }
+
+            return $this->alcance->usuarioEnSubarbol($actor, $target) ?? false;
+        }
+
         return $this->canManageTarget($actor, $target);
     }
 
@@ -54,13 +73,15 @@ class UserPolicy
      *
      * Nadie desactiva a un super_master por HTTP, tampoco él mismo: la
      * recuperación de un super_master inactivo es por provisioning CLI. La
-     * denegación usa el mismo criterio que el borrado (`hasRole`). Para el
-     * resto de los usuarios la respuesta es la de `update`: esta ability no
-     * concede ni quita permisos sobre usuarios que no son super_master.
+     * denegación usa el mismo criterio que el borrado (`hasRole`). Un principal
+     * de sistema corre la misma suerte: desactivarlo por HTTP lo dejaría fuera
+     * del panel sin vía de recuperación. Para el resto de los usuarios la
+     * respuesta es la de `update`: esta ability no concede ni quita permisos
+     * sobre usuarios que no son super_master ni principales de sistema.
      */
     public function deactivate(User $actor, User $target): bool
     {
-        if ($target->hasRole('super_master')) {
+        if ($target->hasRole('super_master') || $target->hasRole('system_admin')) {
             return false;
         }
 
@@ -69,14 +90,19 @@ class UserPolicy
 
     public function delete(User $actor, User $target): bool
     {
-        // Nadie borra a un super_master (incluido otro super_master).
-        if ($target->hasRole('super_master')) {
+        // Nadie borra a un super_master (incluido otro super_master) ni a un
+        // principal de sistema.
+        if ($target->hasRole('super_master') || $target->hasRole('system_admin')) {
             return false;
         }
 
         // Nadie se borra a sí mismo.
         if ($actor->id === $target->id) {
             return false;
+        }
+
+        if ($this->alcance->esActorDeSistema($actor)) {
+            return $this->alcance->usuarioEnSubarbol($actor, $target) ?? false;
         }
 
         return $this->canManageTarget($actor, $target);
@@ -87,6 +113,10 @@ class UserPolicy
      */
     public function canCreate(User $actor, string $role, array $data): bool
     {
+        if ($this->alcance->esActorDeSistema($actor)) {
+            return $this->sistemaPuedeCrear($actor, $role, $data, null);
+        }
+
         $rank = $this->roleRank($role);
 
         if ($rank === null) {
@@ -124,6 +154,10 @@ class UserPolicy
      */
     public function canAssign(User $actor, string $role, array $data, ?User $target = null): bool
     {
+        if ($this->alcance->esActorDeSistema($actor)) {
+            return $this->sistemaPuedeCrear($actor, $role, $data, $target);
+        }
+
         $rank = $this->roleRank($role);
 
         if ($rank === null) {
@@ -210,6 +244,31 @@ class UserPolicy
 
         // Taquilla no administra subárbol alguno.
         return false;
+    }
+
+    /**
+     * Rama del actor de sistema para crear o asignar un usuario de negocio.
+     *
+     * El alta de un principal de sistema y la de un master (cuyo super destino
+     * no viaja en el payload) siguen siendo solo por provisioning CLI: acá se
+     * deniegan. Para el resto de los roles de negocio manda la decisión pura
+     * sobre el padre efectivo y, sin padre resoluble, es fail-closed.
+     */
+    private function sistemaPuedeCrear(User $actor, string $role, array $data, ?User $target): bool
+    {
+        $rol = Rol::tryFrom($role);
+
+        if ($rol === null || $rol === Rol::SuperMaster || $rol === Rol::Master) {
+            return false;
+        }
+
+        // Un principal de sistema no se vincula a una entidad del árbol, y un
+        // super_master conserva su rol y sus vínculos.
+        if ($target !== null && ($target->hasRole('system_admin') || $target->hasRole('super_master'))) {
+            return false;
+        }
+
+        return $this->alcance->puedeCrearPara($actor, $rol, $data, $target) ?? false;
     }
 
     /**

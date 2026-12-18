@@ -228,6 +228,12 @@ class ApuestaController extends Controller
      */
     public function destroy(Request $request, Apuesta $apuesta)
     {
+        // El alcance global del principal de sistema es de lectura: anular una
+        // venta registra una devolución y se deniega antes de validar o mutar.
+        if ($this->alcance->esActorDeSistema($request->user())) {
+            return response()->json(['message' => 'No autorizado.'], 403);
+        }
+
         try {
             $this->authorize('view', $apuesta);
         } catch (AuthorizationException $e) {

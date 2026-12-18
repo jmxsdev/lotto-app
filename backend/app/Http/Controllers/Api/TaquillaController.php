@@ -345,7 +345,8 @@ class TaquillaController extends Controller
                 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
             ])), $user);
 
-            // P1 best-effort: a failed audit write never blocks the update.
+            // Sin fila de auditoría no hay commit: la edición de la taquilla y
+            // su evidencia comparten transacción.
             $this->recordTaquillaUpdated($taquilla, $before, $reason, $reasonText, $cambios);
 
             // P0 fail-closed: moving the taquilla to another grupo and/or
@@ -465,8 +466,11 @@ class TaquillaController extends Controller
     }
 
     /**
-     * Record the P1 `taquilla.updated` event for the fields that actually
+     * Record the `taquilla.updated` event for the fields that actually
      * changed, when at least one auditable field changed.
+     *
+     * The row must be persisted: without it the surrounding transaction rolls
+     * back and the client receives the recorder's own error.
      *
      * @param  array<int, string>|null  $cambios  Claves ya capturadas cuando el
      *                                            update se partió en varias
@@ -488,7 +492,7 @@ class TaquillaController extends Controller
             return;
         }
 
-        $this->audit->record(AuditAction::TaquillaUpdated, (new AuditEventData(
+        $this->audit->criticalPersisted(AuditAction::TaquillaUpdated, (new AuditEventData(
             action: AuditAction::TaquillaUpdated,
             entityType: 'taquilla',
             entityId: (int) $taquilla->id,

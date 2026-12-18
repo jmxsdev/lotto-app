@@ -52,7 +52,7 @@ const apiUrl = (import.meta.env.PUBLIC_API_URL || 'http://localhost:8000') + '/a
 
   <script define:vars={{ apiUrl }}>
     const API_BASE = apiUrl;
-    const ROLES_PERMITIDOS = ['super_master','master','banca','grupo','agencia'];
+    const ROLES_PERMITIDOS = ['super_master','master','banca','grupo','agencia','system_admin'];
     const alertEl = document.getElementById('alert');
     const btn = document.getElementById('btn-login');
 

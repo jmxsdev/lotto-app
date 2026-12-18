@@ -291,7 +291,8 @@ class BancaController extends Controller
             }
         }
 
-        // P1 best-effort: a failed audit write never blocks the update.
+        // Sin fila de auditoría no hay commit: la edición de la banca y su
+        // evidencia comparten transacción.
         DB::transaction(function () use ($banca, $data, $before, $reason, $reasonText, $user, $moverMaster, $nuevoMasterId): void {
             $auditedKeys = [];
 
@@ -329,7 +330,7 @@ class BancaController extends Controller
                 after: Arr::only($after, $auditedKeys),
             ))->withReason($reason, $reasonText);
 
-            $this->audit->record(AuditAction::BancaUpdated, $event);
+            $this->audit->criticalPersisted(AuditAction::BancaUpdated, $event);
         });
 
         return response()->json($banca);

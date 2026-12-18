@@ -59,6 +59,32 @@ class AuditRecorder
         }
     }
 
+    /**
+     * Critical write whose row must exist before the business transaction can
+     * commit.
+     *
+     * `critical()` already aborts when the insert fails; this also rejects an
+     * event that came back without a persisted row (audit capture disabled),
+     * so a mutation can never commit without its evidence. Callers must run it
+     * inside the transaction of the mutation they are auditing.
+     *
+     * @throws AuditWriteException
+     */
+    public function criticalPersisted(AuditAction $action, AuditEventData $data): AuditEvent
+    {
+        $event = $this->critical($action, $data);
+
+        $persistido = $event->exists
+            && $event->getKey() !== null
+            && AuditEvent::query()->whereKey($event->getKey())->exists();
+
+        if (! $persistido) {
+            throw new AuditWriteException('El evento de auditoría no quedó persistido.');
+        }
+
+        return $event;
+    }
+
     public function bestEffort(AuditAction $action, AuditEventData $data): ?AuditEvent
     {
         if (! $this->enabled()) {

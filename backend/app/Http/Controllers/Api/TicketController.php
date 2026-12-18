@@ -240,6 +240,12 @@ class TicketController extends Controller
      */
     public function destroy(Request $request, Ticket $ticket)
     {
+        // El alcance global del principal de sistema es de lectura: anular un
+        // ticket registra devoluciones y se deniega antes de validar o mutar.
+        if ($this->alcance->esActorDeSistema($request->user())) {
+            return response()->json(['message' => 'No autorizado.'], 403);
+        }
+
         $request->validate([
             'metodo_pago' => ['nullable', Rule::in(Pago::METODOS_PAGO)],
             'referencia' => 'nullable|string|max:255',
@@ -438,7 +444,7 @@ class TicketController extends Controller
      */
     private function autorizarScope(User $user): void
     {
-        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Agencia->value, Rol::Grupo->value, Rol::Banca->value, Rol::Taquilla->value])) {
+        if (! $user->hasAnyRole([Rol::SuperMaster->value, Rol::Master->value, Rol::Agencia->value, Rol::Grupo->value, Rol::Banca->value, Rol::Taquilla->value]) && ! $this->alcance->esActorDeSistema($user)) {
             abort(403, 'No autorizado.');
         }
     }

@@ -22,7 +22,9 @@ class CierrePolicy
 
     public function viewAny(User $actor): bool
     {
-        return $actor->hasAnyRole(AlcanceService::ENTIDADES);
+        // El principal de sistema lista cualquier árbol: su alcance es global.
+        return $actor->hasAnyRole(AlcanceService::ENTIDADES)
+            || $this->alcance->esActorDeSistema($actor);
     }
 
     public function view(User $actor, CierreCaja $cierre): bool

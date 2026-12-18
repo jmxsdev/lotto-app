@@ -198,14 +198,15 @@ const name = user?.name || '';
 
     // Entidades dropdown — varies by role
     const entidades = [];
-    // Masters: SOLO super_master. Los masters son pares entre sí (la relación es
-    // bancas.master_id, no master→master); un master no gestiona a otros masters,
-    // y el rol master solo lo asigna el super_master.
-    if (role === 'super_master') entidades.push({ label: 'Masters', href: '/masters', icon: 'crown', count: entityCounts.masters, key: 'masters' });
-    if (role === 'super_master' || role === 'master') entidades.push({ label: 'Bancas', href: '/bancas', icon: 'landmark', count: entityCounts.bancas, key: 'bancas' });
-    if (role === 'super_master' || role === 'master' || role === 'banca') entidades.push({ label: 'Grupos', href: '/grupos', icon: 'folder', count: entityCounts.grupos, key: 'grupos' });
-    if (['super_master','master','banca','grupo'].includes(role)) entidades.push({ label: 'Agencias', href: '/agencias', icon: 'store', count: entityCounts.agencias, key: 'agencias' });
-    if (['super_master','master','banca','grupo','agencia'].includes(role)) entidades.push({ label: 'Taquillas', href: '/taquillas', icon: 'monitor', count: entityCounts.taquillas, key: 'taquillas' });
+    // Masters: SOLO super_master y el principal de sistema (alcance global).
+    // Los masters son pares entre sí (la relación es bancas.master_id, no
+    // master→master); un master no gestiona a otros masters, y el rol master
+    // solo lo asigna el super_master.
+    if (role === 'super_master' || role === 'system_admin') entidades.push({ label: 'Masters', href: '/masters', icon: 'crown', count: entityCounts.masters, key: 'masters' });
+    if (role === 'super_master' || role === 'master' || role === 'system_admin') entidades.push({ label: 'Bancas', href: '/bancas', icon: 'landmark', count: entityCounts.bancas, key: 'bancas' });
+    if (role === 'super_master' || role === 'master' || role === 'banca' || role === 'system_admin') entidades.push({ label: 'Grupos', href: '/grupos', icon: 'folder', count: entityCounts.grupos, key: 'grupos' });
+    if (['super_master','master','banca','grupo','system_admin'].includes(role)) entidades.push({ label: 'Agencias', href: '/agencias', icon: 'store', count: entityCounts.agencias, key: 'agencias' });
+    if (['super_master','master','banca','grupo','agencia','system_admin'].includes(role)) entidades.push({ label: 'Taquillas', href: '/taquillas', icon: 'monitor', count: entityCounts.taquillas, key: 'taquillas' });
 
     if (entidades.length > 0) {
       const dropdown = document.createElement('div');
@@ -246,7 +247,7 @@ const name = user?.name || '';
     }
 
     // Juegos
-    if (['super_master','master'].includes(role)) sidebarNav.appendChild(addLink('Juegos', '/juegos', 'dices'));
+    if (['super_master','master','system_admin'].includes(role)) sidebarNav.appendChild(addLink('Juegos', '/juegos', 'dices'));
 
     // Gráficos — todos los roles
     sidebarNav.appendChild(addLink('Gráficos', '/rendimiento', 'trending-up'));
@@ -259,8 +260,8 @@ const name = user?.name || '';
 // Límites — configuración y auditoría: super_master, master, banca y grupo
 // (el grupo configura su propia matriz desde 2026-10-01)
 
-    if (['super_master', 'master', 'banca', 'grupo', 'agencia'].includes(role)) sidebarNav.appendChild(addLink('Mi entidad', '/mi-entidad', 'user'));
-    if (['super_master', 'master', 'banca', 'grupo'].includes(role)) sidebarNav.appendChild(addLink('Límites', '/limites', 'target'));
+    if (['super_master', 'master', 'banca', 'grupo', 'agencia', 'system_admin'].includes(role)) sidebarNav.appendChild(addLink('Mi entidad', '/mi-entidad', 'user'));
+    if (['super_master', 'master', 'banca', 'grupo', 'system_admin'].includes(role)) sidebarNav.appendChild(addLink('Límites', '/limites', 'target'));
 
     // Reportes dropdown — todos los roles
     const reportes = [
@@ -311,19 +312,20 @@ const name = user?.name || '';
     })();
 
     // Tasas
-    if (['super_master','master'].includes(role)) sidebarNav.appendChild(addLink('Tasas', '/tasas', 'arrow-left-right'));
+    if (['super_master','master','system_admin'].includes(role)) sidebarNav.appendChild(addLink('Tasas', '/tasas', 'arrow-left-right'));
 
-    // Configuraciones (vencimiento de apuestas) — solo super_master y master
-    if (['super_master','master'].includes(role)) sidebarNav.appendChild(addLink('Configuraciones', '/configuraciones', 'clock'));
+    // Configuraciones (vencimiento de apuestas) — solo super_master, master y
+    // el principal de sistema
+    if (['super_master','master','system_admin'].includes(role)) sidebarNav.appendChild(addLink('Configuraciones', '/configuraciones', 'clock'));
 
     // Usuarios — todos los roles (el backend limita los datos según jerarquía)
     sidebarNav.appendChild(addLink('Usuarios', '/usuarios', 'user'));
 
     // Clave operativa — cada entidad gestiona la suya; la taquilla usa la de un ancestro
-    if (['super_master','master','banca','grupo','agencia'].includes(role)) sidebarNav.appendChild(addLink('Clave operativa', '/clave-cierre', 'key'));
+    if (['super_master','master','banca','grupo','agencia','system_admin'].includes(role)) sidebarNav.appendChild(addLink('Clave operativa', '/clave-cierre', 'key'));
 
     // Logs
-    if (['super_master','master'].includes(role)) sidebarNav.appendChild(addLink('Logs', '/logs', 'clipboard-list'));
+    if (['super_master','master','system_admin'].includes(role)) sidebarNav.appendChild(addLink('Logs', '/logs', 'clipboard-list'));
 
     // Auditoría — visor de evidencia, solo con permiso view_audit
     if (can('view_audit')) sidebarNav.appendChild(addLink('Auditoría', '/auditoria', 'shield-check'));

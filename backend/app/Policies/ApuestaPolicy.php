@@ -50,6 +50,9 @@ class ApuestaPolicy
      *
      * Orden de precedencia (sin cambios respecto de `delete()`):
      * `estado → con_resultado → sorteo_ocurrido → fuera_de_ventana → sin_ownership`.
+     * El principal de sistema se evalúa antes que cualquier estado: su alcance
+     * es de lectura y nunca anula ventas, así que la respuesta es siempre
+     * `sin_ownership` (403) sin revelar el estado de la apuesta.
      *
      * @param  int|null  $minutosEfectivos  Ventana ya resuelta por el llamador
      *                                      (evita repetir la consulta de jerarquía).
@@ -57,6 +60,10 @@ class ApuestaPolicy
      */
     public function motivoNoAnulable(User $user, Apuesta $apuesta, ?int $minutosEfectivos = null): ?string
     {
+        if (app(AlcanceService::class)->esActorDeSistema($user)) {
+            return self::MOTIVO_SIN_OWNERSHIP;
+        }
+
         if ($apuesta->estado !== 'pendiente') {
             return self::MOTIVO_ESTADO;
         }

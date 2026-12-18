@@ -263,8 +263,9 @@ class GrupoController extends Controller
             if ($auditedKeys !== []) {
                 $after = $this->grupoSnapshot($grupo);
 
-                // P1 best-effort: a failed audit write never blocks the update.
-                $this->audit->record(AuditAction::GrupoUpdated, (new AuditEventData(
+                // Sin fila de auditoría no hay commit: la edición del grupo y
+                // su evidencia comparten transacción.
+                $this->audit->criticalPersisted(AuditAction::GrupoUpdated, (new AuditEventData(
                     action: AuditAction::GrupoUpdated,
                     entityType: 'grupo',
                     entityId: (int) $grupo->id,

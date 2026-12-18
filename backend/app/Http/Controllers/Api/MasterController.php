@@ -5,24 +5,31 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Master;
 use App\Models\SuperMaster;
+use App\Support\Scope\AlcanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class MasterController extends Controller
 {
+    public function __construct(
+        private readonly AlcanceService $alcance,
+    ) {}
+
     /**
      * Lista entidades master con su usuario operador y sus bancas.
      *
      * El super_master ve los masters de su árbol; un master ve solo su propia
-     * entidad. El panel
-     * usa este endpoint para el select de master de una banca y para la página
-     * de masters. Otros roles con `view_users` no listan masters.
+     * entidad; el principal de sistema ve los masters de todos los árboles. El
+     * panel usa este endpoint para el select de master de una banca y para la
+     * página de masters. Otros roles con `view_users` no listan masters.
      */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
 
-        if ($user->hasRole('super_master')) {
+        if ($this->alcance->esActorDeSistema($user)) {
+            $query = Master::query();
+        } elseif ($user->hasRole('super_master')) {
             $super = $user->operador?->entidad;
 
             $query = $super instanceof SuperMaster

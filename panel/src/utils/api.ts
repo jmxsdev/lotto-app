@@ -153,13 +153,13 @@ export function mergeReason<T extends Record<string, unknown>>(
 
 /**
  * Comprueba un permiso sobre el usuario guardado en `panel_user`.
- * super_master siempre pasa; sin `permissions` (sesión antigua) se usa el
- * fallback por rol master/super_master.
+ * super_master y el principal de sistema siempre pasan; sin `permissions`
+ * (sesión antigua) se usa el fallback por rol master/super_master.
  */
 export function can(permission: string): boolean {
   const user = getStoredUser();
   if (!user) return false;
-  if (user.role === 'super_master') return true;
+  if (user.role === 'super_master' || user.role === 'system_admin') return true;
   if (!Array.isArray(user.permissions)) {
     return user.role === 'master' || user.role === 'super_master';
   }

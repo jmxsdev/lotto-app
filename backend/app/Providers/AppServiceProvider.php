@@ -69,12 +69,14 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(CierreCaja::class, CierrePolicy::class);
 
         // BE-04: bypass total de `super_master` acotado al catálogo de
-        // permisos (guard `api`). Devuelve `null` —nunca `false`— cuando la
-        // ability no es un permiso, para no interferir con `UserPolicy` ni
-        // con el scoping de `AlcanceService` (#85). No usa
-        // `getAllPermissions()`: el bypass no depende de asignaciones.
+        // permisos (guard `api`). El principal de sistema es su espejo: opera
+        // cualquier árbol desde el panel existente sin filas de permiso.
+        // Devuelve `null` —nunca `false`— cuando la ability no es un permiso,
+        // para no interferir con `UserPolicy` ni con el scoping de
+        // `AlcanceService` (#85). No usa `getAllPermissions()`: el bypass no
+        // depende de asignaciones.
         Gate::before(function (User $user, string $ability): ?bool {
-            if (! $user->hasRole('super_master')) {
+            if (! $user->hasRole('super_master') && ! $user->hasRole('system_admin')) {
                 return null;
             }
 
