@@ -14,7 +14,7 @@ use Tests\TestCase;
  * Escrituras de rol vía Spatie en la API de usuarios.
  *
  * El rol solo se persiste en `model_has_roles` (syncRoles); la columna
- * `users.role` fue eliminada en WU-7. `index` filtra con el scope Spatie
+ * `users.role` fue eliminada por migración. `index` filtra con el scope Spatie
  * `role()`; el login sigue exponiendo `role`/`user.role` desde el accessor
  * calculado.
  */
@@ -88,7 +88,7 @@ class UsuarioRolApiTest extends TestCase
         $this->assertTrue($created->hasRole('banca'));
     }
 
-    public function test_update_cambia_rol_spatie_en_transaccion(): void
+    public function test_update_con_rol_distinto_no_cambia_el_rol_spatie(): void
     {
         $banca = Banca::factory()->create();
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
@@ -101,14 +101,15 @@ class UsuarioRolApiTest extends TestCase
                 'reason_code' => 'data_correction',
             ]);
 
-        $response->assertStatus(200)
-            ->assertJsonPath('role', 'grupo');
+        $response->assertStatus(422)
+            ->assertJsonPath('errors.role.0', 'El rol de un usuario no puede cambiarse una vez asignado.');
 
         $target->refresh();
 
-        $this->assertTrue($target->hasRole('grupo'));
-        $this->assertFalse($target->hasRole('banca'));
-        $this->assertSame(['grupo'], $target->getRoleNames()->all());
+        $this->assertTrue($target->hasRole('banca'));
+        $this->assertFalse($target->hasRole('grupo'));
+        $this->assertSame(['banca'], $target->getRoleNames()->all());
+        $this->assertNull($target->grupo_id);
     }
 
     public function test_index_filtra_por_rol_spatie(): void
@@ -155,7 +156,9 @@ class UsuarioRolApiTest extends TestCase
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, ['name' => 'Sin Rol Actualizado']);
 
-        $response->assertStatus(403);
+        // La denegación de la política se responde con el mensaje del framework.
+        $response->assertStatus(403)
+            ->assertJsonPath('message', 'This action is unauthorized.');
         $this->assertNotSame('Sin Rol Actualizado', $target->fresh()->name);
     }
 }

@@ -224,7 +224,7 @@ class AuditoriaUsuariosTest extends TestCase
         $this->assertDatabaseMissing('audit_events', ['action' => 'user.password_reset_by_admin']);
     }
 
-    public function test_update_role_change_records_role_event_and_no_legacy_log(): void
+    public function test_update_con_rol_distinto_devuelve_422_y_no_registra_eventos(): void
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('taquilla')->create([
@@ -237,22 +237,21 @@ class AuditoriaUsuariosTest extends TestCase
                 'reason_code' => 'data_correction',
             ]);
 
-        $response->assertStatus(200);
+        $response->assertStatus(422)
+            ->assertJsonPath('message', 'El rol de un usuario no puede cambiarse una vez asignado.')
+            ->assertJsonPath('errors.role.0', 'El rol de un usuario no puede cambiarse una vez asignado.');
 
-        $event = $this->auditEvent('user.role_changed');
+        $this->assertSame(['taquilla'], $target->fresh()->getRoleNames()->all());
 
-        $this->assertSame($actor->id, $event->actor_id);
-        $this->assertSame($target->id, $event->entity_id);
-        $this->assertSame(['taquilla'], $event->before['roles']);
-        $this->assertSame(['master'], $event->after['roles']);
-        $this->assertSame('data_correction', $event->reason_code);
-
-        // A role-only change must not produce `user.updated`.
-        $this->assertDatabaseMissing('audit_events', ['action' => 'user.updated']);
+        // El rechazo no deja ningún evento del target, ni de rol ni de update.
+        $this->assertDatabaseMissing('audit_events', [
+            'entity_type' => 'user',
+            'entity_id' => $target->id,
+        ]);
         $this->assertDatabaseMissing('logs', ['action' => 'user.role_changed']);
     }
 
-    public function test_update_role_change_without_reason_returns_422_and_keeps_role(): void
+    public function test_update_con_rol_distinto_sin_razon_devuelve_422_de_rol_inmutable(): void
     {
         $actor = $this->superMaster();
         $target = User::factory()->withRole('taquilla')->create([
@@ -262,7 +261,9 @@ class AuditoriaUsuariosTest extends TestCase
         $response = $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/users/'.$target->id, ['role' => 'master']);
 
-        $response->assertStatus(422);
+        // El 422 es por el rol inmutable, no por la razón faltante.
+        $response->assertStatus(422)
+            ->assertJsonPath('errors.role.0', 'El rol de un usuario no puede cambiarse una vez asignado.');
 
         $this->assertSame(['taquilla'], $target->fresh()->getRoleNames()->all());
         $this->assertDatabaseMissing('audit_events', ['action' => 'user.role_changed']);

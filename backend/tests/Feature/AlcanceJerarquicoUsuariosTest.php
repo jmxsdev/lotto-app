@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditEvent;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Taquilla;
@@ -11,7 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * WU-1b — matriz jerárquica de usuarios (`UserPolicy`).
+ * Matriz jerárquica de usuarios (`UserPolicy`).
  *
  * Cubre: super_master intocable en rol y borrado; master restringido a su
  * subárbol/creados y prohibido sobre super/pares/creador; banca/grupo/agencia
@@ -332,14 +333,30 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
     {
         $banca = $this->bancaUser();
 
+        $eventosAntes = AuditEvent::query()
+            ->where('entity_type', 'user')
+            ->where('entity_id', $banca->id)
+            ->count();
+
         $response = $this->actingAs($banca, 'sanctum')
             ->putJson('/api/v1/users/'.$banca->id, [
                 'role' => 'master',
             ]);
 
-        $response->assertStatus(403);
+        // El rol es inmutable: el intento se rechaza como error de dominio,
+        // antes de la autorización jerárquica de asignación.
+        $response->assertStatus(422)
+            ->assertJsonPath('message', 'El rol de un usuario no puede cambiarse una vez asignado.')
+            ->assertJsonPath('errors.role.0', 'El rol de un usuario no puede cambiarse una vez asignado.');
+
         $this->assertTrue($banca->fresh()->hasRole('banca'));
         $this->assertFalse($banca->fresh()->hasRole('master'));
+        $this->assertSame(['banca'], $banca->fresh()->getRoleNames()->all());
+
+        $this->assertSame($eventosAntes, AuditEvent::query()
+            ->where('entity_type', 'user')
+            ->where('entity_id', $banca->id)
+            ->count());
     }
 
     // ==================================================
@@ -409,7 +426,7 @@ class AlcanceJerarquicoUsuariosTest extends TestCase
         $banca = $this->bancaUser();
         $taquilla = Taquilla::where('code', 'DEMO01')->firstOrFail();
 
-        // D-01: la visibilidad la da el subárbol actual, no `created_by`.
+        // La visibilidad la da el subárbol actual, no `created_by`.
         $enSubarbol = User::factory()->withRole('taquilla')->create([
             'created_by' => $banca->id,
             'banca_id' => $taquilla->grupo->banca_id,

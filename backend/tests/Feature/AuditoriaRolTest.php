@@ -2,23 +2,19 @@
 
 namespace Tests\Feature;
 
-use App\Audit\AuditAction;
-use App\Audit\AuditPriority;
-use App\Models\AuditEvent;
 use App\Models\Banca;
 use App\Models\Master;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
- * WU-3a-2 — `user.role_changed` audit event.
+ * El rol de un usuario no cambia una vez asignado.
  *
- * `UserController::update` emits one P0 event per real role change inside the
- * same transaction that persists the user and `syncRoles`. A missing reason is
- * rejected with 422 and the role is rolled back. The legacy `logs` row is gone.
+ * `UserController::update` rechaza con 422 cualquier rol distinto al set
+ * actual, sin mutar el usuario ni registrar eventos. Reenviar el mismo rol es
+ * idempotente y no emite eventos de rol. El legacy `logs` sigue sin existir.
  */
 class AuditoriaRolTest extends TestCase
 {
@@ -47,12 +43,7 @@ class AuditoriaRolTest extends TestCase
         return Banca::factory()->create(['master_id' => $master->id]);
     }
 
-    private function auditEvent(string $action): AuditEvent
-    {
-        return AuditEvent::query()->where('action', $action)->latest('id')->firstOrFail();
-    }
-
-    public function test_cambio_de_rol_registra_user_role_changed(): void
+    public function test_cambio_de_rol_es_rechazado_sin_eventos_ni_mutacion(): void
     {
         $actor = $this->superUser();
         $banca = $this->bancaDelSuper($actor);
@@ -66,43 +57,18 @@ class AuditoriaRolTest extends TestCase
                 'reason_code' => 'data_correction',
             ]);
 
-        $response->assertStatus(200)
-            ->assertJsonPath('role', 'master');
+        $response->assertStatus(422)
+            ->assertJsonPath('message', 'El rol de un usuario no puede cambiarse una vez asignado.')
+            ->assertJsonPath('errors.role.0', 'El rol de un usuario no puede cambiarse una vez asignado.');
 
-        $event = $this->auditEvent('user.role_changed');
+        $this->assertSame(['taquilla'], $target->fresh()->getRoleNames()->all());
 
-        $this->assertSame('user', $event->actor_type);
-        $this->assertSame($actor->id, $event->actor_id);
-        $this->assertSame(['super_master'], $event->actor_roles);
-        $this->assertSame('user', $event->entity_type);
-        $this->assertSame($target->id, $event->entity_id);
-        $this->assertSame(['taquilla'], $event->before['roles']);
-        $this->assertSame(['master'], $event->after['roles']);
-        $this->assertSame('data_correction', $event->reason_code);
-
-        $this->assertSame(['master'], $target->fresh()->getRoleNames()->all());
-
-        // The effective permission diff is emitted as its own P0 event.
-        $permissionsEvent = $this->auditEvent('user.permissions_changed');
-
-        $this->assertSame(AuditPriority::P0, AuditAction::UserPermissionsChanged->priority());
-        $this->assertSame('user', $permissionsEvent->actor_type);
-        $this->assertSame($actor->id, $permissionsEvent->actor_id);
-        $this->assertSame('user', $permissionsEvent->entity_type);
-        $this->assertSame($target->id, $permissionsEvent->entity_id);
-        $this->assertSame('data_correction', $permissionsEvent->reason_code);
-
-        $expectedBefore = Role::findByName('taquilla', 'api')
-            ->permissions->pluck('name')->sort()->values()->all();
-        $expectedAfter = Role::findByName('master', 'api')
-            ->permissions->pluck('name')->sort()->values()->all();
-
-        $this->assertSame($expectedBefore, $permissionsEvent->before['permissions']);
-        $this->assertSame($expectedAfter, $permissionsEvent->after['permissions']);
-        $this->assertNotSame(
-            $permissionsEvent->before['permissions'],
-            $permissionsEvent->after['permissions'],
-        );
+        $this->assertDatabaseMissing('audit_events', ['action' => 'user.role_changed']);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'user.permissions_changed']);
+        $this->assertDatabaseMissing('audit_events', [
+            'entity_type' => 'user',
+            'entity_id' => $target->id,
+        ]);
 
         // The audit event replaces the legacy operational log.
         $this->assertDatabaseMissing('logs', ['action' => 'user.role_changed']);
@@ -130,7 +96,7 @@ class AuditoriaRolTest extends TestCase
         $this->assertDatabaseMissing('audit_events', ['action' => 'user.permissions_changed']);
     }
 
-    public function test_role_event_incluye_actor_target_before_after_y_scope(): void
+    public function test_cambio_de_rol_no_deja_evento_con_scope_ni_razon(): void
     {
         $actor = $this->superUser();
         $banca = $this->bancaDelSuper($actor);
@@ -145,17 +111,15 @@ class AuditoriaRolTest extends TestCase
                 'reason_code' => 'business_decision',
                 'reason_text' => 'Role updated by operations',
             ])
-            ->assertStatus(200);
+            ->assertStatus(422)
+            ->assertJsonPath('errors.role.0', 'El rol de un usuario no puede cambiarse una vez asignado.');
 
-        $event = $this->auditEvent('user.role_changed');
-
-        $this->assertSame($actor->id, $event->actor_id);
-        $this->assertSame($target->id, $event->entity_id);
-        $this->assertSame($banca->id, $event->banca_id);
-        $this->assertSame(['banca'], $event->before['roles']);
-        $this->assertSame(['master'], $event->after['roles']);
-        $this->assertSame('business_decision', $event->reason_code);
-        $this->assertSame('Role updated by operations', $event->reason_text);
+        // Ni el rol cambia ni queda rastro de auditoría del intento.
+        $this->assertSame(['banca'], $target->fresh()->getRoleNames()->all());
+        $this->assertDatabaseMissing('audit_events', [
+            'entity_type' => 'user',
+            'entity_id' => $target->id,
+        ]);
     }
 
     public function test_403_no_registra_evento_de_rol(): void

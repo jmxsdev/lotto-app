@@ -651,6 +651,8 @@ import Icon from '../../components/Icon.astro';
         roleSel.innerHTML += `<option value="${userRole}">${ROLE_LABELS[userRole] || userRole}</option>`;
       }
       roleSel.value = userRole;
+      // Al editar, el rol es de solo lectura: no cambia una vez asignado.
+      roleSel.disabled = !!u;
       applyUserRoleUI();
       document.getElementById('user-grupo-name').textContent = `Vinculado a: ${grupo?.name || 'este grupo'} (ID #${grupoId})`;
       renderUserAgencias();
@@ -673,11 +675,13 @@ import Icon from '../../components/Icon.astro';
       e.preventDefault();
       const f = e.target;
       const roleSel = f.role.value;
-      const body = { role: roleSel, active: f.active.checked };
+      const body = { active: f.active.checked };
       if (userEditId) {
+        // En edición el rol no se envía: el backend no lo cambia.
         body.name = f.name.value;
         body.email = f.email.value;
       } else {
+        body.role = roleSel;
         body.user_name = f.name.value;
         body.user_email = f.email.value;
         body.user_password = f.password.value;
@@ -686,7 +690,7 @@ import Icon from '../../components/Icon.astro';
       else if (roleSel === 'agencia') body.agencia_id = f.agencia_id.value || null;
       else if (roleSel === 'taquilla') { body.grupo_id = grupoId; body.taquilla_id = f.taquilla_id.value || null; }
       if (userEditId) {
-        const req = userUpdateReason(userEditOriginal, { role: body.role, active: body.active });
+        const req = userUpdateReason(userEditOriginal, { active: body.active });
         if (req) {
           const reason = await openReasonModal({ title: req.title, action: req.action, required: true });
           if (!reason) return;

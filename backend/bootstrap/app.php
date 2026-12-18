@@ -9,6 +9,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Lotto\Kernel\Identidad\Domain\Excepcion\RolInmutable;
 use Lotto\KernelLaravel\Dispositivo\VerifyMac;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\Middleware\PermissionMiddleware;
@@ -73,5 +74,18 @@ return Application::configure(basePath: dirname(__DIR__))
         // URL firmada inválida o expirada (REQ-A2): siempre JSON 403.
         $exceptions->render(function (InvalidSignatureException $e, Request $request) {
             return response()->json(['message' => 'Firma de URL inválida o expirada.'], 403);
+        });
+
+        // El rol de un usuario no cambia una vez asignado: es un error de
+        // dominio, no de autorización, y se responde con la forma de error de
+        // regla de negocio que ya usa la API (422 con `errors.role`). Es un
+        // resultado esperado, no una falla: no se registra como error.
+        $exceptions->dontReport(RolInmutable::class);
+
+        $exceptions->render(function (RolInmutable $e, Request $request) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => ['role' => [$e->getMessage()]],
+            ], 422);
         });
     })->create();

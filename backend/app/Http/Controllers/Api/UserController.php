@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Lotto\Kernel\Identidad\Domain\Excepcion\RolInmutable;
 
 class UserController extends Controller
 {
@@ -207,23 +208,29 @@ class UserController extends Controller
             abort(403, 'El usuario no tiene un rol asignado.');
         }
 
-        // Snapshot del set completo de roles antes de persistir: permite
-        // auditar también el colapso de un usuario multi-rol.
+        // Snapshot del set completo de roles actuales: la comparación con el rol
+        // pedido es por set, no por pertenencia.
         $rolesBefore = $user->getRoleNames()->sort()->values()->all();
-        $roleChanging = $request->filled('role') && $rolesBefore !== [$request->role];
 
-        // La autorización jerárquica conserva su criterio original: solo se
-        // revalida el rol si el usuario aún no lo tenía.
-        $roleNeedsAuthorization = $request->filled('role') && ! $user->hasRole($request->role);
+        // Única lectura de "¿se pide un rol distinto del actual?". El rol de un
+        // usuario no cambia una vez asignado: cualquier diferencia con el set
+        // actual es un error de dominio y el set queda intacto (sin colapsar);
+        // reenviar el mismo rol es no-op. El rol inicial solo se fija en el alta.
+        $rolSolicitado = $request->filled('role') ? (string) $request->role : null;
+        $rolDistintoDelActual = $rolSolicitado !== null && $rolesBefore !== [$rolSolicitado];
 
-        // Al cambiar rol o vínculos: validar consistencia y autorización
-        // jerárquica. `canAssign` impide autopromoción, pares y mover al
-        // usuario fuera del subárbol del actor.
-        if ($request->filled('role') || $bindings !== []) {
+        if ($rolDistintoDelActual) {
+            throw new RolInmutable($rolesBefore, $rolSolicitado);
+        }
+
+        // Con el rol ya validado, solo los vínculos pueden cambiar: validar su
+        // consistencia y la autorización jerárquica. `canAssign` impide pares,
+        // superiores y mover al usuario fuera del subárbol del actor.
+        if ($rolSolicitado !== null || $bindings !== []) {
             $this->validateRoleBindings($finalRole, $data, $user);
         }
 
-        if ($roleNeedsAuthorization || $bindings !== []) {
+        if ($bindings !== []) {
             $this->authorizeEntityBinding($currentUser, $data, $finalRole, $user);
         }
 
@@ -245,12 +252,9 @@ class UserController extends Controller
         // update, so a write failure (or a missing required reason) rolls the
         // whole mutation back.
         DB::transaction(function () use (
-            $request,
             $user,
             $data,
             $recorder,
-            $rolesBefore,
-            $roleChanging,
             $passwordChanging,
             $beforeAttributes,
             $activeBefore,
@@ -259,30 +263,12 @@ class UserController extends Controller
         ): void {
             $user->update($data);
 
-            // Effective permission snapshot before the role mutation: the
-            // catalog forbids direct permission assignment, so the effective
-            // diff is derived from the role change.
-            $permissionsBefore = $roleChanging
-                ? $user->getAllPermissions()->pluck('name')->sort()->values()->all()
-                : null;
-
-            if ($request->filled('role')) {
-                $user->syncRoles([$request->role]);
-            }
-
-            $permissionsAfter = null;
-            if ($roleChanging) {
-                // `syncRoles` leaves the previous relations cached; drop them
-                // so the diff reflects the new effective permissions.
-                $user->unsetRelation('roles')->unsetRelation('permissions');
-                $permissionsAfter = $user->getAllPermissions()->pluck('name')->sort()->values()->all();
-            }
-
             $scope = app(AuditScopeResolver::class)->forModel($user);
             $entityId = (int) $user->id;
 
             // `user.updated` only covers non-semantic identity/link changes;
-            // role, active and password have their own explicit events.
+            // active and password have their own explicit events. El rol no
+            // cambia acá: la invariante se impone antes de abrir la transacción.
             $changes = $user->getChanges();
             $auditedKeys = array_intersect(
                 array_keys($changes),
@@ -300,32 +286,6 @@ class UserController extends Controller
                 ))->withReason($reason, $reasonText);
 
                 $recorder->record(AuditAction::UserUpdated, $event);
-            }
-
-            if ($roleChanging) {
-                $event = (new AuditEventData(
-                    action: AuditAction::UserRoleChanged,
-                    entityType: 'user',
-                    entityId: $entityId,
-                    scope: $scope,
-                    before: ['roles' => $rolesBefore],
-                    after: ['roles' => $user->getRoleNames()->sort()->values()->all()],
-                ))->withReason($reason, $reasonText);
-
-                $recorder->record(AuditAction::UserRoleChanged, $event);
-
-                // The effective permission diff completes the role-change
-                // evidence. Same transaction and same required reason.
-                $permissionsEvent = (new AuditEventData(
-                    action: AuditAction::UserPermissionsChanged,
-                    entityType: 'user',
-                    entityId: $entityId,
-                    scope: $scope,
-                    before: ['permissions' => $permissionsBefore],
-                    after: ['permissions' => $permissionsAfter],
-                ))->withReason($reason, $reasonText);
-
-                $recorder->record(AuditAction::UserPermissionsChanged, $permissionsEvent);
             }
 
             if ($user->wasChanged('active')) {
