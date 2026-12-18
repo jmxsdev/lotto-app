@@ -24,10 +24,13 @@ export async function apiFetch(method, url, body) {
     try { parsed = JSON.parse(text); } catch (_) {}
     const err = new Error((parsed && parsed.message) || text || res.statusText) as Error & {
       errors?: Record<string, string[]>;
+      data?: Record<string, any>;
       status?: number;
     };
     if (parsed && typeof parsed === 'object') {
       err.errors = parsed.errors;
+      // Payload completo (p. ej. maximo_permitido_bps / hijos_afectados en 422).
+      err.data = parsed as Record<string, any>;
     }
     err.status = res.status;
     throw err;
