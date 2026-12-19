@@ -491,10 +491,10 @@ class ClaveCierreTest extends TestCase
     }
 
     // ==================================================
-    // Re-cierre usando la fachada del panel
+    // Corrección de un cierre usando la fachada del panel
     // ==================================================
 
-    public function test_la_banca_configura_su_clave_en_la_fachada_y_la_taquilla_re_cierra_con_ella()
+    public function test_la_banca_configura_su_clave_en_la_fachada_y_la_taquilla_corrige_con_ella()
     {
         // DEMO01 está activa y tiene MAC/fingerprint para verify.mac.
         $taquillaActor = User::where('email', 'demo@lotto.com')->firstOrFail();
@@ -561,16 +561,19 @@ class ClaveCierreTest extends TestCase
         $primero->assertStatus(201)
             ->assertJsonPath('reclosed', false);
 
-        // Re-cierre: valida la clave del ancestro (banca) configurada en la fachada.
-        $segundo = $this->actingAs($taquillaActor, 'sanctum')
+        $id = (int) $primero->json('id');
+
+        // Corrección del cierre emitido: valida la clave del ancestro (banca)
+        // configurada en la fachada.
+        $corregido = $this->actingAs($taquillaActor, 'sanctum')
             ->withHeaders($headers)
-            ->postJson('/api/v1/cierre', [
+            ->putJson("/api/v1/cierre/{$id}/corregir", [
                 'clave_cierre' => '4321',
                 'reason_code' => 'data_correction',
             ]);
 
-        $segundo->assertStatus(200)
-            ->assertJsonPath('reclosed', true);
+        $corregido->assertStatus(200)
+            ->assertJsonPath('id', $id);
     }
 
     // ==================================================

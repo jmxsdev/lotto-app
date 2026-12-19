@@ -304,6 +304,11 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
         Route::post('/cierre', [CierreController::class, 'store'])
             ->middleware('permission:create_cierre');
 
+        // Corrección de un cierre ya emitido (PIN + motivo): la autorización
+        // fina la resuelve CierrePolicy::update dentro del controller.
+        Route::put('/cierre/{cierre}/corregir', [CierreController::class, 'corregir'])
+            ->middleware('permission:create_cierre');
+
         Route::middleware(['permission:view_cierre'])->group(function () {
             Route::get('/cierre', [CierreController::class, 'index']);
             // AD-11: actual y semanal ANTES de /cierre/{cierre} para que el

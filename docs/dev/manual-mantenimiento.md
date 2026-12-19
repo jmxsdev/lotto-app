@@ -363,7 +363,7 @@ Orden recomendado de alta: banca → grupo → agencia → taquilla → usuario 
 
 - **Tasa BCV**: `php artisan scrape:exchange-rate` (ejecución síncrona; revisa el log al terminar) — `backend/app/Console/Commands/ScrapeExchangeRate.php`. Si el log dice `Tasa sin cambios (X.XXXX): se omite el INSERT`, la tasa parseada coincidía con la activa y no se creó fila (comportamiento esperado; re-ejecutar es seguro).
 - **Resultados de juegos**: endpoints del panel, roles `super_master|master`: `POST /api/v1/resultados/scrape` (un juego) y `POST /api/v1/resultados/scrape-all` (`backend/routes/api.php:117-120`). En local, autentícate con un usuario de seeder y llama los endpoints. `scrape-all` NO despacha el job de tasa BCV (independencia garantizada por test).
-- **Agenda automática de resultados y tasa** (producción): corre en el servicio `scheduler` (`schedule:work`). Para inspeccionarla: `docker exec lotto_scheduler_prod php artisan schedule:list` — debe mostrar 16 entradas de tasa `scrape_tasa_bcv_06:00` … `scrape_tasa_bcv_21:00` (cada hora, 06:00–21:00 INCLUSIVE, EN HORA LOCAL `America/Caracas`, sin conversión a UTC) más las pasadas por fuente `scrape_{sourceKey}_{H:i}[+15|+30|+45]`, el sweep cada 15 min y el cierre a las 23:45. Si siembras o editas horarios (`juego_horarios`), reinicia el scheduler para que tome la agenda: `docker restart lotto_scheduler_prod` (la agenda se congela al arrancar).
+- **Agenda automática de resultados y tasa** (producción): corre en el servicio `scheduler` (`schedule:work`). Para inspeccionarla: `docker exec lotto_scheduler_prod php artisan schedule:list` — debe mostrar 16 entradas de tasa `scrape_tasa_bcv_06:00` … `scrape_tasa_bcv_21:00` (cada hora, 06:00–21:00 INCLUSIVE, EN HORA LOCAL `America/Caracas`, sin conversión a UTC) más las pasadas por fuente `scrape_{sourceKey}_{H:i}[+15|+30|+45]`, el sweep cada 15 min, el cierre a las 23:45 y el cierre automático de caja `cierre:automatico` a las 00:00 (§8.5). Si siembras o editas horarios (`juego_horarios`), reinicia el scheduler para que tome la agenda: `docker restart lotto_scheduler_prod` (la agenda se congela al arrancar).
 
 ### 8.4 Diagnóstico de un HTTP 500 (checklist en orden)
 
@@ -376,6 +376,32 @@ Orden recomendado de alta: banca → grupo → agencia → taquilla → usuario 
    ```
    Un padre soft-deleted (grupo/agencia) mientras sus hijos siguen activos es una causa típica de 500 en rutas jerárquicas.
 4. **Después de corregir**: reiniciar solo lo necesario (`docker compose --env-file .env.production -f docker-compose.prod.yml up -d`) y re-verificar el healthcheck local: `curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/json' http://127.0.0.1:10000/api/v1/juegos` → esperar `200` o `401`.
+
+### 8.5 Cierre automático de caja (`cierre:automatico`)
+
+Comando agendado a las 00:00 (`America/Caracas`, `withoutOverlapping`) en
+`backend/routes/console.php`. Cierra el día calendario ya terminado de cada
+taquilla efectivamente activa (flag propio y cadena agencia → grupo → banca
+activos, sin marca de desactivación por ancestro vigente, no eliminada) con una
+fila `origen='automatico'`, `dia_cierre` = día cerrado y `created_by` nulo; el
+período va desde el fin del último cierre hasta las 23:59:59 del día, en ceros
+si no hubo movimientos, y se crea igual si ese día hubo cierres manuales.
+
+- **Recuperación**: sin opciones procesa todos los días pendientes en orden
+  ascendente (desde el día siguiente al último `dia_cierre` automático hasta
+  ayer; sin fila automática previa, solo ayer). Si un día falla, la cadena de
+  esa taquilla se detiene y la próxima corrida reintenta desde ese día; si un
+  cierre posterior ya selló la cola del día, el día se cuenta como `omitido`.
+- **Verificación**: `docker exec lotto_scheduler_prod php artisan schedule:list`
+  debe listar `cierre:automatico` a las 00:00; la salida del comando imprime
+  `creados`, `omitidos` y `fallidos`, y sale con código distinto de cero si hubo
+  fallos (revisar `docker logs lotto_scheduler_prod`).
+- **Corrida manual**: `php artisan cierre:automatico` (todos los pendientes) o
+  `php artisan cierre:automatico --day=YYYY-MM-DD` (solo ese día ya terminado;
+  día en curso, futuro o fecha inválida → error sin crear filas).
+
+Detalle operativo, migración `origen`/`dia_cierre` y camino de rollback:
+`docs/dev/runbook-ops.md` (sección «Cierre automático diario de caja»).
 
 ---
 

@@ -165,10 +165,10 @@ class AuditoriaCierreTest extends TestCase
     }
 
     // ==================================================
-    // Re-cierre — cierre.reclosed P0 fail-closed
+    // Corrección de un cierre emitido — cierre.reclosed P0 fail-closed
     // ==================================================
 
-    public function test_re_cierre_con_motivo_emite_reclosed_p0_con_before_after_scope_y_motivo(): void
+    public function test_correccion_con_motivo_emite_reclosed_p0_con_before_after_scope_y_motivo(): void
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
@@ -181,20 +181,21 @@ class AuditoriaCierreTest extends TestCase
         $id = (int) $primero->json('id');
 
         Carbon::setTestNow(Carbon::create(2026, 8, 12, 13, 0, 0));
+
+        // Movimiento tardío DENTRO del período ya cerrado: la corrección lo recaptura
         $this->crearApuesta($taquilla, [
             'amount_bs' => 300,
             'total_bs_equivalent' => 300,
-            'fecha_hora' => Carbon::create(2026, 8, 12, 12, 30, 0),
+            'fecha_hora' => Carbon::create(2026, 8, 12, 11, 30, 0),
         ]);
 
-        $response = $this->actingAs($actor, 'sanctum')->postJson('/api/v1/cierre', [
-            'taquilla_id' => $taquilla->id,
+        $response = $this->actingAs($actor, 'sanctum')->putJson("/api/v1/cierre/{$id}/corregir", [
             'clave_cierre' => '123456',
             'reason_code' => 'data_correction',
             'reason_text' => 'Ajuste de cierre del día',
         ]);
 
-        $response->assertStatus(200)->assertJsonPath('reclosed', true)->assertJsonPath('id', $id);
+        $response->assertStatus(200)->assertJsonPath('id', $id);
 
         $this->assertSame(AuditPriority::P0, AuditAction::CierreReclosed->priority());
         $this->assertSame(1, $this->eventCount('cierre.reclosed'));
@@ -226,7 +227,7 @@ class AuditoriaCierreTest extends TestCase
         $this->assertSame((int) $taquilla->grupo->banca_id, (int) $validacion->context['clave_entidad_id']);
     }
 
-    public function test_re_cierre_sin_motivo_responde_422_y_no_modifica_la_fila(): void
+    public function test_correccion_sin_motivo_responde_422_y_no_modifica_la_fila(): void
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
@@ -246,14 +247,13 @@ class AuditoriaCierreTest extends TestCase
 
         // Sin motivo
         $this->actingAs($actor, 'sanctum')
-            ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id, 'clave_cierre' => '123456'])
+            ->putJson("/api/v1/cierre/{$id}/corregir", ['clave_cierre' => '123456'])
             ->assertStatus(422)
-            ->assertJsonPath('message', 'El motivo es requerido para esta acción.');
+            ->assertJsonValidationErrors(['reason_code']);
 
         // Código de motivo inválido
         $this->actingAs($actor, 'sanctum')
-            ->postJson('/api/v1/cierre', [
-                'taquilla_id' => $taquilla->id,
+            ->putJson("/api/v1/cierre/{$id}/corregir", [
                 'clave_cierre' => '123456',
                 'reason_code' => 'not_a_reason',
             ])
@@ -267,7 +267,7 @@ class AuditoriaCierreTest extends TestCase
         $this->assertSame(0, $this->eventCount('cierre.reclosed'));
     }
 
-    public function test_re_cierre_con_clave_invalida_responde_422_sin_evento_reclosed(): void
+    public function test_correccion_con_clave_invalida_responde_422_sin_evento_reclosed(): void
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
@@ -282,8 +282,7 @@ class AuditoriaCierreTest extends TestCase
         Carbon::setTestNow(Carbon::create(2026, 8, 12, 13, 0, 0));
 
         $this->actingAs($actor, 'sanctum')
-            ->postJson('/api/v1/cierre', [
-                'taquilla_id' => $taquilla->id,
+            ->putJson("/api/v1/cierre/{$id}/corregir", [
                 'clave_cierre' => '999999',
                 'reason_code' => 'data_correction',
             ])
@@ -318,8 +317,7 @@ class AuditoriaCierreTest extends TestCase
         self::$failAudit = true;
 
         $this->actingAs($actor, 'sanctum')
-            ->postJson('/api/v1/cierre', [
-                'taquilla_id' => $taquilla->id,
+            ->putJson("/api/v1/cierre/{$id}/corregir", [
                 'clave_cierre' => '999999',
                 'reason_code' => 'data_correction',
             ])
@@ -333,7 +331,7 @@ class AuditoriaCierreTest extends TestCase
         $this->assertSame(0, $this->eventCount('cierre.reclosed'));
     }
 
-    public function test_fallo_de_auditoria_en_re_cierre_responde_500_y_revierte_la_fila(): void
+    public function test_fallo_de_auditoria_en_correccion_responde_500_y_revierte_la_fila(): void
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
@@ -353,14 +351,13 @@ class AuditoriaCierreTest extends TestCase
         $this->crearApuesta($taquilla, [
             'amount_bs' => 300,
             'total_bs_equivalent' => 300,
-            'fecha_hora' => Carbon::create(2026, 8, 12, 12, 30, 0),
+            'fecha_hora' => Carbon::create(2026, 8, 12, 11, 30, 0),
         ]);
 
         self::$failAudit = true;
 
         $this->actingAs($actor, 'sanctum')
-            ->postJson('/api/v1/cierre', [
-                'taquilla_id' => $taquilla->id,
+            ->putJson("/api/v1/cierre/{$id}/corregir", [
                 'clave_cierre' => '123456',
                 'reason_code' => 'data_correction',
             ])
@@ -374,7 +371,7 @@ class AuditoriaCierreTest extends TestCase
         $this->assertSame(0, $this->eventCount('cierre.reclosed'));
     }
 
-    public function test_evento_de_re_cierre_nunca_contiene_la_clave_de_cierre(): void
+    public function test_evento_de_correccion_nunca_contiene_la_clave_de_cierre(): void
     {
         $actor = $this->superUser();
         $taquilla = $this->taquillaSeeded();
@@ -384,12 +381,12 @@ class AuditoriaCierreTest extends TestCase
         $primero = $this->actingAs($actor, 'sanctum')
             ->postJson('/api/v1/cierre', ['taquilla_id' => $taquilla->id]);
         $primero->assertStatus(201);
+        $id = (int) $primero->json('id');
 
         Carbon::setTestNow(Carbon::create(2026, 8, 12, 13, 0, 0));
 
         $this->actingAs($actor, 'sanctum')
-            ->postJson('/api/v1/cierre', [
-                'taquilla_id' => $taquilla->id,
+            ->putJson("/api/v1/cierre/{$id}/corregir", [
                 'clave_cierre' => '123456',
                 'reason_code' => 'data_correction',
             ])

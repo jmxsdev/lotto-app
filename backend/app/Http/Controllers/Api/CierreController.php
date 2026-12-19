@@ -27,17 +27,17 @@ class CierreController extends Controller
     }
 
     /**
-     * Ejecutar el cierre de caja de una taquilla (máquina).
+     * Ejecutar un cierre de caja manual de una taquilla (máquina).
      *
      * La taquilla (rol taquilla) cierra su propia caja; los roles
      * administrativos deben indicar la taquilla (taquilla_id) dentro de
      * su alcance jerárquico.
      *
-     * Un cierre por día (AD-2/AD-4): el primer cierre responde 201 con
-     * reclosed=false; si ya existe el cierre del día, exige clave_cierre
-     * (nullable|digits_between:4,8) y responde 200 con reclosed=true.
-     * Los errores de la clave (ausente, incorrecta, sin candidatos) y de
-     * la tasa se mapean a 422 con el mensaje claro del servicio.
+     * Cada POST crea SIEMPRE una fila nueva encadenada (201, reclosed=false),
+     * aunque ya existan cierres en el día. No se exige clave ni motivo: el
+     * PIN queda para corregir un cierre ya emitido (`corregir`). Si un cliente
+     * viejo envía `clave_cierre`/`reason_*`, se ignoran sin validarse ni
+     * auditarse.
      */
     public function store(Request $request)
     {
@@ -46,9 +46,6 @@ class CierreController extends Controller
         $validated = $request->validate([
             'arqueo_efectivo_bs' => 'nullable|numeric|min:0',
             'arqueo_efectivo_usd' => 'nullable|numeric|min:0',
-            'clave_cierre' => 'nullable|digits_between:4,8',
-            'reason_code' => 'nullable|string|max:64',
-            'reason_text' => 'nullable|string|max:500',
         ]);
 
         $taquillaId = $this->resolveTaquillaParaCierre($user, $request);
@@ -59,13 +56,66 @@ class CierreController extends Controller
                 $user->id,
                 isset($validated['arqueo_efectivo_bs']) ? (float) $validated['arqueo_efectivo_bs'] : null,
                 isset($validated['arqueo_efectivo_usd']) ? (float) $validated['arqueo_efectivo_usd'] : null,
-                $validated['clave_cierre'] ?? null,
-                $validated['reason_code'] ?? null,
-                $validated['reason_text'] ?? null,
             );
         } catch (AuditValidationException|AuditWriteException $e) {
             // La auditoría tiene su propio render (422 motivo inválido / 500
             // fallo de escritura); no debe caer en el 422 genérico de negocio.
+            throw $e;
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $cierre = $resultado['cierre']->load('taquilla.grupo.banca');
+
+        return response()->json(
+            $cierre->toArray() + ['reclosed' => $resultado['reclosed']],
+            201
+        );
+    }
+
+    /**
+     * Corregir un cierre ya emitido (manual o automático).
+     *
+     * Autorización por `CierrePolicy::update`; 404 si el cierre no existe.
+     * El PIN es obligatorio (`digits_between:4,8`) y el motivo también; el
+     * arqueo es opcional por moneda y solo se toca si la clave viene en el
+     * payload (`null` presente limpia, ausente conserva).
+     *
+     * Errores: clave ausente o con formato inválido → 422 de validación;
+     * clave incorrecta → 422 del servicio; clave bloqueada → 423 con
+     * `bloqueada_hasta`; motivo inválido → 422 de auditoría; sin tasa → 422;
+     * fallo de escritura de auditoría → 500 con rollback.
+     */
+    public function corregir(Request $request, CierreCaja $cierre)
+    {
+        $this->authorize('update', $cierre);
+
+        $validated = $request->validate([
+            'clave_cierre' => 'required|digits_between:4,8',
+            'reason_code' => 'required|string|max:64',
+            'reason_text' => 'nullable|string|max:500',
+            'arqueo_efectivo_bs' => 'nullable|numeric|min:0',
+            'arqueo_efectivo_usd' => 'nullable|numeric|min:0',
+        ]);
+
+        $arqueo = [];
+
+        foreach (['arqueo_efectivo_bs', 'arqueo_efectivo_usd'] as $moneda) {
+            if (array_key_exists($moneda, $validated)) {
+                $arqueo[$moneda] = $validated[$moneda] === null ? null : (float) $validated[$moneda];
+            }
+        }
+
+        try {
+            $corregido = $this->cierreService->corregirCierre(
+                $cierre,
+                $request->user()->id,
+                $validated['clave_cierre'],
+                $validated['reason_code'],
+                $validated['reason_text'] ?? null,
+                $arqueo,
+            );
+        } catch (AuditValidationException|AuditWriteException $e) {
             throw $e;
         } catch (ClaveCierreInvalidaException $e) {
             if ($e->motivo === ClaveCierreInvalidaException::LOCKOUT) {
@@ -80,12 +130,7 @@ class CierreController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        $cierre = $resultado['cierre']->load('taquilla.grupo.banca');
-
-        return response()->json(
-            $cierre->toArray() + ['reclosed' => $resultado['reclosed']],
-            $resultado['reclosed'] ? 200 : 201
-        );
+        return response()->json($corregido->load('taquilla.grupo.banca', 'creador'), 200);
     }
 
     /**

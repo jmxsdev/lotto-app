@@ -32,7 +32,7 @@ flujo de pago. El archivo conserva la auditoría de las filas históricas.
 
 | Archivo | Responsabilidad |
 |---|---|
-| `app/Services/CierreService.php` | Núcleo del cierre diario por taquilla: período, agregados de ventas/egresos, desglose por método, arqueo/faltante-sobrante, snapshot de comisión y re-cierre con clave |
+| `app/Services/CierreService.php` | Núcleo del cierre de caja por taquilla: período encadenado, agregados de ventas/egresos, desglose por método, arqueo/faltante-sobrante, corrección de un cierre emitido con PIN y motivo, y cierre automático diario |
 | `app/Services/ComisionService.php` | Motor de tasas (cascada, topes) y cálculo consultivo por rango (`filasPorRango`). No escribe en BD |
 | `app/Services/ConfiguracionService.php` | Settings globales (`configuraciones`). Hoy solo la ventana de vencimiento de apuestas; **no interviene en cierres ni comisiones** |
 | `app/Services/ActivacionEfectivaService.php` | "Activo efectivo" de la jerarquía. **No lo usan cierres ni comisiones** |
@@ -97,10 +97,23 @@ Rol `taquilla` cierra su propia taquilla; roles administrativos deben enviar
 
 ### 4.2 Cálculo del período (`CierreService::crearCierre`)
 
+Cada `POST /api/v1/cierre` crea **siempre una fila nueva**: la caja es
+compartida y los cierres se encadenan, así que puede haber varios en el mismo
+día. No se exige clave ni motivo; si un cliente viejo los envía, se ignoran sin
+validarse ni auditarse.
+
 Dentro de `DB::transaction`:
-1. `resolverTasa()`: tasa activa; si no, la última por `reference_date`; si no hay ninguna → 422.
-2. `resolveCierreHoy()`: busca un cierre con `fecha_fin` dentro del día (Caracas).
-3. `calcularTotales()` sobre `[fechaInicio, fechaFin)`.
+1. `Taquilla::whereKey()->lockForUpdate()`: serializa la cadena de la taquilla
+   frente a cierres concurrentes.
+2. `resolverTasa()`: tasa activa; si no, la última por `reference_date`; si no hay ninguna → 422.
+3. `resolveFechaInicio()`: `fecha_fin` del último cierre (mayor `fecha_fin`, y
+   ante empate mayor `id`) → `fecha_hora` de la primera apuesta anterior al fin
+   → el propio fin.
+4. `calcularTotales()` sobre `[fechaInicio, fechaFin)` y `CierreCaja::create()`
+   con `origen = 'manual'` y `dia_cierre` nulo.
+
+La invariante de cadena (períodos sin solapes y sin huecos) es la que
+garantiza el bloqueo de la fila de la taquilla.
 
 ### 4.3 Qué se calcula (`calcularTotales`)
 
@@ -121,32 +134,90 @@ Dentro de `DB::transaction`:
 - `faltante_sobrante_bs/usd` = `round(arqueo − total_efectivo, 2)`, o `null` sin arqueo. Negativo = faltante, positivo = sobrante.
 - `exchange_rate_cierre` = tasa usada.
 
-### 4.5 Re-cierre del día y `clave_cierre`
+### 4.5 Corrección de un cierre emitido (PIN + motivo)
 
-Si ya existe un cierre del día, se exige `clave_cierre` y se valida
-(`validarClaveCierre`) contra los candidatos de la cadena: usuarios con rol
-Spatie `banca` de la banca del grupo, el `master` de la banca, y todos los
-`super_master` (`Hash::check` en OR).
+`PUT /api/v1/cierre/{cierre}/corregir` corrige **la misma fila** de un cierre ya
+emitido (manual o automático); no crea otra. Autoriza `CierrePolicy::update`
+(404 si no existe, 403 fuera de alcance).
 
-Actualiza **la misma fila**: recalcula desde el `fecha_inicio` original, extiende
-`fecha_fin = now()`, refresca totales/arqueo/desglose/comisión y registra
-`reclosed_by` / `reclosed_at`. `fecha_inicio` y `created_by` no se tocan.
-La clave nunca se persiste en claro ni se expone (`User::$hidden`).
+1. La clave se valida **fuera** de la transacción de actualización
+   (`validarClaveCierre` contra el ancestro más cercano con clave activa de la
+   cadena de la taquilla del cierre), con el mismo contador de intentos y
+   bloqueo de 15 minutos tras 5 fallos: así el intento fallido persiste aunque
+   la operación se rechace, y el fallo se audita fail-closed.
+2. Dentro de `DB::transaction`, con la fila bloqueada (`lockForUpdate`): se
+   recalculan totales, desglose y comisión del **mismo período** (`fecha_inicio`
+   y `fecha_fin` no se mueven; en una fila automática el fin sigue siendo
+   23:59:59) y se refresca `exchange_rate_cierre`. Sin ninguna tasa posible →
+   422 sin mutar la fila.
+3. El arqueo solo se toca si la moneda viene en el payload: presente actualiza,
+   `null` presente limpia arqueo y diferencia de esa moneda, ausente conserva el
+   valor actual. La diferencia se recalcula por moneda.
+4. Se guardan `reclosed_by` / `reclosed_at` y se emite `cierre.reclosed`
+   fail-closed con before/after y motivo obligatorio en la misma transacción:
+   cualquier fallo de auditoría revierte la corrección (500). Se emite además
+   `clave_operativa.validated` best-effort. `origen` y `dia_cierre` no cambian.
 
-### 4.6 Auditoría
+**Corregir una fila NO recalcula las filas posteriores**: la corrección repara
+solo esa fila; los períodos ya calculados que vienen después se conservan tal
+como están.
 
-- Re-cierre: columnas `reclosed_by`, `reclosed_at`.
-- `Log::create` con `action` `pago_premio` (solo egresos). La anulación de un
-  ticket registra `ticket_anulado`; la anulación de una apuesta suelta registra
-  `apuesta.anulada`. Las acciones `comision_liquidar` / `comision_pagar` ya no se
-  generan (el ledger se retiró); las filas históricas de `logs` se conservan
-  como auditoría.
-- Nota: **el primer cierre no genera Log** (solo `created_by`).
+La clave nunca se persiste ni entra a la auditoría.
 
-### 4.7 Preview y semanal
+### 4.6 Cierre automático diario
 
-- `GET /cierre/actual` → `previsualizar()`: mismos cálculos sin persistir; indica si hay cierre hoy.
-- `GET /cierre/semanal` → `reporteSemanal()`: agrega las filas persistidas del rango, fusiona desglose, suma comisión y arqueo.
+El comando `cierre:automatico` (agendado a las 00:00 con `withoutOverlapping`)
+cierra cada día calendario **ya terminado** de cada taquilla elegible:
+`active = true`, no eliminada (SoftDeletes) y sin marca vigente de
+desactivación por ancestro (`desactivado_por_*`; la marca NO se refleja en
+`active`, la escribe `MarcaDesactivacionAncestroService` sin tocar el flag
+propio).
+
+- Período: `[inicio según la cadena, 23:59:59 del día]`, con los cálculos
+  normales (en ceros si no hubo movimientos después del último cierre) y sin
+  arqueo. Se crea igual si hubo cierres manuales ese día.
+- Fila: `created_by` nulo, `origen = 'automatico'`, `dia_cierre` = día cerrado.
+  El único compuesto `(taquilla_id, dia_cierre)` garantiza una sola fila por día.
+- **Idempotente con recuperación**: sin opciones procesa desde el día siguiente
+  al último `dia_cierre` automático hasta ayer (si nunca hubo fila automática,
+  solo ayer), en orden ascendente, sin tocar el día en curso ni días anteriores
+  a la creación de la taquilla. Con `--day=YYYY-MM-DD` procesa solo ese día ya
+  terminado; un día en curso o futuro, o una fecha inválida, es error con salida
+  distinta de cero y ninguna fila creada.
+- **Cadena protegida**: si un día pendiente ya fue sellado por un cierre
+  posterior (p. ej. un cierre manual creado durante una caída del scheduler), el
+  día se cuenta como omitido, no se crea fila y el motivo queda en la salida.
+- **Fallo**: si un día falla (sin tasa posible o fallo de auditoría), la cadena
+  de esa taquilla se detiene en ese día —no se crean sus días posteriores—, se
+  registra el fallo, se sigue con las demás taquillas y la próxima corrida
+  reintenta desde el día fallido. Nunca se marca un día como cerrado sin su fila.
+- **Fail-closed**: fila y auditoría `cierre.created` (actor `system`, scope de
+  la taquilla, contexto con `origen` y `dia_cierre`) van en la misma
+  transacción; si la escritura de auditoría falla, la fila no se crea y el día
+  queda pendiente.
+- La salida imprime los conteos `creados`, `omitidos` y `fallidos`; el código de
+  salida es distinto de cero si hubo al menos un fallo.
+
+### 4.7 Auditoría
+
+- `cierre.created` (P1 best-effort) en el cierre manual: la fila persiste
+  aunque la escritura de auditoría falle.
+- `cierre.created` **fail-closed** en la fila automática, con actor `system`.
+- `cierre.reclosed` (P0 fail-closed) en la corrección, con before/after y motivo
+  obligatorio; un motivo faltante o inválido responde 422 sin mutar la fila.
+- Los fallos de clave se auditan fail-closed fuera de la transacción que
+  revierte (`clave_operativa.validation_failed` / `clave_operativa.blocked`).
+- La clave nunca entra al snapshot ni al contexto del evento.
+
+### 4.8 Preview y semanal
+
+- `GET /cierre/actual` → `previsualizar()`: mismos cálculos sin persistir.
+  `cierre_hoy` se conserva por compatibilidad y es **informativo**: el último
+  cierre con `fecha_fin` en el día calendario de la taquilla, o `null`. Ya no
+  implica que el próximo cierre sea un re-cierre.
+- `GET /cierre/semanal` → `reporteSemanal()`: agrega **todas** las filas
+  persistidas del rango (manuales múltiples del mismo día y automáticas en
+  ceros incluidas), fusiona desglose y suma arqueo, sin cambio de shape.
 
 ## 5. Motor de comisiones a fondo
 
@@ -212,9 +283,12 @@ rollup `Σ grupo + Σ taquilla` de su subárbol.
 
 `taquilla_id` (FK cascade), `fecha_inicio` / `fecha_fin` (timestamp),
 `total_ventas_bs/usd`, `total_ventas_bs_equivalent`, `total_egresos_bs/usd`,
-`total_efectivo_bs/usd`, `exchange_rate_cierre`, `created_by`,
+`total_efectivo_bs/usd`, `exchange_rate_cierre`, `created_by` (**nullable**: la
+fila automática la crea el sistema, con la FK a `users` y su `cascade` intactos),
 `arqueo_efectivo_bs/usd`, `faltante_sobrante_bs/usd`, `desglose_metodos` (json),
-`comision_bs_equivalent`, `reclosed_by`, `reclosed_at`.
+`comision_bs_equivalent`, `reclosed_by`, `reclosed_at`, `origen`
+(`manual` | `automatico`, no nulo) y `dia_cierre` (date, nullable) con único
+compuesto `(taquilla_id, dia_cierre)`.
 
 ### `comisiones_archivo_2026`
 

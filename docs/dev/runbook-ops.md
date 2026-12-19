@@ -79,6 +79,69 @@ La transición es segura: el mutex Redis (`withoutOverlapping`) evitó el doble
 dispatch durante el solapamiento, y el upsert idempotente (`saveResults`) hace
 seguro re-ejecutar sin duplicados.
 
+## Cierre automático diario de caja (`cierre:automatico`)
+
+El servicio `scheduler` ejecuta `php artisan cierre:automatico` todos los días a
+las 00:00 (`America/Caracas`, `withoutOverlapping`). El comando sella el día
+calendario ya terminado de cada taquilla **efectivamente activa**: flag propio
+`active` en true y cadena de ancestros (agencia → grupo → banca) activa, sin
+marca de desactivación por ancestro vigente y sin eliminar (SoftDeletes).
+
+**Qué crea**: una fila por taquilla y día cerrado, con período `[inicio según la
+cadena, 23:59:59 del día]`, en ceros si no hubo movimientos, aunque ese día haya
+tenido cierres manuales. La fila lleva `origen='automatico'`, `dia_cierre` = día
+cerrado y `created_by` nulo (actor de sistema). La escritura es **fail-closed**:
+fila y evento `cierre.created` (actor `system`) van en la misma transacción; si
+la auditoría no se puede persistir, la fila no se crea y el día queda pendiente.
+
+**Recuperación de días pendientes** (sin opciones): procesa en orden ascendente
+desde el día siguiente al último `dia_cierre` automático de la taquilla hasta
+ayer; si la taquilla nunca tuvo fila automática, solo ayer (sin backfill
+histórico); nunca días anteriores a su creación ni el día en curso. Si un día
+falla (sin tasa de cambio posible o auditoría caída), la cadena de esa taquilla
+se detiene ahí —no crea sus días posteriores— y la próxima corrida reintenta
+desde el día fallido. Si un cierre posterior ya selló la cola del día, el día se
+cuenta como **omitido** y no se crea fila.
+
+```bash
+# Verificar la agenda: debe listar el comando a medianoche (0 0 * * *)
+docker exec lotto_scheduler_prod php artisan schedule:list | grep cierre:automatico
+# Corrida completa de los días pendientes (idempotente)
+docker exec lotto_api_prod php artisan cierre:automatico
+# Solo un día ya terminado
+docker exec lotto_api_prod php artisan cierre:automatico --day=2026-08-11
+```
+
+La salida imprime el resumen `creados`, `omitidos` y `fallidos`; el código de
+salida es distinto de cero si hubo al menos un fallo — es la señal para revisar
+`docker logs lotto_scheduler_prod`. `--day` con el día en curso, un día futuro o
+una fecha inválida aborta con error y sin crear filas.
+
+### Migración de `origen`/`dia_cierre` y rollback
+
+La migración `2026_12_19_000001_add_origen_and_dia_cierre_to_cierres_caja_table`
+agrega `origen` (no nula, default `manual`), `dia_cierre` (date, nullable, único
+compuesto `(taquilla_id, dia_cierre)`) y vuelve nullable `created_by`
+conservando la FK a `users` con `SET NULL`: borrar un usuario nunca arrastra sus
+cierres. El DDL de MySQL no es transaccional y `migrate` corre solo en cada
+deploy: **dump de `cierres_caja` antes de migrar**.
+
+Rollback (`php artisan migrate:rollback --step=1 --force`), verificado sobre la
+base de test con filas automáticas presentes:
+
+- **Preserva** todas las filas de `cierres_caja` —incluidas las automáticas con
+  `created_by` nulo— y deja `created_by` nullable con la FK en `SET NULL`.
+- **Destruye** las columnas `origen` y `dia_cierre` y el único compuesto: el
+  marcador de cierre automático se pierde y no se puede reconstruir desde la base.
+
+Camino de recuperación tras un rollback con filas automáticas: re-aplicar la
+migración (`php artisan migrate --force`) deja esas filas como
+`origen='manual'` con `dia_cierre` nulo y sus períodos intactos; una corrida
+posterior de `cierre:automatico` cuenta esos días como `omitidos` (la cadena ya
+está sellada por la fila que quedó) sin crear filas duplicadas ni solapadas. Si
+se necesita recuperar el marcador `origen`/`dia_cierre`, restaurar desde el dump
+previo a la migración.
+
 ## Auditoría legacy de pagos (`pagos:auditar-legacy`)
 
 Comando **owner-gated** (WU5): detecta y corrige, solo con ids explícitos, la

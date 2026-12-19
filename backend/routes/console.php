@@ -11,6 +11,10 @@ Schedule::job(new ExpireUnclaimedPrizesJob)->dailyAt('01:00');
 // configurable (24 h default), relanzando la búsqueda (catch-up) antes.
 Schedule::job(new MarcarApuestasVencidasJob)->dailyAt('02:00');
 
+// Cierre automático diario de caja: una fila por taquilla activa y día
+// calendario ya terminado, idempotente y con recuperación de días perdidos.
+Schedule::command('cierre:automatico')->dailyAt('00:00')->withoutOverlapping();
+
 // Retención de auditoría (#89): archiva hot > 12 meses, poda archivos > 5 años
 // y verifica checksums/cadena. Todos usan withoutOverlapping (mutex Redis).
 Schedule::command('audit:archive --apply')->monthlyOn(1, '03:00')->withoutOverlapping();

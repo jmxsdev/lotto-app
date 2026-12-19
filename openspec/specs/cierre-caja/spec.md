@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Define el dominio del cierre de caja de la taquilla: desglose por método de pago, arqueo físico con faltante/sobrante por moneda, un cierre por día calendario con re-cierre idempotente autorizado por clave, reporte por rango derivado de los diarios persistidos, período abierto explícito, encadenamiento de períodos, política de tasa y autorización por jerarquía. El cierre es una operación de registro/reporte que NO bloquea la venta (D3).
+Define el dominio del cierre de caja de la taquilla: desglose por método de pago, arqueo físico con faltante/sobrante por moneda, cierres manuales múltiples por día con caja compartida encadenada, cierre automático diario por taquilla activa, corrección de un cierre ya emitido autorizada por clave y motivo, reporte por rango derivado de los cierres persistidos, período abierto explícito, encadenamiento de períodos, política de tasa y autorización por jerarquía. El cierre es una operación de registro/reporte que NO bloquea la venta (D3).
 
 ## Requirements
 
@@ -59,74 +59,186 @@ El cierre MUST desglosar `total_ventas` y `total_egresos` (y el efectivo derivad
 - WHEN se comparan las sumas por método con el total de esa moneda
 - THEN son iguales
 
-### Requirement: Un cierre por día calendario (re-cierre idempotente con clave)
+### Requirement: Cierres manuales múltiples por día (caja compartida encadenada)
 
-El sistema MUST permitir a lo sumo UN cierre por día calendario `America/Caracas` por taquilla. El primer cierre del día MUST crear la fila (201, `reclosed:false`) y SHALL ser libre de clave. Un cierre posterior del mismo día MUST actualizar la fila existente (200, `reclosed:true`) en lugar de crear otra: extiende `fecha_fin` a `now()`, recalcula totales, desglose y faltante/sobrante desde el `fecha_inicio` original, y registra `reclosed_by`/`reclosed_at` (la clave MUST NOT guardarse). El re-cierre MUST exigir `clave_cierre` válida contra la cadena de ESA taquilla (capability `clave-cierre`); su ausencia o invalidez MUST responder 422. La detección del día MUST usar el rango `[startOfDay, +1d)` sobre `fecha_fin` en `America/Caracas` (no `whereDate`). El re-cierre MUST ser idempotente: repetir con clave válida re-actualiza `fecha_fin` a `now()` sin crear fila adicional. La autorización MUST seguir la jerarquía existente (403 fuera de alcance).
+`POST /api/v1/cierre` MUST crear SIEMPRE una fila nueva (201, `reclosed:false`), aunque ya existan cierres en el día calendario `America/Caracas` de la taquilla: las operadoras comparten la caja y cada cierre continúa el período donde terminó el anterior. El endpoint MUST NOT exigir `clave_cierre` ni `reason_code`/`reason_text`; si un cliente viejo los envía, MUST ignorarlos sin validarlos ni auditarlos. La resolución del último cierre y la inserción MUST correr en la misma transacción bloqueando la fila de la taquilla (`lockForUpdate`), de modo que dos operadores concurrentes no creen períodos solapados ni dejen huecos. La fila MUST persistir con `origen = 'manual'` y `dia_cierre` nulo. La auditoría `cierre.created` SHALL seguir siendo best-effort: la fila persiste aunque la escritura de auditoría falle.
 
-#### Scenario: Primer cierre del día crea
+#### Scenario: Dos cierres el mismo día crean filas distintas
 
-- GIVEN una taquilla sin cierre en el día calendario `America/Caracas`
-- WHEN el cajero ejecuta el cierre sin `clave_cierre`
-- THEN crea la fila con 201 y `reclosed:false`
+- GIVEN una taquilla con un cierre registrado hoy
+- WHEN se ejecuta otro cierre sin clave
+- THEN se crea una fila nueva (201, `reclosed:false`)
+- AND el `fecha_inicio` de la nueva iguala el `fecha_fin` de la anterior
 
-#### Scenario: Segundo cierre del mismo día actualiza
+#### Scenario: La venta posterior solo entra en el cierre siguiente
 
-- GIVEN un cierre ya registrado hoy
-- WHEN se ejecuta otro cierre con `clave_cierre` válida
-- THEN se actualiza la fila existente (200, `reclosed:true`)
-- AND `fecha_fin` se extiende a `now()` y totales/desglose/faltante-sobrante se recalculan desde el `fecha_inicio` original
+- GIVEN un cierre ya registrado y una venta posterior a su `fecha_fin`
+- WHEN se ejecuta un nuevo cierre
+- THEN la venta aparece solo en el cierre nuevo
 
-#### Scenario: Re-cierre idempotente
+#### Scenario: Cliente viejo que envía clave
 
-- GIVEN la fila del día ya re-cerrada
-- WHEN se repite el re-cierre con la misma clave válida
-- THEN se re-actualiza `fecha_fin` a `now()` y sigue habiendo una sola fila
+- GIVEN un cliente que aún envía `clave_cierre` y `reason_code`
+- WHEN ejecuta el cierre
+- THEN se crea la fila igual (201) y la clave no se valida ni se audita
 
-#### Scenario: Re-cierre sin clave
+#### Scenario: Sin solapes ni huecos
 
-- GIVEN un cierre ya registrado hoy
-- WHEN se ejecuta otro cierre sin `clave_cierre`
-- THEN responde 422
+- GIVEN tres cierres consecutivos el mismo día
+- WHEN se comparan los períodos
+- THEN cada inicio continúa exactamente el fin anterior
 
-#### Scenario: Re-cierre con clave incorrecta
+### Requirement: Cierre automático diario por taquilla activa
 
-- GIVEN un cierre ya registrado hoy
-- WHEN se ejecuta otro cierre con una clave que no coincide con la cadena
-- THEN responde 422
+Un comando `cierre:automatico` MUST cerrar cada día calendario ya terminado de cada taquilla elegible con exactamente una fila automática. La elegibilidad MUST ser: `active = true`, no eliminada (SoftDeletes) y sin marca vigente de desactivación por ancestro (`desactivado_por_*`). La fila MUST cubrir `[fecha_inicio según el encadenamiento, 23:59:59 del día]`, con los cálculos normales del período (en ceros si no hubo movimientos) y sin arqueo, y MUST crearse igual si hubo cierres manuales ese día. La fila MUST llevar `created_by` nulo, `origen = 'automatico'` y `dia_cierre` = día cerrado, y una clave única `(taquilla_id, dia_cierre)` MUST garantizar una sola fila por día.
 
-#### Scenario: Sin candidato con clave configurada
+El comando MUST ser idempotente y recuperar días pendientes: sin opciones procesa desde el día siguiente al último `dia_cierre` automático hasta ayer (si nunca hubo fila automática, solo ayer), en orden ascendente y sin tocar el día en curso ni días anteriores a la creación de la taquilla; con `--day=YYYY-MM-DD` procesa solo ese día ya terminado (un día en curso o futuro, o una fecha inválida, MUST fallar con salida distinta de cero sin crear filas). Si un día pendiente ya fue sellado por un cierre posterior (p. ej. un cierre manual creado durante una caída del scheduler), el día MUST contarse como omitido sin crear fila y el motivo MUST quedar en la salida. Si un día falla (sin tasa de cambio posible o fallo de auditoría), la cadena de esa taquilla MUST detenerse en ese día —sin crear sus días posteriores—, el fallo MUST registrarse, el comando MUST seguir con las demás taquillas y la próxima corrida MUST reintentar desde el día fallido. La creación MUST ser fail-closed: fila y auditoría `cierre.created` (actor `system`, scope de la taquilla, contexto con `origen` y `dia_cierre`) van en la misma transacción. La salida MUST imprimir los conteos `creados`, `omitidos` y `fallidos`, y el código de salida MUST ser distinto de cero si hubo al menos un fallo.
 
-- GIVEN un cierre ya registrado hoy y ningún usuario de la cadena con clave configurada
-- WHEN se ejecuta otro cierre con `clave_cierre`
-- THEN responde 422 (bloqueo del re-cierre)
+#### Scenario: Taquilla activa sin movimientos
 
-#### Scenario: Límite de día
+- GIVEN una taquilla activa sin movimientos en el día ya terminado
+- WHEN corre el comando
+- THEN se crea una fila en ceros con `dia_cierre`, `origen='automatico'`, `created_by` nulo y auditoría con actor `system`
 
-- GIVEN el último cierre fue ayer y `now()` es después de medianoche `America/Caracas`
-- WHEN se ejecuta un cierre
-- THEN crea una fila nueva (201), no un re-cierre
+#### Scenario: Cola del día tras un cierre manual
 
-#### Scenario: Datos existentes con múltiples cierres el mismo día
+- GIVEN un cierre manual a las 14:00 y movimientos posteriores
+- WHEN corre el comando
+- THEN la fila automática cubre `[14:00, 23:59:59]` con esos movimientos
 
-- GIVEN filas demo con varios cierres el mismo día
-- WHEN se detecta el cierre de hoy o se actualiza
-- THEN se toma el último por `fecha_fin` y la actualización conserva su `fecha_inicio` original
+#### Scenario: Re-corrida idempotente
+
+- GIVEN una corrida que ya creó la fila del día
+- WHEN el comando corre de nuevo
+- THEN no se duplica la fila
+
+#### Scenario: Recuperación de días pendientes
+
+- GIVEN una taquilla cuyo último `dia_cierre` automático es de hace tres días
+- WHEN corre el comando
+- THEN se crean las filas de los días pendientes en orden ascendente y encadenadas
+
+#### Scenario: Día sellado por un cierre posterior
+
+- GIVEN un día pendiente y un cierre manual posterior que ya cubrió su cola
+- WHEN corre el comando
+- THEN ese día se cuenta como omitido, no se crea fila y el motivo queda en la salida
+
+#### Scenario: Fallo de un día detiene la cadena
+
+- GIVEN tres días pendientes y sin tasa de cambio
+- WHEN corre el comando
+- THEN no se crea ninguna fila, la salida es distinta de cero y una corrida posterior con tasa las crea
+
+#### Scenario: Auditoría caída
+
+- GIVEN la escritura de auditoría caída
+- WHEN corre el comando
+- THEN no se crea la fila (fail-closed) y la re-corrida la crea
+
+#### Scenario: Taquilla no elegible
+
+- GIVEN una taquilla inactiva, eliminada o con marca de desactivación por ancestro
+- WHEN corre el comando
+- THEN no se crea fila para esa taquilla
+
+#### Scenario: Taquilla creada hoy
+
+- GIVEN una taquilla creada hoy
+- WHEN corre el comando
+- THEN no se crea fila de ayer (anterior a su creación)
+
+#### Scenario: `--day` de un día pasado
+
+- GIVEN varios días pendientes
+- WHEN corre el comando con `--day` de un día ya terminado
+- THEN se crea solo ese día
+
+#### Scenario: `--day` inválido
+
+- GIVEN `--day` con el día en curso, un día futuro o una fecha inválida
+- WHEN corre el comando
+- THEN la salida es distinta de cero y no se crea ninguna fila
+
+### Requirement: Corrección de un cierre emitido (PIN + motivo)
+
+`PUT /api/v1/cierre/{cierre}/corregir` MUST corregir la MISMA fila de un cierre ya emitido (manual o automático), sin crear otra. La autorización MUST ser `CierrePolicy::update` (404 si el cierre no existe, 403 fuera de alcance). El payload MUST exigir `clave_cierre` (`digits_between:4,8`) y `reason_code` del catálogo de auditoría existente; `reason_text` (máx. 500) y el arqueo por moneda son opcionales. La clave MUST validarse contra la cadena de la taquilla del cierre, con el mismo contador de intentos y bloqueo de 15 minutos tras 5 fallos, y la validación MUST correr fuera de la transacción de actualización para que el intento fallido persista; el intento fallido MUST auditarse fail-closed.
+
+La corrección MUST recalcular totales, desglose y comisión del MISMO período (`fecha_inicio` y `fecha_fin` no cambian; en una fila automática el fin sigue siendo 23:59:59) y refrescar `exchange_rate_cierre` con la política de tasa actual; si no existe ninguna tasa posible MUST responder 422 sin mutar la fila. El arqueo MUST actualizarse solo si la moneda viene en el payload (`null` presente limpia arqueo y diferencia de esa moneda; ausente conserva el valor actual) y la diferencia MUST recalcularse por moneda. Un motivo inválido MUST responder 422 sin mutación. La corrección MUST guardar `reclosed_by`/`reclosed_at` y emitir `cierre.reclosed` fail-closed con before/after y motivo dentro de la misma transacción (cualquier fallo de auditoría revierte la corrección, 500), además de `clave_operativa.validated` best-effort. La clave MUST NOT persistirse ni entrar a la auditoría. `origen` y `dia_cierre` MUST NOT cambiar. La respuesta exitosa MUST ser 200 con el cierre actualizado y las relaciones de `show`. Corregir una fila MUST NOT recalcular las filas posteriores.
+
+#### Scenario: Corrección con PIN y motivo
+
+- GIVEN un cierre emitido y un egreso tardío dentro de su período
+- WHEN se corrige con clave válida y motivo
+- THEN se recalculan los totales del mismo período, las fechas quedan intactas y se guardan `reclosed_by`/`reclosed_at`
+
+#### Scenario: Arqueo presente, nulo y ausente
+
+- GIVEN un cierre con arqueo
+- WHEN se corrige sin enviar el arqueo
+- THEN el arqueo se conserva
+- WHEN se corrige enviando un valor
+- THEN el arqueo y la diferencia se actualizan
+- WHEN se corrige enviando `null`
+- THEN el arqueo y la diferencia de esa moneda se limpian
+
+#### Scenario: Corrección de una fila automática
+
+- GIVEN una fila automática con `dia_cierre`
+- WHEN se corrige
+- THEN conserva su `origen`, su `dia_cierre` y su `fecha_fin` en 23:59:59
+
+#### Scenario: Errores de clave
+
+- GIVEN un cierre emitido
+- WHEN se corrige sin clave o con formato inválido
+- THEN responde 422 de validación
+- WHEN se corrige con clave incorrecta
+- THEN responde 422 sin mutar la fila y el intento queda auditado
+- WHEN la clave está bloqueada
+- THEN responde 423 con `bloqueada_hasta`
+
+#### Scenario: Motivo inválido o sin tasa
+
+- GIVEN un cierre emitido
+- WHEN se corrige con un `reason_code` fuera del catálogo
+- THEN responde 422 sin mutación
+- WHEN no existe ninguna tasa de cambio
+- THEN responde 422 sin mutación
+
+#### Scenario: Auditoría caída al corregir
+
+- GIVEN la escritura de auditoría caída
+- WHEN se corrige con clave válida
+- THEN responde 500 y la fila queda sin cambios
+
+#### Scenario: Las filas posteriores no se recalculan
+
+- GIVEN dos cierres encadenados
+- WHEN se corrige el primero
+- THEN el segundo conserva sus totales
 
 ### Requirement: Preview del período con indicador del cierre de hoy (`cierre_hoy`)
 
-`GET /api/v1/cierre/actual` MUST exponer el campo aditivo `cierre_hoy`: `null` si no existe cierre para el día calendario `America/Caracas` de la taquilla, o el cierre del día (id y fechas) si existe. La UI MUST usar este campo para decidir el copy del confirm y solicitar la clave en re-cierre. El resto del preview SHALL permanecer igual (read-only, sin persistir).
+`GET /api/v1/cierre/actual` MUST exponer el campo `cierre_hoy` por compatibilidad: `null` si la taquilla no tiene cierres con `fecha_fin` en el día calendario `America/Caracas`, o el último de ellos (id y fechas). El campo es INFORMATIVO: MUST NOT implicar que el próximo cierre sea un re-cierre ni que se solicite clave. La detección del día MUST usar el rango `[inicio del día, +1 día)` sobre `fecha_fin` en la zona del instante (no `whereDate`, que compara el valor crudo UTC y desplaza el día). El resto del preview SHALL permanecer igual (read-only, sin persistir).
 
 #### Scenario: Sin cierre hoy
 
-- GIVEN una taquilla sin cierre en el día
+- GIVEN una taquilla sin cierres en el día
 - WHEN se consulta `GET /api/v1/cierre/actual`
-- THEN `cierre_hoy` es `null` y el confirm no pide clave
+- THEN `cierre_hoy` es `null`
 
-#### Scenario: Con cierre hoy
+#### Scenario: Con cierres hoy
 
-- GIVEN una taquilla con cierre registrado hoy
+- GIVEN una taquilla con dos cierres manuales hoy
 - WHEN se consulta `GET /api/v1/cierre/actual`
-- THEN `cierre_hoy` trae el cierre del día y la UI muestra "Cierre del día X ya registrado" pidiendo clave
+- THEN `cierre_hoy` trae el último por `fecha_fin` y la UI lo muestra como aviso informativo, sin pedir clave
+
+#### Scenario: Solo fila automática de ayer
+
+- GIVEN una fila automática de ayer y ningún cierre hoy
+- WHEN se consulta `GET /api/v1/cierre/actual`
+- THEN `cierre_hoy` es `null`
 
 ### Requirement: Período abierto explícito en la taquilla
 

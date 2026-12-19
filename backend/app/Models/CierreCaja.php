@@ -9,6 +9,12 @@ class CierreCaja extends Model
 {
     use HasFactory;
 
+    /** Cierre ejecutado por una persona desde la API. */
+    public const ORIGEN_MANUAL = 'manual';
+
+    /** Cierre del día calendario creado por el comando programado. */
+    public const ORIGEN_AUTOMATICO = 'automatico';
+
     protected $table = 'cierres_caja';
 
     protected $fillable = [
@@ -22,12 +28,14 @@ class CierreCaja extends Model
         'desglose_metodos',
         'exchange_rate_cierre', 'created_by',
         'reclosed_by', 'reclosed_at',
+        'origen', 'dia_cierre',
     ];
 
     protected $casts = [
         'fecha_inicio' => 'datetime',
         'fecha_fin' => 'datetime',
         'reclosed_at' => 'datetime',
+        'dia_cierre' => 'date:Y-m-d',
         'total_ventas_bs' => 'decimal:2',
         'total_ventas_usd' => 'decimal:2',
         'total_ventas_bs_equivalent' => 'decimal:2',
