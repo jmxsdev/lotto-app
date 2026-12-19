@@ -3,61 +3,79 @@
 namespace App\Audit;
 
 use DateTimeImmutable;
-use DateTimeZone;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
+use Lotto\Kernel\Auditoria\Domain\Excepcion\CodigoMotivoDesconocido;
+use Lotto\Kernel\Auditoria\Domain\SobreEventoAuditoria;
 
 /**
  * Immutable value object for a single audit event.
  *
- * It only normalizes and transports data. Persistence, actor resolution and
- * PII redaction belong to the recorder layer.
+ * It is the audit envelope of the kernel domain with the app's construction
+ * surface: it only normalizes and transports data. Persistence, actor
+ * resolution and PII redaction belong to the recorder layer.
  */
-final readonly class AuditEventData
+final readonly class AuditEventData extends SobreEventoAuditoria
 {
-    public const SCHEMA_VERSION = 1;
+    public const SCHEMA_VERSION = self::VERSION_ESQUEMA;
 
-    public const REASON_TEXT_MAX = 500;
-
-    public string $eventUuid;
-
-    public DateTimeImmutable $occurredAt;
-
-    public ?string $reasonCode;
-
-    public ?string $reasonText;
+    public const REASON_TEXT_MAX = self::TEXTO_MOTIVO_MAX;
 
     public function __construct(
-        public AuditAction $action,
+        AuditAction $action,
         ?string $eventUuid = null,
-        public int $schemaVersion = self::SCHEMA_VERSION,
+        int $schemaVersion = self::SCHEMA_VERSION,
         ?DateTimeImmutable $occurredAt = null,
-        public AuditActorType $actorType = AuditActorType::User,
-        public ?int $actorId = null,
-        public ?string $actorLabel = null,
-        public ?array $actorRoles = null,
-        public ?string $entityType = null,
-        public int|string|null $entityId = null,
-        public ?AuditScope $scope = null,
-        public ?array $before = null,
-        public ?array $after = null,
-        public array $context = [],
+        AuditActorType $actorType = AuditActorType::User,
+        ?int $actorId = null,
+        ?string $actorLabel = null,
+        ?array $actorRoles = null,
+        ?string $entityType = null,
+        int|string|null $entityId = null,
+        ?AuditScope $scope = null,
+        ?array $before = null,
+        ?array $after = null,
+        array $context = [],
         ?string $reasonCode = null,
         ?string $reasonText = null,
-        public ?string $ip = null,
-        public ?string $userAgent = null,
-        public ?string $requestId = null,
-        public ?string $jobId = null,
-        public ?string $hash = null,
-        public ?string $prevHash = null,
+        ?string $ip = null,
+        ?string $userAgent = null,
+        ?string $requestId = null,
+        ?string $jobId = null,
+        ?string $hash = null,
+        ?string $prevHash = null,
     ) {
-        $timezone = new DateTimeZone('UTC');
-
-        $this->eventUuid = $eventUuid ?? self::newUuid();
-        $this->occurredAt = ($occurredAt ?? new DateTimeImmutable('now', $timezone))
-            ->setTimezone($timezone);
-        $this->reasonCode = self::normalizeReasonCode($reasonCode);
-        $this->reasonText = self::normalizeReasonText($reasonText);
+        try {
+            parent::__construct(
+                action: $action,
+                eventUuid: $eventUuid,
+                schemaVersion: $schemaVersion,
+                occurredAt: $occurredAt,
+                actorType: $actorType,
+                actorId: $actorId,
+                actorLabel: $actorLabel,
+                actorRoles: $actorRoles,
+                entityType: $entityType,
+                entityId: $entityId,
+                scope: $scope,
+                before: $before,
+                after: $after,
+                context: $context,
+                reasonCode: $reasonCode,
+                reasonText: $reasonText,
+                ip: $ip,
+                userAgent: $userAgent,
+                requestId: $requestId,
+                jobId: $jobId,
+                hash: $hash,
+                prevHash: $prevHash,
+            );
+        } catch (CodigoMotivoDesconocido $exception) {
+            // The kernel envelope validates the reason code; app callers keep
+            // seeing the plain argument exception, with the same message and
+            // without the kernel exception chained behind it.
+            throw new InvalidArgumentException($exception->getMessage());
+        }
     }
 
     /**
@@ -127,75 +145,6 @@ final readonly class AuditEventData
      */
     public function toRow(): array
     {
-        return [
-            'event_uuid' => $this->eventUuid,
-            'schema_version' => $this->schemaVersion,
-            'occurred_at' => $this->occurredAt->format('Y-m-d H:i:s'),
-            'actor_type' => $this->actorType->value,
-            'actor_id' => $this->actorId,
-            'actor_label' => $this->actorLabel,
-            'actor_roles' => $this->actorRoles,
-            'action' => $this->action->value,
-            'entity_type' => $this->entityType,
-            'entity_id' => $this->entityId,
-            'banca_id' => $this->scope?->bancaId,
-            'grupo_id' => $this->scope?->grupoId,
-            'agencia_id' => $this->scope?->agenciaId,
-            'taquilla_id' => $this->scope?->taquillaId,
-            'before' => $this->before,
-            'after' => $this->after,
-            'context' => $this->context === [] ? null : $this->context,
-            'reason_code' => $this->reasonCode,
-            'reason_text' => $this->reasonText,
-            'ip' => $this->ip,
-            'user_agent' => $this->userAgent,
-            'request_id' => $this->requestId,
-            'job_id' => $this->jobId,
-            'hash' => $this->hash,
-            'prev_hash' => $this->prevHash,
-        ];
-    }
-
-    private static function normalizeReasonCode(?string $code): ?string
-    {
-        if ($code === null) {
-            return null;
-        }
-
-        $code = trim($code);
-
-        if ($code === '') {
-            return null;
-        }
-
-        if (AuditReason::tryFrom($code) === null) {
-            throw new InvalidArgumentException("Unknown audit reason code [{$code}].");
-        }
-
-        return $code;
-    }
-
-    private static function normalizeReasonText(?string $text): ?string
-    {
-        if ($text === null) {
-            return null;
-        }
-
-        $text = trim($text);
-
-        if ($text === '') {
-            return null;
-        }
-
-        return mb_substr($text, 0, self::REASON_TEXT_MAX);
-    }
-
-    private static function newUuid(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0F) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3F) | 0x80);
-
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+        return $this->aFila();
     }
 }

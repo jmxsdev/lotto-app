@@ -2,34 +2,28 @@
 
 namespace App\Audit;
 
-use DateTimeImmutable;
-use DateTimeInterface;
-use DateTimeZone;
-use JsonException;
-use RuntimeException;
+use Lotto\Kernel\Auditoria\Domain\CalculadorCadenaHash;
 
 /**
- * Canonical JSON encoding and optional hash chain for audit rows.
+ * Fachada de la app sobre el cálculo de la cadena de hash del kernel.
  *
- * Pure functions: no database access and no mutable state. Keys are sorted
- * recursively so the same logical row always yields the same bytes regardless
- * of insertion order; the hash is `sha256(prev_hash . "\n" . canonical_json)`.
+ * Los bytes no cambian: el JSON canónico y el hash salen del dominio.
  */
 final class AuditChainHasher
 {
+    private readonly CalculadorCadenaHash $calculador;
+
+    public function __construct(?CalculadorCadenaHash $calculador = null)
+    {
+        $this->calculador = $calculador ?? new CalculadorCadenaHash;
+    }
+
     /**
      * @param  array<string, mixed>  $row
      */
     public function canonicalJson(array $row): string
     {
-        try {
-            return json_encode(
-                $this->canonicalize($row),
-                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
-            );
-        } catch (JsonException $exception) {
-            throw new RuntimeException('Unable to encode the audit row as canonical JSON.', 0, $exception);
-        }
+        return $this->calculador->jsonCanonico($row);
     }
 
     /**
@@ -37,7 +31,7 @@ final class AuditChainHasher
      */
     public function hash(?string $prevHash, array $row): string
     {
-        return hash('sha256', ($prevHash ?? '')."\n".$this->canonicalJson($row));
+        return $this->calculador->hash($prevHash, $row);
     }
 
     /**
@@ -45,40 +39,6 @@ final class AuditChainHasher
      */
     public function verify(?string $prevHash, array $row, string $expectedHash): bool
     {
-        return hash_equals($expectedHash, $this->hash($prevHash, $row));
-    }
-
-    private function canonicalize(mixed $value): mixed
-    {
-        if ($value instanceof DateTimeInterface) {
-            return DateTimeImmutable::createFromInterface($value)
-                ->setTimezone(new DateTimeZone('UTC'))
-                ->format('Y-m-d\TH:i:s\Z');
-        }
-
-        if (! is_array($value)) {
-            return $value;
-        }
-
-        if (! $this->isAssociative($value)) {
-            return array_map(fn (mixed $item): mixed => $this->canonicalize($item), $value);
-        }
-
-        ksort($value, SORT_STRING);
-
-        foreach ($value as $key => $item) {
-            $value[$key] = $this->canonicalize($item);
-        }
-
-        return $value;
-    }
-
-    private function isAssociative(array $value): bool
-    {
-        if ($value === []) {
-            return false;
-        }
-
-        return array_keys($value) !== range(0, count($value) - 1);
+        return $this->calculador->verificar($prevHash, $row, $expectedHash);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Audit\AdaptadorPuertoGrabacion;
 use App\Audit\AuditContext;
 use App\Models\Agencia;
 use App\Models\Banca;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Lotto\Kernel\Auditoria\Ports\PuertoGrabacionAuditoria;
 use Spatie\Permission\PermissionRegistrar;
 
 class AppServiceProvider extends ServiceProvider
@@ -37,6 +39,10 @@ class AppServiceProvider extends ServiceProvider
         // Contexto de auditoría por request (incluido Octane). Los jobs y
         // comandos lo reinician explícitamente en su `finally`.
         $this->app->scoped(AuditContext::class, fn () => new AuditContext);
+
+        // El puerto de grabación del kernel lo implementa la app: el adaptador
+        // del paquete delega en él y nunca escribe por su cuenta.
+        $this->app->bind(PuertoGrabacionAuditoria::class, AdaptadorPuertoGrabacion::class);
     }
 
     /**

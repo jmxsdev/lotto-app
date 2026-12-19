@@ -2,46 +2,27 @@
 
 namespace App\Audit;
 
-/**
- * Immutable denormalized hierarchy scope of an audit event.
- *
- * A `null` value means "not scoped to that level"; `null` on every level means
- * a global event (for example exchange rates or releases).
- */
-final readonly class AuditScope
-{
-    public function __construct(
-        public ?int $bancaId = null,
-        public ?int $grupoId = null,
-        public ?int $agenciaId = null,
-        public ?int $taquillaId = null,
-    ) {}
+use Lotto\Kernel\Auditoria\Domain\Alcance;
 
+/**
+ * Alcance jerárquico desnormalizado de un evento de auditoría.
+ *
+ * Es el alcance del dominio del kernel con los nombres históricos de la app:
+ * las reglas (fusión, vacío, columnas) son las del kernel.
+ */
+final readonly class AuditScope extends Alcance
+{
     /**
      * Merge scopes; non-null values from later scopes win.
      */
     public function merge(self ...$others): self
     {
-        $merged = $this;
-
-        foreach ($others as $other) {
-            $merged = new self(
-                bancaId: $other->bancaId ?? $merged->bancaId,
-                grupoId: $other->grupoId ?? $merged->grupoId,
-                agenciaId: $other->agenciaId ?? $merged->agenciaId,
-                taquillaId: $other->taquillaId ?? $merged->taquillaId,
-            );
-        }
-
-        return $merged;
+        return parent::fusionar(...$others);
     }
 
     public function isEmpty(): bool
     {
-        return $this->bancaId === null
-            && $this->grupoId === null
-            && $this->agenciaId === null
-            && $this->taquillaId === null;
+        return $this->estaVacio();
     }
 
     /**
@@ -49,11 +30,6 @@ final readonly class AuditScope
      */
     public function toArray(): array
     {
-        return [
-            'banca_id' => $this->bancaId,
-            'grupo_id' => $this->grupoId,
-            'agencia_id' => $this->agenciaId,
-            'taquilla_id' => $this->taquillaId,
-        ];
+        return $this->aArray();
     }
 }

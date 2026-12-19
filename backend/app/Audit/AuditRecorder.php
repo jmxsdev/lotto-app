@@ -8,16 +8,30 @@ use App\Models\AuditEvent;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Lotto\Kernel\Auditoria\Application\PreparadorEventoAuditoria;
+use Lotto\Kernel\Auditoria\Domain\AccionAuditoria;
+use Lotto\Kernel\Auditoria\Domain\ActorResuelto;
+use Lotto\Kernel\Auditoria\Domain\Excepcion\AccionFueraDelCatalogo;
+use Lotto\Kernel\Auditoria\Domain\Excepcion\EventoInvalido;
+use Lotto\Kernel\Auditoria\Domain\Excepcion\TipoEntidadNoDefinido;
+use Lotto\Kernel\Auditoria\Domain\SobreEventoAuditoria;
 use Throwable;
+use UnhandledMatchError;
 
 /**
  * Single write path for the audit trail: normalize, validate, redact, persist.
  * P0 fail-closed writes require a transaction; P1/P2 degrade with a log entry.
  * When `audit.enabled=false`, writes are no-ops; `critical()` returns a detached
  * unsaved event to satisfy its non-null contract.
+ *
+ * Normalization, validation and redaction belong to the audit domain of the
+ * kernel; this class resolves the actor and the request context, persists and
+ * owns the fail-closed policy of the app.
  */
 class AuditRecorder
 {
+    private ?PreparadorEventoAuditoria $preparador = null;
+
     public function __construct(
         private AuditContext $context,
         private AuditRedactor $redactor,
@@ -25,26 +39,28 @@ class AuditRecorder
         private AuditChainHasher $chain,
     ) {}
 
-    public function record(AuditAction $action, AuditEventData $data): ?AuditEvent
+    public function record(AccionAuditoria $action, SobreEventoAuditoria $data): ?AuditEvent
     {
         if (! $this->enabled()) {
             return null;
         }
 
         $this->assertActionMatches($action, $data);
+        $this->assertActionInCatalogue($action);
 
         return $this->shouldFailClosed($action)
             ? $this->critical($action, $data)
             : $this->bestEffort($action, $data);
     }
 
-    public function critical(AuditAction $action, AuditEventData $data): AuditEvent
+    public function critical(AccionAuditoria $action, SobreEventoAuditoria $data): AuditEvent
     {
         if (! $this->enabled()) {
             return new AuditEvent;
         }
 
         $this->assertActionMatches($action, $data);
+        $this->assertActionInCatalogue($action);
 
         if (DB::transactionLevel() <= 0) {
             throw new AuditWriteException('Audit critical writes require an active transaction.');
@@ -70,7 +86,7 @@ class AuditRecorder
      *
      * @throws AuditWriteException
      */
-    public function criticalPersisted(AuditAction $action, AuditEventData $data): AuditEvent
+    public function criticalPersisted(AccionAuditoria $action, SobreEventoAuditoria $data): AuditEvent
     {
         $event = $this->critical($action, $data);
 
@@ -85,7 +101,7 @@ class AuditRecorder
         return $event;
     }
 
-    public function bestEffort(AuditAction $action, AuditEventData $data): ?AuditEvent
+    public function bestEffort(AccionAuditoria $action, SobreEventoAuditoria $data): ?AuditEvent
     {
         if (! $this->enabled()) {
             return null;
@@ -109,7 +125,7 @@ class AuditRecorder
      * success. Returns the rows accepted after validation (existing UUIDs are
      * still counted). Returns 0 when disabled or when a best-effort batch fails.
      */
-    public function recordMany(AuditAction $action, iterable $data): int
+    public function recordMany(AccionAuditoria $action, iterable $data): int
     {
         if (! $this->enabled()) {
             return 0;
@@ -118,7 +134,7 @@ class AuditRecorder
         $rows = [];
 
         foreach ($data as $item) {
-            if (! $item instanceof AuditEventData) {
+            if (! $item instanceof SobreEventoAuditoria) {
                 throw AuditValidationException::forField('data', 'Cada evento debe ser una instancia de AuditEventData.');
             }
 
@@ -161,58 +177,53 @@ class AuditRecorder
         return count($rows);
     }
 
-    private function buildRow(AuditAction $action, AuditEventData $data): array
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildRow(AccionAuditoria $action, SobreEventoAuditoria $data): array
     {
         $this->assertActionMatches($action, $data);
 
-        $actor = $this->resolveActor($data);
-        $context = array_merge($data->context, $this->context->toContext());
-        $requestId = $data->requestId ?? ($context['request_id'] ?? null);
-        $jobId = $data->jobId ?? ($context['job_id'] ?? null);
-        $reason = $this->resolveReason($action, $data, $context);
-
-        unset($context['request_id'], $context['job_id'], $context['reason_code'], $context['reason_text']);
-
-        $normalized = new AuditEventData(
-            action: $action,
-            eventUuid: $data->eventUuid,
-            schemaVersion: $data->schemaVersion,
-            occurredAt: $data->occurredAt,
-            actorType: AuditActorType::tryFrom($actor['type']) ?? AuditActorType::User,
-            actorId: $actor['id'],
-            actorLabel: $this->truncate($actor['label'], 191),
-            actorRoles: $actor['roles'],
-            entityType: $data->entityType ?? $action->entityType(),
-            entityId: $data->entityId,
-            scope: $data->scope ?? new AuditScope,
-            before: $data->before === null ? null : $this->redactor->redact($data->before),
-            after: $data->after === null ? null : $this->redactor->redact($data->after),
-            context: $this->redactor->redact($context),
-            reasonCode: $reason['code'],
-            reasonText: $reason['text'],
-            ip: $data->ip ?? $this->context->ip(),
-            userAgent: $this->truncate($data->userAgent ?? $this->context->userAgent(), 512),
-            requestId: is_string($requestId) ? $requestId : null,
-            jobId: is_string($jobId) ? $jobId : null,
-        );
-
-        return $normalized->toRow();
+        try {
+            return $this->preparador()->preparar(
+                accion: $action,
+                entrada: $data,
+                actor: $this->resolveActor($data),
+                contextoAdicional: $this->context->toContext(),
+                ip: $data->ip ?? $this->context->ip(),
+                agenteUsuario: $data->userAgent ?? $this->context->userAgent(),
+            )->aFila();
+        } catch (EventoInvalido $exception) {
+            throw AuditValidationException::forField($exception->campo(), $exception->mensaje());
+        } catch (AccionFueraDelCatalogo $exception) {
+            throw AuditValidationException::forField('action', $exception->getMessage());
+        } catch (TipoEntidadNoDefinido) {
+            throw new UnhandledMatchError('Unhandled match case of type '.AuditAction::class);
+        }
     }
 
-    private function resolveActor(AuditEventData $data): array
+    private function preparador(): PreparadorEventoAuditoria
+    {
+        return $this->preparador ??= new PreparadorEventoAuditoria(
+            CatalogoAccionesAuditoria::instancia(),
+            $this->redactor,
+        );
+    }
+
+    private function resolveActor(SobreEventoAuditoria $data): ActorResuelto
     {
         $explicit = $data->actorId !== null
             || $data->actorLabel !== null
             || $data->actorRoles !== null
-            || $data->actorType !== AuditActorType::User;
+            || $data->actorType->valor() !== AuditActorType::User->value;
 
         if ($explicit) {
-            return [
-                'type' => $data->actorType->value,
-                'id' => $data->actorId,
-                'label' => $this->maskActorLabel($data->actorLabel),
-                'roles' => $data->actorRoles ?? [],
-            ];
+            return new ActorResuelto(
+                tipo: $data->actorType->valor(),
+                id: $data->actorId,
+                etiqueta: $data->actorLabel,
+                roles: $data->actorRoles ?? [],
+            );
         }
 
         $system = $this->context->system();
@@ -222,57 +233,22 @@ class AuditRecorder
             $job = $this->context->jobId();
             $label = $system['label'] ?? ($job !== null && $job !== '' ? "system:{$source}:{$job}" : "system:{$source}");
 
-            return [
-                'type' => AuditActorType::System->value,
-                'id' => null,
-                'label' => $label,
-                'roles' => $system['roles'] ?? [],
-            ];
+            return new ActorResuelto(
+                tipo: AuditActorType::System->value,
+                id: null,
+                etiqueta: $label,
+                roles: $system['roles'] ?? [],
+            );
         }
 
         $actor = $this->context->actor() ?? [];
 
-        return [
-            'type' => (string) ($actor['type'] ?? AuditActorType::User->value),
-            'id' => $actor['id'] ?? null,
-            'label' => $this->maskActorLabel($actor['label'] ?? null),
-            'roles' => $actor['roles'] ?? [],
-        ];
-    }
-
-    /**
-     * Mask an actor label when it carries an email. System labels
-     * (`system:*`, `job:*`, `command:*`) never contain `@` and pass through.
-     */
-    private function maskActorLabel(?string $label): ?string
-    {
-        if ($label === null || ! str_contains($label, '@')) {
-            return $label;
-        }
-
-        return $this->redactor->maskEmail($label);
-    }
-
-    private function resolveReason(AuditAction $action, AuditEventData $data, array $context): array
-    {
-        $code = $data->reasonCode ?? ($context['reason_code'] ?? null);
-        $text = $data->reasonText ?? ($context['reason_text'] ?? null);
-
-        if ($code !== null && (! is_string($code) || AuditReason::tryFrom($code) === null)) {
-            throw AuditValidationException::forField('reason_code', 'El motivo no es válido.');
-        }
-
-        $policy = $action->reasonPolicy();
-
-        if ($policy->isRequired() && ($code === null || $code === '')) {
-            throw AuditValidationException::forField('reason_code', 'El motivo es requerido para esta acción.');
-        }
-
-        if ($policy->isAutomatic() && ($code === null || $code === '')) {
-            $code = $action->defaultAutomaticReason();
-        }
-
-        return ['code' => $code !== '' ? $code : null, 'text' => $this->redactor->redactReason($text)];
+        return new ActorResuelto(
+            tipo: (string) ($actor['type'] ?? AuditActorType::User->value),
+            id: $actor['id'] ?? null,
+            etiqueta: $actor['label'] ?? null,
+            roles: $actor['roles'] ?? [],
+        );
     }
 
     private function persist(array $row): AuditEvent
@@ -358,10 +334,19 @@ class AuditRecorder
         return $row;
     }
 
-    private function assertActionMatches(AuditAction $action, AuditEventData $data): void
+    private function assertActionMatches(AccionAuditoria $action, SobreEventoAuditoria $data): void
     {
-        if ($action !== $data->action) {
+        if ($action->valor() !== $data->action->valor()) {
             throw AuditValidationException::forField('action', 'La acción del evento no coincide.');
+        }
+    }
+
+    private function assertActionInCatalogue(AccionAuditoria $action): void
+    {
+        try {
+            CatalogoAccionesAuditoria::instancia()->obtener($action->valor());
+        } catch (AccionFueraDelCatalogo $exception) {
+            throw AuditValidationException::forField('action', $exception->getMessage());
         }
     }
 
@@ -375,9 +360,13 @@ class AuditRecorder
         return (bool) config('audit.hash_chain', false);
     }
 
-    private function shouldFailClosed(AuditAction $action): bool
+    private function shouldFailClosed(AccionAuditoria $action): bool
     {
-        if (! (bool) config('audit.fail_closed', true) || $action->priority() !== AuditPriority::P0) {
+        if (! (bool) config('audit.fail_closed', true)) {
+            return false;
+        }
+
+        if (! CatalogoAccionesAuditoria::instancia()->prioridadDe($action->valor())->esFailClosed()) {
             return false;
         }
 
@@ -386,22 +375,11 @@ class AuditRecorder
             (array) config('audit.fail_closed_domains', []),
         );
 
-        return in_array('*', $domains, true) || in_array($action->domain(), $domains, true);
+        return in_array('*', $domains, true) || in_array($action->dominio(), $domains, true);
     }
 
     private function logFailure(Throwable $exception): void
     {
         Log::error('Audit event write failed.', ['exception' => $exception::class]);
-    }
-
-    private function truncate(?string $value, int $max): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $value = trim($value);
-
-        return $value !== '' ? mb_substr($value, 0, $max) : null;
     }
 }

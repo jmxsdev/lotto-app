@@ -9,6 +9,8 @@ namespace App\Audit;
  *   a reason.
  * - Optional: sensitive but reversible operations; a reason may be sent.
  * - Automatic: the system derives the reason (auth failures, jobs, commands).
+ *
+ * The policy of each action lives in the audit catalogue, not here.
  */
 enum ReasonPolicy: string
 {
@@ -18,57 +20,9 @@ enum ReasonPolicy: string
 
     public static function for(AuditAction $action): self
     {
-        return match ($action) {
-            AuditAction::UserPasswordResetByAdmin,
-            AuditAction::UserRoleChanged,
-            AuditAction::UserPermissionsChanged,
-            AuditAction::UserDeactivated,
-            AuditAction::UserDeleted,
-            AuditAction::BancaToggled,
-            AuditAction::BancaDeleted,
-            AuditAction::GrupoToggled,
-            AuditAction::GrupoDeleted,
-            AuditAction::GrupoBancaChanged,
-            AuditAction::AgenciaToggled,
-            AuditAction::AgenciaDeleted,
-            AuditAction::AgenciaBancaChanged,
-            AuditAction::TaquillaToggled,
-            AuditAction::TaquillaDeleted,
-            AuditAction::TaquillaGroupChanged,
-            AuditAction::CierreReclosed,
-            AuditAction::TicketVoided,
-            AuditAction::BetVoided,
-            AuditAction::GamePrizesUpdated,
-            AuditAction::GameLimitDeleted,
-            AuditAction::EntityConfigUpdated,
-            AuditAction::ParticipacionUpdated,
-            AuditAction::ClaveOperativaUpdated,
-            AuditAction::ClaveOperativaReset,
-            AuditAction::ClaveOperativaDeactivated,
-            AuditAction::DrawResultCorrected,
-            AuditAction::ReleasePublished => self::Required,
-
-            AuditAction::AuthLoginFailed,
-            AuditAction::DeviceVerificationFailed,
-            AuditAction::TaquillaActivationFailed,
-            AuditAction::TaquillaMacReassigned,
-            AuditAction::AuditExported,
-            AuditAction::AuditRetentionPurged,
-            AuditAction::AuditChainVerified,
-            AuditAction::PermissionCatalogSynced,
-            AuditAction::ExchangeRateScraped,
-            AuditAction::ClaveOperativaValidated,
-            AuditAction::ClaveOperativaValidationFailed,
-            AuditAction::ClaveOperativaBlocked,
-            AuditAction::DrawResultIngested,
-            AuditAction::DrawSettlementCompleted,
-            AuditAction::TicketExpired,
-            AuditAction::BetExpired,
-            AuditAction::PagoLegacyReconciled,
-            AuditAction::BackfillCompleted => self::Automatic,
-
-            default => self::Optional,
-        };
+        return self::from(
+            CatalogoAccionesAuditoria::instancia()->politicaDe($action->value)->value,
+        );
     }
 
     public function isRequired(): bool

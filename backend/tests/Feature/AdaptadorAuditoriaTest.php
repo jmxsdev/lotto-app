@@ -30,6 +30,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Lotto\Kernel\Auditoria\Domain\SobreEventoAuditoria;
+use Lotto\Kernel\Auditoria\Domain\TipoActor;
 use Lotto\KernelLaravel\Auditoria\ConsultorEventosAuditoria;
 use Lotto\KernelLaravel\Auditoria\GrabadorEventosAuditoria;
 use RuntimeException;
@@ -209,6 +211,87 @@ class AdaptadorAuditoriaTest extends TestCase
         );
 
         $this->assertFalse($critico->exists);
+        $this->assertDatabaseCount('audit_events', 0);
+    }
+
+    public function test_registrar_critico_persistido_deja_la_fila_escrita_en_la_transaccion_de_negocio(): void
+    {
+        $evento = DB::transaction(fn () => $this->grabador()->registrarCriticoPersistido(
+            AuditAction::AuthLoginSucceeded,
+            new AuditEventData(action: AuditAction::AuthLoginSucceeded, eventUuid: 'uuid-critico-persistido'),
+        ));
+
+        $this->assertTrue($evento->exists);
+        $this->assertNotNull($evento->getKey());
+        $this->assertDatabaseHas('audit_events', [
+            'id' => $evento->getKey(),
+            'event_uuid' => 'uuid-critico-persistido',
+            'action' => 'auth.login_succeeded',
+        ]);
+        $this->assertDatabaseCount('audit_events', 1);
+    }
+
+    public function test_registrar_critico_persistido_con_auditoria_deshabilitada_falla_sin_dejar_fila(): void
+    {
+        config(['audit.enabled' => false]);
+
+        try {
+            DB::transaction(fn () => $this->grabador()->registrarCriticoPersistido(
+                AuditAction::AuthLoginSucceeded,
+                new AuditEventData(action: AuditAction::AuthLoginSucceeded),
+            ));
+            $this->fail('La vía crítica persistida debió fallar con la auditoría deshabilitada.');
+        } catch (AuditWriteException $exception) {
+            $this->assertSame('El evento de auditoría no quedó persistido.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('audit_events', 0);
+    }
+
+    public function test_registrar_critico_persistido_sin_transaccion_no_degrada_a_mejor_esfuerzo(): void
+    {
+        DB::commit();
+
+        try {
+            $this->grabador()->registrarCriticoPersistido(
+                AuditAction::AuthLoginSucceeded,
+                new AuditEventData(action: AuditAction::AuthLoginSucceeded),
+            );
+            $this->fail('La vía crítica persistida debió exigir una transacción activa.');
+        } catch (AuditWriteException $exception) {
+            $this->assertSame('Audit critical writes require an active transaction.', $exception->getMessage());
+        } finally {
+            if (DB::transactionLevel() === 0) {
+                DB::beginTransaction();
+            }
+        }
+
+        $this->assertDatabaseCount('audit_events', 0);
+    }
+
+    public function test_un_tipo_de_actor_desconocido_se_rechaza_sin_dejar_fila(): void
+    {
+        $tipoDesconocido = new class implements TipoActor
+        {
+            public function valor(): string
+            {
+                return 'desconocido';
+            }
+        };
+
+        $sobre = new SobreEventoAuditoria(
+            action: AuditAction::AuthLoginSucceeded,
+            actorType: $tipoDesconocido,
+        );
+
+        try {
+            DB::transaction(fn () => $this->grabador()->registrarCritico(AuditAction::AuthLoginSucceeded, $sobre));
+            $this->fail('Un tipo de actor fuera del conjunto cerrado debió rechazarse.');
+        } catch (AuditValidationException $exception) {
+            $this->assertSame('actor_type', array_key_first($exception->errors()));
+            $this->assertSame('El tipo de actor no es válido.', $exception->getMessage());
+        }
+
         $this->assertDatabaseCount('audit_events', 0);
     }
 

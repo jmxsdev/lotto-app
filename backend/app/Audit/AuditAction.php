@@ -2,13 +2,21 @@
 
 namespace App\Audit;
 
+use Lotto\Kernel\Auditoria\Domain\AccionAuditoria;
+use Lotto\Kernel\Auditoria\Domain\Excepcion\TipoEntidadNoDefinido;
+use UnhandledMatchError;
+
 /**
  * Closed catalogue of auditable actions, expressed as `domain.verb`.
  *
  * Values are versioned API: they must never be renamed or removed. New actions
  * are appended; obsolete actions remain for historical rows.
+ *
+ * The metadata (priority, reason policy, entity type and automatic reason) is
+ * not defined here: it comes from the audit catalogue, which is the single
+ * source for the kernel base actions and for this app's own actions.
  */
-enum AuditAction: string
+enum AuditAction: string implements AccionAuditoria
 {
     // Authentication, session and access
     case AuthLoginSucceeded = 'auth.login_succeeded';
@@ -100,6 +108,16 @@ enum AuditAction: string
     case PagoLegacyReconciled = 'pago.legacy_reconciled';
     case BackfillCompleted = 'backfill.completed';
 
+    public function valor(): string
+    {
+        return $this->value;
+    }
+
+    public function dominio(): string
+    {
+        return $this->domain();
+    }
+
     public function domain(): string
     {
         return explode('.', $this->value, 2)[0];
@@ -107,91 +125,16 @@ enum AuditAction: string
 
     public function priority(): AuditPriority
     {
-        return match ($this) {
-            self::AuthLoginSucceeded,
-            self::AuthLoginFailed,
-            self::AuthLogout,
-            self::UserPasswordResetByAdmin,
-            self::TaquillaActivationSucceeded,
-            self::TaquillaActivationFailed,
-            self::TaquillaMacReassigned,
-            self::ClaveCierreUpdated,
-            self::UserCreated,
-            self::UserUpdated,
-            self::UserRoleChanged,
-            self::UserPermissionsChanged,
-            self::UserActivated,
-            self::UserDeactivated,
-            self::UserDeleted,
-            self::BancaToggled,
-            self::BancaDeleted,
-            self::GrupoToggled,
-            self::GrupoDeleted,
-            self::GrupoBancaChanged,
-            self::AgenciaToggled,
-            self::AgenciaDeleted,
-            self::AgenciaBancaChanged,
-            self::TaquillaToggled,
-            self::TaquillaDeleted,
-            self::TaquillaGroupChanged,
-            self::ExchangeRateCreated,
-            self::ExchangeRateUpdated,
-            self::ExchangeRateActivated,
-            self::CommissionDefaultsUpdated,
-            self::CierreReclosed,
-            self::PagoPrizePaid,
-            self::TicketVoided,
-            self::BetVoided,
-            self::GameToggled,
-            self::GamePrizesUpdated,
-            self::GameLimitsUpdated,
-            self::ClaveOperativaReset,
-            self::ClaveOperativaDeactivated,
-            self::DrawResultCorrected,
-            self::ExchangeRateScraped,
-            self::TicketExpired,
-            self::BetExpired => AuditPriority::P0,
-
-            self::AuthTokenRevoked,
-            self::DeviceVerificationFailed,
-            self::BancaCreated,
-            self::BancaUpdated,
-            self::GrupoCreated,
-            self::GrupoUpdated,
-            self::AgenciaCreated,
-            self::AgenciaUpdated,
-            self::TaquillaCreated,
-            self::TaquillaUpdated,
-            self::CierreCreated,
-            self::GameUpdated,
-            self::EntityProfileUpdated,
-            self::ClaveOperativaUpdated,
-            self::ClaveOperativaValidated,
-            self::ClaveOperativaValidationFailed,
-            self::ClaveOperativaBlocked,
-            self::GameLimitsBatchUpdated,
-            self::GameLimitDeleted,
-            self::ConfigBetExpirationWindowUpdated,
-            self::EntityConfigUpdated,
-            self::ParticipacionUpdated,
-            self::DrawScrapeRequested,
-            self::DrawScrapeAllRequested,
-            self::ReleasePublished,
-            self::AuditExported,
-            self::AuditRetentionPurged,
-            self::AuditChainVerified,
-            self::PermissionCatalogSynced,
-            self::DrawResultIngested,
-            self::DrawSettlementCompleted,
-            self::PagoLegacyReconciled => AuditPriority::P1,
-
-            self::BackfillCompleted => AuditPriority::P2,
-        };
+        return AuditPriority::from(
+            CatalogoAccionesAuditoria::instancia()->prioridadDe($this->value)->value,
+        );
     }
 
     public function reasonPolicy(): ReasonPolicy
     {
-        return ReasonPolicy::for($this);
+        return ReasonPolicy::from(
+            CatalogoAccionesAuditoria::instancia()->politicaDe($this->value)->value,
+        );
     }
 
     public function requiresReason(): bool
@@ -204,102 +147,17 @@ enum AuditAction: string
         return $this->priority()->isFailClosed();
     }
 
+    /**
+     * Polimorphic actions (`entity.*`, `participacion.*`) declare no default
+     * entity type: the caller must send it.
+     */
     public function entityType(): ?string
     {
-        return match ($this) {
-            self::AuthLoginSucceeded,
-            self::AuthLoginFailed,
-            self::AuthLogout,
-            self::AuthTokenRevoked => null,
-
-            self::UserPasswordResetByAdmin,
-            self::UserCreated,
-            self::UserUpdated,
-            self::UserRoleChanged,
-            self::UserPermissionsChanged,
-            self::UserActivated,
-            self::UserDeactivated,
-            self::UserDeleted => 'user',
-
-            self::DeviceVerificationFailed => 'device',
-
-            self::BancaCreated,
-            self::BancaUpdated,
-            self::BancaToggled,
-            self::BancaDeleted => 'banca',
-
-            self::GrupoCreated,
-            self::GrupoUpdated,
-            self::GrupoToggled,
-            self::GrupoDeleted,
-            self::GrupoBancaChanged => 'grupo',
-
-            self::AgenciaCreated,
-            self::AgenciaUpdated,
-            self::AgenciaToggled,
-            self::AgenciaDeleted,
-            self::AgenciaBancaChanged => 'agencia',
-
-            self::TaquillaActivationSucceeded,
-            self::TaquillaActivationFailed,
-            self::TaquillaMacReassigned,
-            self::TaquillaCreated,
-            self::TaquillaUpdated,
-            self::TaquillaToggled,
-            self::TaquillaDeleted,
-            self::TaquillaGroupChanged => 'taquilla',
-
-            self::ClaveCierreUpdated,
-            self::CommissionDefaultsUpdated,
-            self::ConfigBetExpirationWindowUpdated => 'configuracion',
-
-            self::ClaveOperativaUpdated,
-            self::ClaveOperativaReset,
-            self::ClaveOperativaDeactivated,
-            self::ClaveOperativaValidated,
-            self::ClaveOperativaValidationFailed,
-            self::ClaveOperativaBlocked => 'clave_operativa',
-
-            self::ExchangeRateCreated,
-            self::ExchangeRateUpdated,
-            self::ExchangeRateActivated,
-            self::ExchangeRateScraped => 'exchange_rate',
-
-            self::CierreCreated,
-            self::CierreReclosed => 'cierre_caja',
-
-            self::PagoPrizePaid,
-            self::PagoLegacyReconciled => 'pago',
-
-            self::TicketVoided,
-            self::TicketExpired => 'ticket',
-
-            self::BetVoided,
-            self::BetExpired => 'apuesta',
-
-            self::GameUpdated,
-            self::GameToggled,
-            self::GamePrizesUpdated => 'juego',
-
-            self::GameLimitsUpdated,
-            self::GameLimitsBatchUpdated,
-            self::GameLimitDeleted => 'juego_limite',
-
-            self::DrawScrapeRequested,
-            self::DrawScrapeAllRequested,
-            self::DrawResultCorrected,
-            self::DrawResultIngested,
-            self::DrawSettlementCompleted => 'resultado',
-
-            self::ReleasePublished => 'release',
-
-            self::AuditExported,
-            self::AuditRetentionPurged,
-            self::AuditChainVerified,
-            self::BackfillCompleted => 'audit',
-
-            self::PermissionCatalogSynced => 'permission_catalog',
-        };
+        try {
+            return CatalogoAccionesAuditoria::instancia()->tipoEntidadDe($this->value);
+        } catch (TipoEntidadNoDefinido) {
+            throw new UnhandledMatchError('Unhandled match case of type '.self::class);
+        }
     }
 
     /**
@@ -307,31 +165,7 @@ enum AuditAction: string
      */
     public function defaultAutomaticReason(): ?string
     {
-        return match ($this) {
-            self::AuthLoginFailed,
-            self::DeviceVerificationFailed,
-            self::TaquillaMacReassigned => AuditReason::SecurityIncident->value,
-
-            self::TaquillaActivationFailed,
-            self::ClaveOperativaValidated => AuditReason::OperationalError->value,
-
-            self::ClaveOperativaValidationFailed,
-            self::ClaveOperativaBlocked => AuditReason::SecurityIncident->value,
-
-            self::AuditExported,
-            self::AuditRetentionPurged,
-            self::AuditChainVerified,
-            self::PermissionCatalogSynced,
-            self::ExchangeRateScraped,
-            self::DrawResultIngested,
-            self::DrawSettlementCompleted,
-            self::TicketExpired,
-            self::BetExpired,
-            self::PagoLegacyReconciled,
-            self::BackfillCompleted => AuditReason::Unspecified->value,
-
-            default => null,
-        };
+        return CatalogoAccionesAuditoria::instancia()->motivoAutomaticoDe($this->value)?->value;
     }
 
     /**

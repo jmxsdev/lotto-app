@@ -2,7 +2,6 @@
 
 namespace Lotto\KernelLaravel\Auditoria;
 
-use App\Audit\AuditChainHasher;
 use App\Models\AuditEvent;
 use App\Models\User;
 use App\Services\AuditQueryService;
@@ -12,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Lotto\Kernel\Auditoria\Domain\CalculadorCadenaHash;
 use Throwable;
 
 /**
@@ -19,8 +19,8 @@ use Throwable;
  *
  * La consulta delega siempre en `AuditQueryService`, que aplica el alcance por
  * rol/árbol y re-redacta los payloads: el adaptador no expone ninguna lectura
- * que saltee ese alcance. La verificación de la cadena delega el hash en
- * `AuditChainHasher` y recorre `audit_events` en solo lectura, con el mismo
+ * que saltee ese alcance. La verificación de la cadena delega el hash en el
+ * calculador del kernel y recorre `audit_events` en solo lectura, con el mismo
  * criterio que el comando `audit:verify`.
  */
 final class ConsultorEventosAuditoria
@@ -29,7 +29,7 @@ final class ConsultorEventosAuditoria
 
     public function __construct(
         private readonly AuditQueryService $consulta,
-        private readonly AuditChainHasher $hasher,
+        private readonly CalculadorCadenaHash $hasher,
     ) {}
 
     /**
