@@ -177,7 +177,7 @@ class ApuestaController extends Controller
             $query->whereDate('sorteo_hora', $request->sorteo_hora);
         }
         if ($request->has('ticket_code')) {
-            $query->where('ticket_code', 'like', '%'.$request->ticket_code.'%');
+            $query->whereLike('ticket_code', '%'.$request->ticket_code.'%', caseSensitive: false);
         }
 
         $apuestas = $query->paginate($request->input('per_page', 100));

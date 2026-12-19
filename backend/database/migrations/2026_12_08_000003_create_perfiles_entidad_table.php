@@ -12,8 +12,8 @@ return new class extends Migration
             $table->id();
             $table->string('entidad_tipo', 32);
             $table->unsignedBigInteger('entidad_id');
-            $table->json('contacto')->nullable();
-            $table->json('fiscal')->nullable();
+            $table->jsonb('contacto')->nullable();
+            $table->jsonb('fiscal')->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();

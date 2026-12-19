@@ -15,12 +15,24 @@ APP_URL=${APP_URL}
 LOG_LEVEL=${LOG_LEVEL:-warning}
 SESSION_SECURE_COOKIE=${SESSION_SECURE_COOKIE:-true}
 
-DB_CONNECTION=${DB_CONNECTION:-mysql}
+DB_CONNECTION=${DB_CONNECTION:-pgsql}
 DB_HOST=${DB_HOST}
-DB_PORT=${DB_PORT:-3306}
+DB_PORT=${DB_PORT:-5432}
 DB_DATABASE=${DB_DATABASE}
 DB_USERNAME=${DB_USERNAME}
 DB_PASSWORD=${DB_PASSWORD}
+
+# Cuenta de migraciones (DDL): la aplicación nunca migra con su propia cuenta.
+DB_MIGRATIONS_USERNAME=${DB_MIGRATIONS_USERNAME:-lotto_migraciones}
+DB_MIGRATIONS_PASSWORD=${DB_MIGRATIONS_PASSWORD}
+
+# Cuenta de retención de auditoría (solo DELETE sobre audit_events).
+DB_RETENTION_USERNAME=${DB_RETENTION_USERNAME:-lotto_retencion}
+DB_RETENTION_PASSWORD=${DB_RETENTION_PASSWORD}
+
+# Espera de bloqueo y de sentencia de la aplicación (ms).
+DB_LOCK_TIMEOUT=${DB_LOCK_TIMEOUT:-50000}
+DB_STATEMENT_TIMEOUT=${DB_STATEMENT_TIMEOUT:-60000}
 
 SESSION_DRIVER=${SESSION_DRIVER:-file}
 SESSION_LIFETIME=120
@@ -39,20 +51,24 @@ CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localh
 SANCTUM_STATEFUL_DOMAINS=${SANCTUM_STATEFUL_DOMAINS:-localhost}
 EOF
 
-# Migraciones — solo el contenedor API las ejecuta (Horizon y scheduler las omiten)
+# Migraciones — solo el contenedor API las ejecuta (Horizon y scheduler las omiten).
+# Corren con la cuenta de migraciones: la de la aplicación no tiene DDL.
 if [ "${RUN_HORIZON:-false}" != "true" ] && [ "${RUN_SCHEDULER:-false}" != "true" ]; then
-if php -r "require 'vendor/autoload.php'; \$app = require 'bootstrap/app.php'; \$app->make('db'); echo Schema::hasTable('migrations') ? 'EXISTS' : 'EMPTY';" 2>/dev/null | grep -q "EXISTS"; then
-    echo "📦 Migraciones ya ejecutadas, verificando pendientes..."
-    php artisan migrate --force
-else
-    echo "📦 Ejecutando migraciones iniciales..."
-    php artisan migrate --force
-    echo "🌱 Ejecutando seeders..."
-    php artisan db:seed --force --class=DatabaseSeeder 2>/dev/null || echo "   (ok)"
-fi
+    echo "📦 Ejecutando migraciones con la cuenta de migraciones..."
+    php artisan migrate --force --database=migraciones
 
-echo "🧹 Limpiando cache..."
-php artisan optimize:clear
+    # El sembrado NO es automático: una base recién creada queda vacía y el
+    # deploy debe fallar antes de declarar OK. En pre-producción el reseed es
+    # una decisión explícita del operador (RUN_SEEDERS=true).
+    if [ "${RUN_SEEDERS:-false}" = "true" ]; then
+        echo "🌱 Sembrando datos iniciales (RUN_SEEDERS=true)..."
+        php artisan db:seed --force --database=migraciones --class=DatabaseSeeder 2>/dev/null || echo "   (ok)"
+    else
+        echo "🌱 Sin sembrado automático: la base debe llegar con sus datos (pg_restore) o con un reseed explícito."
+    fi
+
+    echo "🧹 Limpiando cache..."
+    php artisan optimize:clear
 fi
 
 PORT=${PORT:-10000}

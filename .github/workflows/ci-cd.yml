@@ -14,42 +14,52 @@ jobs:
     name: Tests y estilo
     runs-on: ubuntu-latest
     services:
-      mysql:
-        image: mysql:8.0
+      postgres:
+        image: postgres:16-alpine
         env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_ROOT_HOST: "%"
-          MYSQL_DATABASE: lotto_test
-          MYSQL_USER: lotto_test
-          MYSQL_PASSWORD: test_secret
+          POSTGRES_DB: lotto_test
+          POSTGRES_USER: lotto_test
+          POSTGRES_PASSWORD: test_secret
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-cmd="pg_isready -U lotto_test -d lotto_test"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=20
     env:
       APP_ENV: testing
       APP_KEY: base64:testkeyfortestingenvironment
-      DB_CONNECTION: mysql
+      DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
-      DB_PORT: 3306
+      DB_PORT: 5432
       DB_DATABASE: lotto_test
       DB_USERNAME: lotto_test
       DB_PASSWORD: test_secret
+      # Contraseñas efímeras de las cuentas de aplicación y de retención que
+      # crea el bootstrap de roles (solo existen en el contenedor de servicio).
+      DB_APP_PASSWORD: app_test_secret
+      DB_MIGRATIONS_PASSWORD: migrations_test_secret
+      DB_RETENTION_PASSWORD: retention_test_secret
     steps:
       - uses: actions/checkout@v4
 
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: pdo_mysql, bcmath, zip, redis, pcntl, posix
+          extensions: pdo_pgsql, bcmath, zip, redis, pcntl, posix
           coverage: none
 
       - name: Instalar dependencias
         working-directory: backend
         run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Roles y privilegios de base de datos
+        working-directory: backend
+        run: |
+          PGPASSWORD="$DB_PASSWORD" PGHOST="$DB_HOST" PGPORT="$DB_PORT" \
+            PGDATABASE="$DB_DATABASE" PGUSER="$DB_USERNAME" \
+            bash database/sql/crear_roles_de_postgres.sh
 
       - name: Pint (estilo)
         working-directory: backend
@@ -63,11 +73,15 @@ jobs:
         working-directory: backend
         env:
           COLUMNS: 300
-          DB_USERNAME: root
-          DB_PASSWORD: root
         run: php artisan test --parallel --processes=4 --display-warnings --log-junit junit.xml
         # Suite completa ~35 min secuencial; paralela con 4 procesos (paratest)
         timeout-minutes: 60
+
+      - name: Verificador de privilegios por rol
+        working-directory: backend
+        run: |
+          DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_DATABASE="$DB_DATABASE" \
+            bash database/sql/verify_database_user_grants.sh
 
       - name: Warnings de PHPUnit (junit)
         if: always()
@@ -121,7 +135,7 @@ jobs:
         working-directory: panel
         run: pnpm build
 
-  # E2E (v1): suite Playwright + Electron contra API local con MySQL y xvfb.
+  # E2E (v1): suite Playwright + Electron contra API local con PostgreSQL y xvfb.
   # Sin `needs`: corre en paralelo a build/deploy para no bloquear hotfixes POS
   # (guarda (e) del design). Promoción: tras 10 corridas verdes consecutivas en
   # main, cambiar `deploy` a `needs: [build, e2e]` para gatear el deploy.
@@ -129,50 +143,53 @@ jobs:
     name: E2E (taquilla)
     runs-on: ubuntu-latest
     services:
-      mysql:
-        image: mysql:8.0
+      postgres:
+        image: postgres:16-alpine
         env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_ROOT_HOST: "%"
-          MYSQL_DATABASE: lotto_e2e
-          MYSQL_USER: lotto_test
-          MYSQL_PASSWORD: test_secret
+          POSTGRES_DB: lotto_e2e
+          POSTGRES_USER: lotto_test
+          POSTGRES_PASSWORD: test_secret
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-cmd="pg_isready -U lotto_test -d lotto_e2e"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=20
     env:
       APP_ENV: testing
       APP_KEY: base64:testkeyfortestingenvironment
-      DB_CONNECTION: mysql
+      DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
-      DB_PORT: 3306
+      DB_PORT: 5432
       DB_DATABASE: lotto_e2e
       DB_USERNAME: lotto_test
       DB_PASSWORD: test_secret
+      DB_APP_PASSWORD: app_test_secret
+      DB_MIGRATIONS_PASSWORD: migrations_test_secret
+      DB_RETENTION_PASSWORD: retention_test_secret
     steps:
       - uses: actions/checkout@v4
 
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: pdo_mysql, bcmath, zip, redis, pcntl, posix
+          extensions: pdo_pgsql, bcmath, zip, redis, pcntl, posix
           coverage: none
 
       - name: Instalar dependencias
         working-directory: backend
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: Roles y privilegios de base de datos
+        working-directory: backend
+        run: |
+          PGPASSWORD="$DB_PASSWORD" PGHOST="$DB_HOST" PGPORT="$DB_PORT" \
+            PGDATABASE="$DB_DATABASE" PGUSER="$DB_USERNAME" \
+            bash database/sql/crear_roles_de_postgres.sh
+
       - name: Migrar y sembrar (canónico + E2E)
         working-directory: backend
-        env:
-          # El service container crea lotto_test sin SUPER; los triggers
-          # append-only exigen root (o log_bin_trust_function_creators=1).
-          DB_USERNAME: root
-          DB_PASSWORD: root
         run: |
           php artisan migrate:fresh --seed --force
           php artisan db:seed --class=E2eSeeder --force
@@ -286,6 +303,17 @@ jobs:
           # Imagen actual (para rollback)
           PREV=$(ssh $SSH_OPTS "$TARGET" "docker inspect lotto_api_prod --format '{{.Image}}'" || true)
 
+          # Respaldo previo del motor: sin pg_dump no hay fix-forward posible.
+          ssh $SSH_OPTS "$TARGET" 'set -e
+            if docker ps --format "{{.Names}}" | grep -qx "lotto_postgres_prod"; then
+              mkdir -p /home/deploy/backups
+              ARCHIVO="/home/deploy/backups/pre-deploy-$(date +%Y%m%d-%H%M%S).dump"
+              docker exec lotto_postgres_prod sh -c "pg_dump -U \"\$POSTGRES_USER\" -Fc \"\$POSTGRES_DB\"" > "$ARCHIVO"
+              echo "respaldo previo: $ARCHIVO"
+            else
+              echo "sin base previa en ejecución: primer arranque del motor"
+            fi'
+
           ssh $SSH_OPTS "$TARGET" "cd $VPS_PATH && git pull && docker compose --env-file .env.production -f docker-compose.prod.yml pull --quiet && docker compose --env-file .env.production -f docker-compose.prod.yml up -d"
 
           ok=1
@@ -299,7 +327,24 @@ jobs:
             if [ -n "$PREV" ]; then
               ssh $SSH_OPTS "$TARGET" "docker tag $PREV ghcr.io/jmxsdev/lotto-app-api:rollback && cd $VPS_PATH && IMAGE_TAG=rollback docker compose --env-file .env.production -f docker-compose.prod.yml up -d" || true
             fi
-            echo "healthcheck falló; rollback aplicado"
+            echo "healthcheck falló; rollback de imagen aplicado."
+            echo "El rollback de imagen NO revierte el motor ni restaura datos: si el corte de PostgreSQL quedó mal, seguir docs/dev/runbook-ops.md (pg_restore del respaldo previo o fix-forward)."
+            exit 1
+          fi
+
+          # No se declara deploy OK sobre una base vacía: el entrypoint ya no
+          # siembra solo, así que una base recién creada queda sin datos.
+          USUARIOS=$(ssh $SSH_OPTS "$TARGET" 'docker exec lotto_postgres_prod sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"select count(*) from users\""' || echo 0)
+          if [ "${USUARIOS:-0}" -eq 0 ]; then
+            echo "FALLO: la base de producción quedó sin datos (users = 0)."
+            echo "Restaurar el respaldo con pg_restore o sembrar explícitamente (RUN_SEEDERS=true) antes de reintentar; ver docs/dev/runbook-ops.md."
+            exit 1
+          fi
+
+          PENDIENTES=$(ssh $SSH_OPTS "$TARGET" 'docker exec lotto_api_prod php artisan migrate:status --database=migraciones' || true)
+          if echo "$PENDIENTES" | grep -q "Pending"; then
+            echo "FALLO: quedaron migraciones pendientes después del deploy."
+            echo "$PENDIENTES"
             exit 1
           fi
 

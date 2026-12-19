@@ -13,11 +13,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('bancas', function (Blueprint $table) {
-            $table->json('monedas_permitidas')->nullable()->after('config');
+            $table->jsonb('monedas_permitidas')->nullable()->after('config');
         });
 
         Schema::table('grupos', function (Blueprint $table) {
-            $table->json('monedas_permitidas')->nullable()->after('active');
+            $table->jsonb('monedas_permitidas')->nullable()->after('active');
         });
     }
 

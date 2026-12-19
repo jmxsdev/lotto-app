@@ -1,17 +1,27 @@
 <?php
 
+use App\Support\Database\ValoresAdmitidos;
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement("ALTER TABLE apuestas MODIFY COLUMN estado ENUM('pendiente','pagada','anulada','perdida') DEFAULT 'pendiente'");
+        ValoresAdmitidos::reemplazar(
+            'apuestas',
+            'estado',
+            ['pendiente', 'pagada', 'anulada', 'perdida'],
+            'pendiente',
+        );
     }
 
     public function down(): void
     {
-        DB::statement("ALTER TABLE apuestas MODIFY COLUMN estado ENUM('pendiente','pagada','anulada') DEFAULT 'pendiente'");
+        ValoresAdmitidos::reemplazar(
+            'apuestas',
+            'estado',
+            ['pendiente', 'pagada', 'anulada'],
+            'pendiente',
+        );
     }
 };

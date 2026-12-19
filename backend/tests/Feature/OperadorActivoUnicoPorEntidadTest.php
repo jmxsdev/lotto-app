@@ -312,6 +312,8 @@ final class OperadorActivoUnicoPorEntidadTest extends TestCase
         } catch (EntidadYaTieneOperadorActivo $excepcion) {
             $this->assertSame('banca', $excepcion->entidadTipo());
             $this->assertSame((int) $entidad->id, $excepcion->entidadId());
+
+            $this->volverAlPuntoDeControlDeLaCarrera();
         }
 
         $this->assertSame(0, Operador::query()->where('user_id', $nuevo->id)->count(), 'El usuario rechazado no gana ninguna fila.');
@@ -343,6 +345,8 @@ final class OperadorActivoUnicoPorEntidadTest extends TestCase
         } catch (EntidadYaTieneOperadorActivo $excepcion) {
             $this->assertSame('grupo', $excepcion->entidadTipo());
             $this->assertSame((int) $entidad->id, $excepcion->entidadId());
+
+            $this->volverAlPuntoDeControlDeLaCarrera();
         }
 
         $this->assertFalse($fila->refresh()->active, 'La fila rechazada sigue inactiva.');
@@ -361,13 +365,17 @@ final class OperadorActivoUnicoPorEntidadTest extends TestCase
 
         $this->activar($usuario, 'banca', (int) $primera->id);
 
+        DB::statement('SAVEPOINT violacion_del_unico_de_usuario');
+
         try {
             $this->activar($usuario, 'banca', (int) $segunda->id);
             $this->fail('Un usuario no puede tener dos filas de operador.');
         } catch (QueryException $excepcion) {
-            $this->assertSame('23000', $excepcion->errorInfo[0] ?? null);
-            $this->assertSame(1062, (int) ($excepcion->errorInfo[1] ?? 0));
+            // Sigue siendo un error de base de datos (no la excepción de
+            // dominio): el único que se traduce es el de entidad activa.
             $this->assertStringContainsString('user_id', (string) ($excepcion->errorInfo[2] ?? ''));
+
+            DB::statement('ROLLBACK TO SAVEPOINT violacion_del_unico_de_usuario');
         }
 
         $this->assertSame(1, Operador::query()->where('user_id', $usuario->id)->count());
@@ -508,6 +516,10 @@ final class OperadorActivoUnicoPorEntidadTest extends TestCase
      * operador activo para la entidad justo antes de que se ejecute el INSERT
      * o el UPDATE del modelo, cuando el chequeo previo ya se resolvió sin ver
      * al incumbente.
+     *
+     * Tras ocupar la entidad abre un punto de control: en PostgreSQL una
+     * violación de unicidad aborta la transacción en curso y las aserciones
+     * posteriores necesitan volver a un punto utilizable.
      */
     private function ocuparLaEntidadJustoAntesDeEscribir(string $tipo, int $entidadId, int $userId): void
     {
@@ -530,7 +542,14 @@ final class OperadorActivoUnicoPorEntidadTest extends TestCase
                 'entidad_id' => $entidadId,
                 'active' => true,
             ]);
+
+            DB::statement('SAVEPOINT carrera_de_activacion');
         });
+    }
+
+    private function volverAlPuntoDeControlDeLaCarrera(): void
+    {
+        DB::statement('ROLLBACK TO SAVEPOINT carrera_de_activacion');
     }
 
     private function activosDe(string $tipo, int $entidadId): int

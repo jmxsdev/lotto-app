@@ -12,8 +12,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('juego_id')->constrained()->onDelete('cascade');
             $table->timestamp('fecha_sorteo');
-            $table->json('numeros_ganadores');
-            $table->json('premios_detalle')->nullable();
+            $table->jsonb('numeros_ganadores');
+            $table->jsonb('premios_detalle')->nullable();
             $table->timestamps();
         });
     }

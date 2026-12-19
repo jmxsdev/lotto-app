@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('configuraciones', function (Blueprint $table) {
             $table->id();
             $table->string('key')->unique();
-            $table->json('value');
+            $table->jsonb('value');
             $table->text('description')->nullable();
             $table->foreignId('banca_id')->nullable()->constrained()->onDelete('cascade');
             $table->timestamps();

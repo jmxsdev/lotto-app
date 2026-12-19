@@ -14,7 +14,7 @@
 1. La evidencia vive en la tabla **append-only** `audit_events`; `logs` queda como log operativo.
 2. La escritura pasa **solo** por `AuditRecorder`; los eventos P0 fallan cerrado dentro de la transacción de negocio.
 3. La lectura es `GET /api/v1/audit-events` (+ `/export`) con `view_audit`/`export_audit` y `/auditoria` en el panel.
-4. La integridad se sostiene en tres capas: modelo, triggers MySQL y grants. MySQL necesita `log_bin_trust_function_creators=1`.
+4. La integridad se sostiene en tres capas: modelo, triggers de PostgreSQL y privilegios por rol. El bypass de retención está atado a la cuenta de retención.
 5. La retención es 12 meses hot + 5 años en NDJSON.gz con checksum; se opera con `audit:archive/prune/verify/backfill`.
 
 ---
@@ -99,56 +99,50 @@ Tres capas independientes:
 | Capa | Mecanismo |
 |---|---|
 | Aplicación | `AuditEvent::updating/deleting` lanzan `AuditAppendOnlyException`; no hay rutas de update/delete. |
-| Base de datos | Triggers `audit_events_no_update` y `audit_events_no_delete` (MySQL `SIGNAL SQLSTATE '45000'`). |
+| Base de datos | Triggers `audit_events_no_update` y `audit_events_no_delete` (PostgreSQL `RAISE EXCEPTION`). |
 | Permisos | `audit_events_grants.sql`: app `SELECT, INSERT`; retención `SELECT, DELETE`. |
 
-### 4.1 Requisito MySQL: `log_bin_trust_function_creators=1`
+### 4.1 Requisito de PostgreSQL: la cuenta de migraciones
 
-Con el binlog activo y un usuario sin `SUPER`, MySQL rechaza crear triggers con
-el error **1419**:
-
-```text
-ERROR 1419 (HY000): You do not have the SUPER privilege and binary logging is enabled
-(you *might* want to use the less safe log_bin_trust_function_creators variable)
-```
-
-La migración de guards (`2026_11_05_000005_add_audit_append_only_guards.php`) crea
-los triggers; por eso el flag debe estar activo **antes** de migrar.
-
-Local (runtime):
-
-```bash
-docker exec -it lotto_mysql mysql -u root -p
-# dentro de MySQL:
-SET GLOBAL log_bin_trust_function_creators = 1;
-```
-
-Persistencia: `docker-compose.yml` pasa `--log-bin-trust-function-creators=1` al
-servicio `mysql`, de modo que sobrevive a reinicios. `docker-compose.prod.yml` lo
-incluye en el `command` de MySQL por la misma razón.
+La migración de guards (`2026_11_05_000005_add_audit_append_only_guards.php`)
+crea las dos funciones y los dos triggers con `RAISE EXCEPTION`. En PostgreSQL no
+existe el requisito de `log_bin_trust_function_creators`: lo que hace falta es
+que la cuenta que migra sea dueña de `audit_events` (la cuenta de migraciones) y
+que las cuentas de aplicación y retención **no** puedan crear ni reemplazar
+triggers.
 
 ### 4.2 Triggers y bypass de retención
 
 - `audit_events_no_update`: bloquea todo `UPDATE`.
-- `audit_events_no_delete`: bloquea `DELETE` salvo que la sesión haga
-  `SET @audit_retention = 1`; `audit:archive` lo activa y lo revierte en `finally`.
+- `audit_events_no_delete`: bloquea `DELETE` salvo que se cumplan dos cosas a la
+  vez: la transacción activó el bypass (`SET LOCAL audit.retention = 'on'`) y la
+  sesión es la cuenta de retención (`current_user` y `session_user`). El bypass
+  no sobrevive al commit ni se filtra a otra sesión, y ninguna otra cuenta lo
+  puede auto-servir, ni siquiera una con todos los privilegios sobre la tabla.
+
+`audit:archive` borra por lotes, con una transacción por lote: si el lote N
+falla, los lotes anteriores quedan confirmados y el comando reporta cuántos
+eventos se purgaron. Si no se purgó ninguno, el archivo escrito se elimina para
+no dejar un huérfano.
 
 Los triggers cubren `UPDATE`/`DELETE`, **no** `DROP TABLE`: el DDL sigue siendo
-responsabilidad del usuario de migración.
+responsabilidad de la cuenta de migraciones.
 
-### 4.3 Grants y mínimo privilegio
+### 4.3 Privilegios y mínimo privilegio
 
-`backend/database/sql/audit_events_grants.sql` se aplica fuera de migraciones, por
-entorno. Usuarios recomendados:
+`backend/database/sql/audit_events_grants.sql` (y la migración de privilegios, que
+aplica los mismos archivos) define el mínimo privilegio por cuenta:
 
-| Usuario | Privilegios | Uso |
+| Cuenta | Privilegios | Uso |
 |---|---|---|
-| `lotto_migrator` | DDL sobre el esquema | Solo migraciones. |
+| `lotto_migraciones` | DDL sobre el esquema | Solo migraciones. |
 | `lotto_app` | `SELECT, INSERT` en `audit_events` (sin `UPDATE`/`DELETE`, sin DDL) | Runtime de la API, Horizon y scheduler. |
-| `lotto_retention` | `SELECT, DELETE` en `audit_events` | Solo `audit:archive`. |
+| `lotto_retencion` | `SELECT, DELETE` en `audit_events` | Solo `audit:archive`. |
 
-El usuario de runtime nunca debe tener DDL ni `UPDATE`/`DELETE` sobre
-`audit_events`. Verifica con `SHOW GRANTS FOR 'lotto_app'@'%';`.
+La cuenta de runtime nunca debe tener DDL ni `UPDATE`/`DELETE` sobre
+`audit_events`. El verificador
+(`backend/database/sql/verify_database_user_grants.sh`) se conecta con cada
+cuenta y ejecuta de verdad lo permitido y lo denegado; es la forma de comprobarlo.
 
 ### 4.4 Hash chain opcional
 
@@ -183,11 +177,11 @@ Comandos (todos dry-run por defecto):
 | `audit:verify` | `--from --to --archive --strict` | Verifica checksums, NDJSON y, si está activa, la cadena; exit 1 ante rotura. |
 | `audit:backfill` | `--source --from --to --limit --apply --allow-chain` | Convierte `logs`/`juego_auditoria` de forma idempotente y emite `backfill.completed`. |
 
-La conexión de retención se configura con `AUDIT_RETENTION_CONNECTION`. Por defecto
-usa `DB_CONNECTION`; en producción setea `AUDIT_RETENTION_CONNECTION=audit_retention`
-para usar la conexión dedicada con `DB_RETENTION_HOST`, `DB_RETENTION_PORT`,
-`DB_RETENTION_DATABASE`, `DB_RETENTION_USERNAME` y `DB_RETENTION_PASSWORD`. Ese
-usuario es el único con `DELETE`, y el trigger exige además `@audit_retention = 1`.
+La conexión de retención se configura con `AUDIT_RETENTION_CONNECTION`; por defecto
+es `audit_retention`, la conexión dedicada con `DB_RETENTION_HOST`,
+`DB_RETENTION_PORT`, `DB_RETENTION_DATABASE`, `DB_RETENTION_USERNAME` y
+`DB_RETENTION_PASSWORD`. Esa cuenta es la única con `DELETE`, y el trigger exige
+además el bypass transaccional.
 
 Ejemplos:
 
@@ -234,53 +228,64 @@ mantenimiento:
 
 ### 7.1 Pipeline
 
-1. **CI**: tests contra MySQL (root en el service container), Pint y build.
+1. **CI**: tests contra PostgreSQL 16 (service container), Pint y build.
 2. **Build/push**: imagen `ghcr.io/jmxsdev/lotto-app-api`.
 3. **Deploy SSH**: `docker compose pull` y `up -d` en el VPS.
 4. **Arranque**: `entrypoint.sh` del contenedor `api` ejecuta
-   `php artisan migrate --force` **antes** de levantar FrankenPHP. Los triggers se
-   crean ahí, no durante el build. Horizon y scheduler omiten migraciones
+   `php artisan migrate --force --database=migraciones` **antes** de levantar
+   FrankenPHP. Los triggers y los privilegios se aplican ahí, no durante el
+   build. Horizon y scheduler omiten migraciones
    (`RUN_HORIZON`/`RUN_SCHEDULER`).
 
 ### 7.2 Orden obligatorio
 
 | Paso | Acción | Por qué |
 |---|---|---|
-| 1 | Activar `log_bin_trust_function_creators=1` en MySQL | Sin esto la migración de guards falla con 1419. |
-| 2 | Desplegar / migrar | El `api` crea `audit_events`, `audit_chain_state` y los triggers. |
-| 3 | Aplicar grants (`audit_events_grants.sql`) | Necesitan que la tabla ya exista. |
-| 4 | Verificar triggers | `SHOW TRIGGERS` debe listar los dos guards. |
+| 1 | Crear los roles (`crear_roles_de_postgres.sh`, con superusuario) | La migración de privilegios exige que las tres cuentas existan. |
+| 2 | Desplegar / migrar con la cuenta de migraciones | El `api` crea `audit_events`, `audit_chain_state`, los triggers y aplica los privilegios. |
+| 3 | Verificar | El verificador se conecta con cada rol y ejercita los permisos reales. |
 
 Verificación:
 
+```bash
+DB_APP_PASSWORD=... DB_MIGRATIONS_PASSWORD=... DB_RETENTION_PASSWORD=... \
+backend/database/sql/verify_database_user_grants.sh
+```
+
 ```sql
-SHOW TRIGGERS WHERE `Table` = 'audit_events';
-SHOW GRANTS FOR 'lotto_app'@'%';
+SELECT tgname FROM pg_trigger WHERE tgrelid = 'audit_events'::regclass AND NOT tgisinternal;
+SELECT has_table_privilege('lotto_app', 'audit_events', 'DELETE');
 ```
 
 ### 7.3 Compose
 
-- `docker-compose.yml`: MySQL arranca con `--log-bin-trust-function-creators=1`
-  para que el flag sobreviva a reinicios locales.
-- `docker-compose.prod.yml`: mismo flag en el `command` de MySQL; `horizon` y
-  `scheduler` declaran `depends_on: api: service_healthy` además de `mysql`/`redis`,
-  para no arrancar antes de que el `api` termine sus migraciones.
+- `docker-compose.yml` (dev): servicio `postgres:16-alpine` con `DB_PASSWORD`
+  exigido por variable; ya no hay `phpmyadmin`.
+- `docker-compose.prod.yml`: `postgres:16-alpine` con la cuenta de bootstrap
+  (`DB_BOOTSTRAP_USER`/`DB_BOOTSTRAP_PASSWORD`), el directorio
+  `backend/database/sql` montado en `/opt/lotto-sql` y las tres cuentas creadas
+  por el script de inicialización; `horizon` y `scheduler` declaran
+  `depends_on: api: service_healthy` además de `postgres`/`redis`, para no
+  arrancar antes de que el `api` termine sus migraciones.
 - El healthcheck del `api` corre después de migrar; un fallo de migración deja el
   contenedor unhealthy y bloquea a los workers.
 
 ### 7.4 Rollback
 
-La imagen puede revertirse con `IMAGE_TAG`, pero el **DDL no es transaccional**:
-la tabla y los triggers persisten. El rollback real de esquema se hace con
-`php artisan migrate:rollback` (con el flag activo) o restaurando el backup; los
-grants aplicados permanecen y deben revisarse a mano.
+La imagen puede revertirse con `IMAGE_TAG`, pero el rollback de imagen **no
+revierte el motor ni restaura datos**: el esquema y los privilegios persisten. El
+rollback real de esquema se hace con `php artisan migrate:rollback` (con la
+cuenta de migraciones) o restaurando el respaldo previo (`pg_dump`/`pg_restore`);
+ver `docs/dev/runbook-ops.md`, sección "Corte de motor".
 
 ## 8. Operación
 
 ### 8.1 Scheduler
 
 `backend/routes/console.php` programa las tareas de retención con
-`withoutOverlapping()`:
+`withoutOverlapping()`; `audit:archive` además declara `onFailure`, que deja un
+error en el log cuando la purga mensual falla (la tabla hot seguiría creciendo
+sin señal):
 
 | Tarea | Cadencia | Hora |
 |---|---|---|
@@ -340,9 +345,9 @@ Rollback por WU:
 
 - [ ] Confirmar con legal la retención 12 meses hot + 5 años archivo.
 - [ ] Decidir si se exige hash chain (`AUDIT_HASH_CHAIN=true`).
-- [ ] Aplicar grants por entorno (`lotto_app`/`lotto_retention`) y verificar con
-  `SHOW GRANTS`.
-- [ ] Confirmar el flag `log_bin_trust_function_creators=1` en producción antes de
-  la primera migración de guards.
+- [ ] Aplicar los privilegios por entorno (`lotto_app`/`lotto_retencion`) y
+  verificar con `backend/database/sql/verify_database_user_grants.sh`.
+- [ ] Confirmar que las tres cuentas existen antes de la primera migración de
+  guards (`crear_roles_de_postgres.sh`).
 - [ ] Revisar si `master` debe ver eventos de configuración global (v1:
   `null scope ⇒ super_master`).

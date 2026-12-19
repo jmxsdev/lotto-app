@@ -13,7 +13,7 @@ return new class extends Migration
             $table->string('entidad_tipo', 32);
             $table->unsignedBigInteger('entidad_id');
             $table->string('clave', 64);
-            $table->json('valor')->nullable();
+            $table->jsonb('valor')->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();

@@ -20,16 +20,18 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Concerns\ConsultasDeBloqueo;
 use Tests\TestCase;
 
 /**
- * R4 — correcciones de auditoría de movimientos de entidad:
- * A1 locks del subárbol completo de bancas de los ancestros viejos/nuevos,
- * A2 validación de los límites del subárbol movido contra los ancestros
- * nuevos y A4 validación de overrides de configuración de los descendientes.
+ * Correcciones de auditoría de movimientos de entidad:
+ * locks del subárbol completo de bancas de los ancestros viejos/nuevos,
+ * validación de los límites del subárbol movido contra los ancestros nuevos
+ * y validación de overrides de configuración de los descendientes.
  */
 final class R4MovimientosAuditoriaTest extends TestCase
 {
+    use ConsultasDeBloqueo;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -171,8 +173,8 @@ final class R4MovimientosAuditoriaTest extends TestCase
         DB::listen(function ($query) use (&$bloqueos): void {
             $sql = strtolower($query->sql);
 
-            if (str_contains($sql, 'from `bancas`')
-                && str_contains($sql, 'for update')
+            if ($this->consultaLeeTabla($sql, 'bancas')
+                && $this->consultaTomaLockExclusivo($sql)
                 && ! str_contains($sql, 'join')) {
                 $bloqueos[] = (int) ($query->bindings[0] ?? 0);
             }

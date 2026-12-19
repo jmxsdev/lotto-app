@@ -9,6 +9,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\CatalogoDeEsquema;
 use Tests\TestCase;
 
 /**
@@ -21,6 +22,7 @@ use Tests\TestCase;
  */
 class BancaMasterIdTest extends TestCase
 {
+    use CatalogoDeEsquema;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -227,59 +229,83 @@ class BancaMasterIdTest extends TestCase
 
     public function test_base_de_datos_rechaza_banca_sin_master_id()
     {
-        try {
-            DB::table('bancas')->insert([
+        $this->rechazarInserto(
+            fn () => DB::table('bancas')->insert([
                 'name' => 'Banca Sin Master En Base',
                 'code' => 'BSDB01',
                 'active' => true,
-            ]);
-
-            $this->fail('La base aceptó una banca sin master_id.');
-        } catch (QueryException) {
-            // Rechazo esperado: la columna es NOT NULL.
-        }
+            ]),
+            'rechazo_sin_master',
+        );
 
         $this->assertDatabaseMissing('bancas', ['code' => 'BSDB01']);
     }
 
     public function test_base_de_datos_rechaza_banca_con_master_id_null()
     {
-        try {
-            DB::table('bancas')->insert([
+        $this->rechazarInserto(
+            fn () => DB::table('bancas')->insert([
                 'name' => 'Banca Master Nulo En Base',
                 'code' => 'BSDB02',
                 'master_id' => null,
                 'active' => true,
-            ]);
-
-            $this->fail('La base aceptó una banca con master_id nulo.');
-        } catch (QueryException) {
-            // Rechazo esperado: la columna es NOT NULL.
-        }
+            ]),
+            'rechazo_master_nulo',
+        );
 
         $this->assertDatabaseMissing('bancas', ['code' => 'BSDB02']);
+    }
+
+    /**
+     * Ejecuta el inserto que la base debe rechazar y deja la transacción
+     * utilizable: en PostgreSQL el rechazo aborta la transacción en curso y
+     * las aserciones posteriores necesitan volver a un punto de control.
+     */
+    private function rechazarInserto(callable $inserto, string $puntoDeControl): void
+    {
+        DB::statement("SAVEPOINT {$puntoDeControl}");
+
+        try {
+            $inserto();
+            $this->fail('La base aceptó una banca sin master_id.');
+        } catch (QueryException) {
+            // Rechazo esperado: la columna es NOT NULL.
+            DB::statement("ROLLBACK TO SAVEPOINT {$puntoDeControl}");
+        }
     }
 
     public function test_esquema_exige_master_id_y_no_permite_set_null()
     {
         $columna = DB::selectOne(
-            "SELECT IS_NULLABLE FROM information_schema.columns
-             WHERE table_schema = DATABASE()
-               AND table_name = 'bancas'
-               AND column_name = 'master_id'"
+            'SELECT is_nullable AS is_nullable FROM information_schema.columns
+             WHERE table_schema = ?
+               AND table_name = ?
+               AND column_name = ?',
+            [$this->esquemaActual(), 'bancas', 'master_id']
         );
 
         $this->assertNotNull($columna);
-        $this->assertSame('NO', $columna->IS_NULLABLE);
+        $this->assertSame('NO', $columna->is_nullable);
 
+        // La tabla que declara la FK y la tabla referenciada se resuelven por
+        // `key_column_usage` y `constraint_column_usage`: `referential_constraints`
+        // no expone `table_name` ni `referenced_table_name` en PostgreSQL.
         $reglas = DB::select(
-            "SELECT DELETE_RULE FROM information_schema.referential_constraints
-             WHERE constraint_schema = DATABASE()
-               AND table_name = 'bancas'
-               AND referenced_table_name = 'masters'"
+            'SELECT rc.delete_rule AS delete_rule
+             FROM information_schema.referential_constraints rc
+             INNER JOIN information_schema.key_column_usage kcu
+                 ON kcu.constraint_name = rc.constraint_name
+                AND kcu.constraint_schema = rc.constraint_schema
+             INNER JOIN information_schema.constraint_column_usage ccu
+                 ON ccu.constraint_name = rc.constraint_name
+                AND ccu.constraint_schema = rc.constraint_schema
+             WHERE rc.constraint_schema = ?
+               AND kcu.table_name = ?
+               AND ccu.table_name = ?',
+            [$this->esquemaActual(), 'bancas', 'masters']
         );
 
         $this->assertCount(1, $reglas);
-        $this->assertNotSame('SET NULL', $reglas[0]->DELETE_RULE);
+        $this->assertNotSame('SET NULL', $reglas[0]->delete_rule);
     }
 }

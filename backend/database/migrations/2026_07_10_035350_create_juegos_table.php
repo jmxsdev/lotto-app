@@ -13,7 +13,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('slug')->unique();
             $table->string('type'); // animalitos, etc.
-            $table->json('config')->nullable(); // Reglas, comisión, etc.
+            $table->jsonb('config')->nullable(); // Reglas, comisión, etc.
             $table->boolean('requires_scraper')->default(false);
             $table->string('scraper_url')->nullable();
             $table->boolean('active')->default(true);

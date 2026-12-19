@@ -1,25 +1,30 @@
--- Audit trail grants (applied outside migrations, per environment).
+-- Privilegios de `audit_events` (PostgreSQL 16).
 --
--- The application user must not be able to UPDATE or DELETE `audit_events`:
--- the append-only guarantee is enforced in three layers (model, DB triggers
--- and these grants). The retention command uses a dedicated connection/user
--- that can DELETE only while it opts in with `SET @audit_retention = 1`.
+-- El append-only de auditoría se sostiene en tres capas: el modelo, los
+-- triggers de la base y estos privilegios. La cuenta de aplicación solo puede
+-- leer e insertar: no puede actualizar ni borrar eventos, ni siquiera fijando
+-- el bypass de retención (que además exige ser la cuenta de retención).
 --
--- Replace the placeholders before running:
---   @app_user       application database user (SELECT/INSERT only)
---   @retention_user retention/archive database user (SELECT/DELETE only)
---   @database       database name
+-- La cuenta de retención borra únicamente dentro de su transacción autorizada
+-- (`SET LOCAL audit.retention = 'on'` + rol de retención); el trigger valida
+-- ambas cosas.
 --
--- The retention user does not need UPDATE: retention only archives and deletes
--- the hot rows. `audit_chain_state` is application-owned and is not granted to
--- the retention user.
+-- Se aplica después de `database_user_grants.sql`, porque revoca lo que ese
+-- archivo concede de forma general.
+--
+-- Variables psql (identificadores): :"rol_app", :"rol_retencion"
 
-GRANT SELECT, INSERT ON `@database`.`audit_events` TO '@app_user'@'%';
+REVOKE ALL ON TABLE audit_events FROM PUBLIC;
 
-GRANT SELECT, DELETE ON `@database`.`audit_events` TO '@retention_user'@'%';
+REVOKE ALL ON TABLE audit_events FROM :"rol_app";
 
--- Explicitly deny the destructive privileges the app must never hold. MySQL
--- has no DENY statement: ensure the app user is not a member of a broader role
--- or does not rely on a global grant. Review with:
---   SHOW GRANTS FOR '@app_user'@'%';
-FLUSH PRIVILEGES;
+GRANT SELECT, INSERT ON TABLE audit_events TO :"rol_app";
+
+REVOKE ALL ON TABLE audit_events FROM :"rol_retencion";
+
+GRANT SELECT, DELETE ON TABLE audit_events TO :"rol_retencion";
+
+-- La cadena de hashes es de la aplicación: la retención no la toca.
+REVOKE ALL ON TABLE audit_chain_state FROM PUBLIC;
+
+REVOKE ALL ON TABLE audit_chain_state FROM :"rol_retencion";

@@ -187,13 +187,13 @@ Provisioning:
 php artisan system-admin:provision --name="..." --email="..." --reason="..."
 ```
 
-Roles de BD:
+Roles de BD (PostgreSQL 16, ninguna cuenta es superusuario):
 
 | Rol | Permisos |
 |---|---|
-| `app_rw` | DML, sin DDL |
-| `migrations` | DDL, solo despliegues |
-| `readonly_analytics` | `SELECT` en todas las tablas |
+| `lotto_app` | DML, sin DDL; sin `UPDATE`/`DELETE` sobre `audit_events` |
+| `lotto_migraciones` | DDL, solo despliegues |
+| `lotto_retencion` | `SELECT`/`DELETE` sobre `audit_events`, nada más |
 
 ## PostgreSQL
 
@@ -202,13 +202,15 @@ El kernel es agnóstico de la base. Las diferencias viven en `kernel-laravel`:
 | Tema | MySQL 8 | PostgreSQL |
 |---|---|---|
 | Unicidad de operadores activos | Columna generada + `UNIQUE` | `CREATE UNIQUE INDEX ... WHERE activo` |
-| Auditoría append-only | Triggers con `SIGNAL SQLSTATE '45000'` | Trigger con `RAISE EXCEPTION`, o revocar `UPDATE/DELETE` |
+| Auditoría append-only | Triggers con `SIGNAL SQLSTATE '45000'` | Trigger con `RAISE EXCEPTION` + revocación de `UPDATE/DELETE` |
+| Bypass de retención | Variable de sesión `@audit_retention` | `SET LOCAL audit.retention` + rol de retención |
 | JSON | `json` | `jsonb` |
 | Enum | `ENUM` nativo | `varchar` + `CHECK` (portable) o enum nativo |
+| Collation insensible | `utf8mb4_unicode_ci` | `citext` + `CHECK (char_length(...) <= N)` |
 | Fechas, soft deletes, incrementos | Portable | Portable |
 
 El kernel y sus tests de dominio no tocan la base. Los adaptadores se prueban
-contra MySQL y PostgreSQL en CI.
+contra PostgreSQL en CI (el motor de la aplicación).
 
 ## Mapa de carpetas
 

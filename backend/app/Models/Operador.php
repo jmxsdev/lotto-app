@@ -11,11 +11,16 @@ use Lotto\Kernel\Identidad\Domain\Excepcion\EntidadYaTieneOperadorActivo;
 class Operador extends Model
 {
     /**
-     * Índice único que impone un solo operador activo por entidad
-     * (`entidad_tipo` + `entidad_activa_id`, la columna generada que vale
-     * `entidad_id` solo cuando la fila está activa).
+     * Índice único que impone un solo operador activo por entidad.
+     *
+     * En PostgreSQL es un índice parcial sobre `(entidad_tipo, entidad_id)`
+     * limitado a las filas activas; en MySQL es el único sobre
+     * `(entidad_tipo, entidad_activa_id)`, la columna generada que vale
+     * `entidad_id` solo cuando la fila está activa.
      */
-    private const UNICO_DE_ENTIDAD_ACTIVA = 'operadores_entidad_tipo_entidad_activa_id_unique';
+    private const UNICO_DE_ENTIDAD_ACTIVA_MYSQL = 'operadores_entidad_tipo_entidad_activa_id_unique';
+
+    private const UNICO_DE_ENTIDAD_ACTIVA_POSTGRES = 'operadores_un_solo_activo_por_entidad';
 
     protected $table = 'operadores';
 
@@ -102,12 +107,20 @@ class Operador extends Model
     private function esViolacionDelUnicoDeEntidadActiva(QueryException $excepcion): bool
     {
         $errorInfo = $excepcion->errorInfo ?? [];
+        $codigo = (string) ($errorInfo[0] ?? '');
+        $detalle = (string) ($errorInfo[2] ?? '');
 
-        if (($errorInfo[0] ?? null) !== '23000' || (int) ($errorInfo[1] ?? 0) !== 1062) {
+        // PostgreSQL: violación de unicidad (23505) sobre el índice parcial.
+        if ($codigo === '23505') {
+            return str_contains($detalle, self::UNICO_DE_ENTIDAD_ACTIVA_POSTGRES);
+        }
+
+        // MySQL: entrada duplicada (1062) sobre el único de la columna generada.
+        if ($codigo !== '23000' || (int) ($errorInfo[1] ?? 0) !== 1062) {
             return false;
         }
 
-        return str_contains((string) ($errorInfo[2] ?? ''), self::UNICO_DE_ENTIDAD_ACTIVA);
+        return str_contains($detalle, self::UNICO_DE_ENTIDAD_ACTIVA_MYSQL);
     }
 
     public function user(): BelongsTo

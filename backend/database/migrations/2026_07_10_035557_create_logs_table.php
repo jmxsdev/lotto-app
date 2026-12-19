@@ -12,7 +12,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->nullable()->constrained()->onDelete('set null');
             $table->string('action');
-            $table->json('details')->nullable();
+            $table->jsonb('details')->nullable();
             $table->string('ip')->nullable();
             $table->string('user_agent')->nullable();
             $table->timestamps();

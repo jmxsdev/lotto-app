@@ -16,7 +16,7 @@ return new class extends Migration
             $table->integer('numero')->nullable();
             $table->string('imagen_url')->nullable();
             $table->string('color')->nullable();
-            $table->json('metadata')->nullable();
+            $table->jsonb('metadata')->nullable();
             $table->boolean('active')->default(true);
             $table->integer('sort_order')->default(0);
             $table->timestamps();

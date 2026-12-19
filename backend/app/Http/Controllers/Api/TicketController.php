@@ -63,7 +63,7 @@ class TicketController extends Controller
             $query->where('estado', $request->estado);
         }
         if ($request->has('ticket_code')) {
-            $query->where('ticket_code', 'like', '%'.$request->ticket_code.'%');
+            $query->whereLike('ticket_code', '%'.$request->ticket_code.'%', caseSensitive: false);
         }
         if ($request->has('fecha_desde')) {
             $query->whereDate('created_at', '>=', $request->fecha_desde);

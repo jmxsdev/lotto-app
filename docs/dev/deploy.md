@@ -34,11 +34,11 @@
 | `api` | ghcr.io/jmxsdev/lotto-app-api (FrankenPHP, PHP 8.3) | 10000 | ❌ solo `127.0.0.1` |
 | `horizon` | ghcr.io/jmxsdev/lotto-app-api (worker colas) | — | ❌ interno |
 | `scheduler` | ghcr.io/jmxsdev/lotto-app-api (`schedule:work`) | — | ❌ interno |
-| `mysql` | mysql:8.0 | 3306 | ❌ solo red interna |
+| `postgres` | postgres:16-alpine | 5432 | ❌ solo red interna (y `127.0.0.1` del VPS para túneles SSH) |
 | `redis` | redis:7.2-alpine (AOF) | 6379 | ❌ solo red interna |
-| Monitoreo (compose aparte) | prometheus, alertmanager, grafana, node-exporter, cAdvisor, mysqld-exporter, blackbox-exporter, uptime-kuma | 9090/9093/3000/3001 | ❌ solo `127.0.0.1` (Grafana etc. por túnel SSH); Uptime Kuma sale por Caddy en `status.gzuz.dev` |
+| Monitoreo (compose aparte) | prometheus, alertmanager, grafana, node-exporter, cAdvisor, postgres-exporter, blackbox-exporter, uptime-kuma | 9090/9093/3000/3001 | ❌ solo `127.0.0.1` (Grafana etc. por túnel SSH); Uptime Kuma sale por Caddy en `status.gzuz.dev` |
 
-Flujo: Internet → Caddy (TLS automático) → `api:10000`. MySQL/Redis solo en la red
+Flujo: Internet → Caddy (TLS automático) → `api:10000`. PostgreSQL/Redis solo en la red
 Docker `lotto_net`. El stack de monitoreo vive en un compose separado (`monitoring/`)
 para que su degradación no afecte a la API (spec REQ-5), pero se une a `lotto_net`
 para poder recolectar métricas.
@@ -286,12 +286,16 @@ cd lotto-app
 
 # Generar secretos fuertes (guárdalos en tu gestor de contraseñas)
 APP_KEY="base64:$(openssl rand -base64 32)"
-MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
+DB_BOOTSTRAP_PASSWORD=$(openssl rand -hex 24)
 DB_PASSWORD=$(openssl rand -hex 24)
+DB_MIGRATIONS_PASSWORD=$(openssl rand -hex 24)
+DB_RETENTION_PASSWORD=$(openssl rand -hex 24)
 SEEDER_PASSWORD=$(openssl rand -hex 24)
 echo "APP_KEY=$APP_KEY"
-echo "MYSQL_ROOT_PASSWORD=$MYSQL_ROOT_PASSWORD"
+echo "DB_BOOTSTRAP_PASSWORD=$DB_BOOTSTRAP_PASSWORD"
 echo "DB_PASSWORD=$DB_PASSWORD"
+echo "DB_MIGRATIONS_PASSWORD=$DB_MIGRATIONS_PASSWORD"
+echo "DB_RETENTION_PASSWORD=$DB_RETENTION_PASSWORD"
 echo "SEEDER_PASSWORD=$SEEDER_PASSWORD"
 ```
 
@@ -309,16 +313,22 @@ LOG_CHANNEL=stderr
 LOG_STACK=single
 LOG_LEVEL=warning
 
-MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
-MYSQL_DATABASE=lotto_db
-MYSQL_USER=lotto_user
+# Cuenta de bootstrap de la imagen de PostgreSQL (superusuario): solo crea los
+# roles y concede privilegios; la aplicación nunca conecta con ella.
+DB_BOOTSTRAP_USER=lotto_bootstrap
+DB_BOOTSTRAP_PASSWORD=${DB_BOOTSTRAP_PASSWORD}
 
-DB_CONNECTION=mysql
-DB_HOST=mysql
-DB_PORT=3306
+DB_CONNECTION=pgsql
+DB_HOST=postgres
+DB_PORT=5432
 DB_DATABASE=lotto_db
-DB_USERNAME=lotto_user
+DB_USERNAME=lotto_app
 DB_PASSWORD=${DB_PASSWORD}
+
+DB_MIGRATIONS_USERNAME=lotto_migraciones
+DB_MIGRATIONS_PASSWORD=${DB_MIGRATIONS_PASSWORD}
+DB_RETENTION_USERNAME=lotto_retencion
+DB_RETENTION_PASSWORD=${DB_RETENTION_PASSWORD}
 
 SESSION_DRIVER=database
 SESSION_SECURE_COOKIE=true
@@ -437,27 +447,28 @@ repo (drift repo↔producción). Pasos para migrar (usuario, en el VPS):
 
 ### 9.3 Auditoría (#89)
 
-El sistema de auditoría crea triggers MySQL en la migración
-`2026_11_05_000005_add_audit_append_only_guards.php`. Sin el flag
-`log_bin_trust_function_creators=1`, la migración falla con error 1419.
+El sistema de auditoría crea triggers y privilegios de PostgreSQL en las
+migraciones `2026_11_05_000005_add_audit_append_only_guards.php` y
+`2026_12_19_000003_privilegios_por_rol_de_base.php`. No hace falta ningún flag
+de motor: lo que sí hace falta es que las tres cuentas existan antes de migrar.
 
-1. **Flag MySQL** (persistido en `docker-compose.prod.yml`):
+1. **Roles** (una sola vez, con la cuenta de bootstrap):
    ```bash
-   docker exec lotto_mysql_prod mysql -uroot -p"$(grep MYSQL_ROOT_PASSWORD /home/deploy/lotto-app/.env.production | cut -d= -f2-)" \
-     -e "SET GLOBAL log_bin_trust_function_creators = 1;"
+   docker exec \
+     -e DB_APP_PASSWORD="$DB_PASSWORD" \
+     -e DB_MIGRATIONS_PASSWORD="$DB_MIGRATIONS_PASSWORD" \
+     -e DB_RETENTION_PASSWORD="$DB_RETENTION_PASSWORD" \
+     lotto_postgres_prod bash /opt/lotto-sql/crear_roles_de_postgres.sh
    ```
-2. **Deploy/migración**: el contenedor `api` corre `php artisan migrate --force`
-   al arrancar (Horizon y scheduler esperan a `api: service_healthy`).
-3. **Grants** (después de que exista la tabla):
-   ```bash
-   docker exec -i lotto_mysql_prod mysql -uroot -p"$(grep MYSQL_ROOT_PASSWORD /home/deploy/lotto-app/.env.production | cut -d= -f2-)" \
-     < backend/database/sql/audit_events_grants.sql
-   ```
-   Reemplaza los placeholders (`@app_user`, `@retention_user`, `@database`) antes de ejecutar.
-4. **Verificación**: ``SHOW TRIGGERS WHERE `Table` = 'audit_events';`` y
-   `SHOW GRANTS FOR 'lotto_app'@'%';`.
+2. **Deploy/migración**: el contenedor `api` corre
+   `php artisan migrate --force --database=migraciones` al arrancar (Horizon y
+   scheduler esperan a `api: service_healthy`). La migración de privilegios
+   aplica los grants sobre el esquema ya migrado.
+3. **Verificación**: `backend/database/sql/verify_database_user_grants.sh`
+   conecta con cada rol y ejercita los permisos reales (la aplicación no puede
+   borrar ni actualizar `audit_events`, ni siquiera activando el bypass).
 
-Orden obligatorio: **flag → deploy/migración → grants → verificación**.
+Orden obligatorio: **roles → deploy/migración → verificación**.
 Detalle completo en [`auditoria-sistema.md`](auditoria-sistema.md).
 
 ---
@@ -497,7 +508,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://lotto.gzuz.dev/api/v1/juegos -H
 
 ## Fase 11 — Verificar el CI/CD end-to-end
 
-Con los secrets de la Fase 2, cualquier push a `main` corre: tests (MySQL service) →
+Con los secrets de la Fase 2, cualquier push a `main` corre: tests (PostgreSQL service) →
 Pint → build GHCR → deploy SSH con healthcheck y rollback.
 
 ```bash
@@ -525,31 +536,27 @@ GF_SECURITY_ADMIN_USER=admin
 GF_SECURITY_ADMIN_PASSWORD=$(openssl rand -hex 16)
 TELEGRAM_BOT_TOKEN=<TOKEN_NUEVO_DEL_BOT>     # Fase 13 (después de rotar el viejo)
 TELEGRAM_CHAT_ID=<CHAT_ID>                   # Fase 13
-MYSQL_MONITOR_PASSWORD=$(openssl rand -hex 16)
+POSTGRES_MONITOR_PASSWORD=$(openssl rand -hex 16)
 EOF
 chmod 600 /home/deploy/monitoring/.monitoring-env
 ```
 
-> `MYSQL_MONITOR_PASSWORD` es una cuenta de solo lectura para el exporter.
-> Créala así (desde el host):
+> `POSTGRES_MONITOR_PASSWORD` es una cuenta de solo lectura para el exporter.
+> Con PostgreSQL el exporter es `postgres-exporter` y la cuenta se crea así
+> (desde el host, con la cuenta de bootstrap):
 
 ```bash
-docker exec lotto_mysql_prod mysql -uroot -p"$(grep MYSQL_ROOT_PASSWORD /home/deploy/lotto-app/.env.production | cut -d= -f2)" -e "CREATE USER IF NOT EXISTS 'lotto_monitor'@'%' IDENTIFIED BY 'TU_MYSQL_MONITOR_PASSWORD'; GRANT SELECT, PROCESS, REPLICATION CLIENT ON *.* TO 'lotto_monitor'@'%'; FLUSH PRIVILEGES;"
+docker exec lotto_postgres_prod sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' <<SQL
+CREATE ROLE lotto_monitor LOGIN PASSWORD 'TU_PASSWORD_DEL_MONITOR';
+GRANT pg_monitor TO lotto_monitor;
+GRANT CONNECT ON DATABASE "$POSTGRES_DB" TO lotto_monitor;
+SQL
 ```
 
-> Además, mysqld-exporter v0.17.1 exige un `.my.cnf` válido (fatal si falta):
-
-```bash
-cat > /home/deploy/monitoring/.my.cnf <<'EOF'
-[client]
-user=lotto_monitor
-host=mysql
-port=3306
-EOF
-# ⚠️ 644, no 600: el contenedor corre con otro UID y no podría leerlo (crash loop).
-# Es seguro: este archivo NO contiene la password (va por DATA_SOURCE_NAME).
-chmod 644 /home/deploy/monitoring/.my.cnf
-```
+> `pg_monitor` da lectura de estadísticas sin tocar datos: es el equivalente
+> mínimo de los grants `SELECT, PROCESS, REPLICATION CLIENT` de MySQL.
+> El `postgres-exporter` no necesita archivo `.my.cnf`: la conexión va por
+> `DATA_SOURCE_NAME`.
 
 ### 12.2 `docker-compose.monitoring.yml`
 
@@ -609,17 +616,12 @@ services:
       - /dev/disk/:/dev/disk:ro
     networks: [lotto_net]
 
-  mysqld-exporter:
-    image: prom/mysqld-exporter:v0.17.1
-    container_name: lotto_mysqld_exporter
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.16.0
+    container_name: lotto_postgres_exporter
     restart: unless-stopped
-    # ⚠️ v0.17.1 SIEMPRE valida .my.cnf (default ".my.cnf") y es FATAL si falla,
-    # aunque DATA_SOURCE_NAME esté seteada. `--config.my-cnf=` NO lo desactiva.
-    # La solución: montar un .my.cnf mínimo válido (ver paso de creación abajo).
-    volumes:
-      - ./.my.cnf:/.my.cnf:ro
     environment:
-      DATA_SOURCE_NAME: "lotto_monitor:${MYSQL_MONITOR_PASSWORD}@(mysql:3306)/"
+      DATA_SOURCE_NAME: "postgresql://lotto_monitor:${POSTGRES_MONITOR_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
     networks: [lotto_net]
 
   blackbox-exporter:
@@ -694,9 +696,9 @@ scrape_configs:
     static_configs:
       - targets: ["cadvisor:8080"]
 
-  - job_name: mysql
+  - job_name: postgres
     static_configs:
-      - targets: ["mysqld-exporter:9104"]
+      - targets: ["postgres-exporter:9187"]
 
   - job_name: blackbox-http
     metrics_path: /probe
@@ -761,12 +763,12 @@ groups:
         annotations:
           summary: "Disco por encima del 80 % de uso (umbral sobre 237 GB)"
 
-      - alert: MysqlDown
-        expr: mysql_up == 0
+      - alert: PostgresDown
+        expr: pg_up == 0
         for: 2m
         labels: { severity: critical }
         annotations:
-          summary: "MySQL sin responder al exporter"
+          summary: "PostgreSQL sin responder al exporter"
 
       - alert: BackupNotRun
         expr: (time() - backup_last_success_timestamp) > 26 * 3600
@@ -943,7 +945,7 @@ Acceso por túnel: `ssh -L 3000:127.0.0.1:3000 -i ~/.ssh/lotto-vps-deploy deploy
 - **Connections → Data sources → Prometheus** → URL `http://prometheus:9090`.
 - Crea (o importa, dashboard ID 1860 para node exporter y 14282 para cAdvisor)
   un dashboard con CPU/RAM/disco del host y de los contenedores (spec REQ-1).
-- Verifica en **Status → Targets** que prometheus, node, cadvisor, mysql y
+- Verifica en **Status → Targets** que prometheus, node, cadvisor, postgres y
   blackbox estén todos UP.
 
 ---
@@ -1035,9 +1037,8 @@ export PATH="$HOME/bin:$PATH"
 
 TODAY=$(date +%F)
 DUMP_DIR=/home/deploy/backups
-DUMP_FILE="$DUMP_DIR/lotto_db.sql.gz"
+DUMP_FILE="$DUMP_DIR/lotto_db.dump"
 TEXTFILE=/home/deploy/monitoring/textfile/backup.prom
-MYSQL_ROOT_PASSWORD=$(grep '^MYSQL_ROOT_PASSWORD=' /home/deploy/lotto-app/.env.production | cut -d= -f2-)
 
 notify() {  # $1 = texto
   curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
@@ -1046,12 +1047,10 @@ notify() {  # $1 = texto
 
 mkdir -p "$DUMP_DIR"
 
-# 1. Dump consistente + compresión
-if ! docker exec lotto_mysql_prod mysqldump \
-     -uroot -p"${MYSQL_ROOT_PASSWORD}" \
-     --single-transaction --routines --events lotto_db \
-   | gzip > "${DUMP_FILE}.tmp"; then
-  notify "❌ Backup ${TODAY}: falló el mysqldump"
+# 1. Dump consistente (formato custom de pg_dump) + snapshot
+if ! docker exec lotto_postgres_prod sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' \
+   > "${DUMP_FILE}.tmp"; then
+  notify "❌ Backup ${TODAY}: falló el pg_dump"
   exit 1
 fi
 mv "${DUMP_FILE}.tmp" "$DUMP_FILE"
@@ -1125,22 +1124,22 @@ notify() {
 
 # 1. Restaurar el último snapshot
 restic restore latest --target "$TARGET"
-DUMP="$TARGET/home/deploy/backups/lotto_db.sql.gz"
+DUMP="$TARGET/home/deploy/backups/lotto_db.dump"
 
-# 2. Importar en un MySQL temporal
-docker run --rm -d --name lotto_mysql_restore_test \
-  -e MYSQL_ROOT_PASSWORD=restore-test -e MYSQL_DATABASE=lotto_restore \
-  mysql:8.0 >/dev/null
-trap 'docker rm -f lotto_mysql_restore_test >/dev/null 2>&1 || true' EXIT
-sleep 30
+# 2. Importar en un PostgreSQL temporal
+docker run --rm -d --name lotto_postgres_restore_test \
+  -e POSTGRES_PASSWORD=restore-test -e POSTGRES_DB=lotto_restore \
+  postgres:16-alpine >/dev/null
+trap 'docker rm -f lotto_postgres_restore_test >/dev/null 2>&1 || true' EXIT
+sleep 15
 
-gunzip -c "$DUMP" | docker exec -i lotto_mysql_restore_test \
-  mysql -uroot -prestore-test lotto_restore
+docker exec -i lotto_postgres_restore_test \
+  pg_restore -U postgres -d lotto_restore --clean --if-exists < "$DUMP"
 
 # 3. Validar conteos de tablas clave (ajusta los nombres si cambian)
-COUNTS=$(docker exec lotto_mysql_restore_test mysql -uroot -prestore-test -N -e \
-  "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='lotto_restore'; \
-   SELECT COUNT(*) FROM lotto_restore.users; SELECT COUNT(*) FROM lotto_restore.juegos;")
+COUNTS=$(docker exec lotto_postgres_restore_test psql -U postgres -d lotto_restore -tAc \
+  "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'; \
+   SELECT count(*) FROM users; SELECT count(*) FROM juegos;")
 echo "tablas totales + conteos clave: $COUNTS"
 
 notify "✅ Prueba de restauración mensual OK: ${COUNTS}"
@@ -1176,7 +1175,7 @@ restic snapshots
 - [ ] Swap 4G + logs Docker con rotación (`max-size 10m, max-file 3`).
 - [ ] Llaves SSH rotadas en GitHub (`VPS_SSH_KEY` nuevo) y en el VPS; viejas eliminadas.
 - [ ] `.env.production`, `.backup-env`, `.monitoring-env`, `alertmanager.yml`: permiso 600.
-- [ ] MySQL/Redis sin puertos publicados; API solo en `127.0.0.1:10000`.
+- [ ] PostgreSQL/Redis sin puertos publicados; API solo en `127.0.0.1:10000`.
 - [ ] Token de Telegram rotado (el viejo revocado) y probado end-to-end.
 - [ ] R2: API token con scope mínimo (Object R/W solo al bucket); `RESTIC_PASSWORD` guardado.
 - [ ] Monitoreo aislado en compose separado; Grafana/Prometheus solo por túnel SSH.

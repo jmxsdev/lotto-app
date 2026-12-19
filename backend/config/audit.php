@@ -38,7 +38,7 @@ return [
         'hot_months' => (int) env('AUDIT_HOT_MONTHS', 12),
         'archive_years' => (int) env('AUDIT_ARCHIVE_YEARS', 5),
         'archive_path' => env('AUDIT_ARCHIVE_PATH', 'audit/archive'),
-        'connection' => env('AUDIT_RETENTION_CONNECTION', env('DB_CONNECTION', 'mysql')),
+        'connection' => env('AUDIT_RETENTION_CONNECTION', 'audit_retention'),
         'chunk' => (int) env('AUDIT_RETENTION_CHUNK', 1000),
     ],
 

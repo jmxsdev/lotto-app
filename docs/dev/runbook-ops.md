@@ -3,7 +3,7 @@
 ## Estado (2026-08-19)
 
 - **VPS**: `166.1.88.100` (host-9d346c.ns.truo.co), Debian 13, 16 GB RAM / 6 vCPU / 237 GB SSD
-- **Stack**: Docker Compose en `/home/deploy/lotto-app` — `api` (FrankenPHP), `mysql` 8, `redis` 7, `scheduler` (agenda `schedule:work`), `horizon`, `caddy`
+- **Stack**: Docker Compose en `/home/deploy/lotto-app` — `api` (FrankenPHP), `postgres` 16, `redis` 7, `scheduler` (agenda `schedule:work`), `horizon`, `caddy`
 - **Acceso SSH**: SOLO por llave, usuario `deploy`. Root SSH deshabilitado.
 - **API interna**: `127.0.0.1:10000` (healthcheck `GET /api/v1/juegos` → 401/200 = vivo)
 - **Archivo de secretos**: `/home/deploy/lotto-app/.env.production` (permiso 600)
@@ -123,8 +123,9 @@ La migración `2026_12_19_000001_add_origen_and_dia_cierre_to_cierres_caja_table
 agrega `origen` (no nula, default `manual`), `dia_cierre` (date, nullable, único
 compuesto `(taquilla_id, dia_cierre)`) y vuelve nullable `created_by`
 conservando la FK a `users` con `SET NULL`: borrar un usuario nunca arrastra sus
-cierres. El DDL de MySQL no es transaccional y `migrate` corre solo en cada
-deploy: **dump de `cierres_caja` antes de migrar**.
+cierres. El DDL de PostgreSQL sí es transaccional (una migración que falla no
+deja la base a medias), pero `migrate` corre solo en cada deploy: **dump de
+`cierres_caja` antes de migrar** igual, porque el `down()` no reconstruye datos.
 
 Rollback (`php artisan migrate:rollback --step=1 --force`), verificado sobre la
 base de test con filas automáticas presentes:
@@ -180,8 +181,8 @@ Antes de cualquier `--apply`:
 2. Confirmar que los ids a corregir son C1/C2 y que el premio esperado coincide con el ticket.
 3. **Backup obligatorio** de la base antes de aplicar:
    ```bash
-   docker exec lotto_mysql_prod mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" lotto \
-     | gzip > /home/deploy/backups/pre-auditoria-pagos-$(date +%Y%m%d-%H%M).sql.gz
+   docker exec lotto_postgres_prod sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' \
+     > /home/deploy/backups/pre-auditoria-pagos-$(date +%Y%m%d-%H%M).dump
    ```
 4. Registrar los ids aprobados en el ticket/issue de operación.
 
@@ -221,7 +222,7 @@ de retirar el comando.
 
 La migración `2026_10_30_000001_archive_and_drop_comisiones_table` copia las
 filas a `comisiones_archivo_2026` y elimina la tabla `comisiones` (el ledger de
-comisiones ya no existe; la consulta es read-only). El DDL de MySQL no es
+comisiones ya no existe; la consulta es read-only). El DDL de PostgreSQL es
 transaccional: la migración copia, verifica el conteo y solo entonces dropea; si
 la copia queda corta lanza antes del `drop` y deja la tabla intacta. Aun así, el
 dump es obligatorio.
@@ -229,28 +230,29 @@ dump es obligatorio.
 **Pre-deploy (en el VPS, antes de migrar)**
 
 ```bash
-docker exec lotto_mysql_prod sh -lc 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" lotto_db comisiones' > comisiones_$(date +%F).sql
-docker exec lotto_mysql_prod mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -e 'SELECT COUNT(*) FROM lotto_db.comisiones'   # anotar: pre
+docker exec lotto_postgres_prod sh -c 'pg_dump -U "$POSTGRES_USER" -Fc -t comisiones "$POSTGRES_DB"' > comisiones_$(date +%F).dump
+docker exec lotto_postgres_prod sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT COUNT(*) FROM comisiones"'   # anotar: pre
 ```
 
 **Migrar**
 
 ```bash
-docker exec lotto_api_prod php artisan migrate --force
+docker exec lotto_api_prod php artisan migrate --force --database=migraciones
 ```
 
 **Post-migrate (verificación)**
 
 ```bash
 # el conteo del archivo debe ser igual al pre
-docker exec lotto_mysql_prod mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -e 'SELECT COUNT(*) FROM lotto_db.comisiones_archivo_2026'
+docker exec lotto_postgres_prod sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT COUNT(*) FROM comisiones_archivo_2026"'
 # no debe devolver filas
-docker exec lotto_mysql_prod mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW TABLES FROM lotto_db LIKE 'comisiones'"
+docker exec lotto_postgres_prod sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT to_regclass('"'"'public.comisiones'"'"')"'
 ```
 
 Si el archivo no cuadra o `comisiones` sigue existiendo, no continuar: restaurar
-desde el dump (`mysql lotto_db < comisiones_<fecha>.sql`). El `down()` de la
-migración recrea `comisiones` **vacía**; las filas solo vuelven del dump.
+desde el dump (`pg_restore -d "$POSTGRES_DB" --clean --if-exists comisiones_<fecha>.dump`).
+El `down()` de la migración recrea `comisiones` **vacía**; las filas solo
+vuelven del dump.
 
 ## Taquilla Windows release (build + re-publicación)
 
@@ -388,22 +390,19 @@ Nota: la copia bundled es data (no código autorado) y conserva `version` y
 
 ### Entorno local (backend)
 
-7. Instalar PHP 8.3 + extensiones (`pdo_mysql`, `bcmath`, `zip`, `redis`, `pcntl`, `posix`), Composer, Node 20+, Docker
-8. MySQL local: `sudo apt install mysql-server` o contenedor `docker run -d --name lotto-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=lotto_db -e MYSQL_USER=lotto_user -e MYSQL_PASSWORD=lotto_dev_a99d67c045151737823c1927 -p 3306:3306 mysql:8.0`
-9. `cd backend && cp .env.example .env` → completar `DB_PASSWORD` y `APP_KEY` (`php artisan key:generate`)
+7. Instalar PHP 8.3 + extensiones (`pdo_pgsql`, `bcmath`, `zip`, `redis`, `pcntl`, `posix`), Composer, Node 20+, Docker
+8. PostgreSQL local: `docker run -d --name lotto-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=lotto_db -e POSTGRES_USER=lotto_bootstrap -p 5432:5432 postgres:16-alpine`
+9. `cd backend && cp .env.example .env` → completar `APP_KEY` (`php artisan key:generate`) y las credenciales de base: `DB_CONNECTION=pgsql`, `DB_PORT=5432`, `DB_USERNAME=lotto_app`, `DB_PASSWORD`, `DB_MIGRATIONS_PASSWORD`, `DB_RETENTION_PASSWORD` y `DB_BOOTSTRAP_PASSWORD` (la cuenta de bootstrap del compose de desarrollo).
 10. `cp .env.testing.example .env.testing && composer install && npm install` (si aplica)
-11. `php artisan migrate --seed` y verificar: `php artisan test` (214 passed / 2 skipped) y `vendor/bin/pint --test`
+11. Crear los roles y privilegios: `DB_APP_PASSWORD=... DB_MIGRATIONS_PASSWORD=... DB_RETENTION_PASSWORD=... PGUSER=lotto_bootstrap PGDATABASE=lotto_db backend/database/sql/crear_roles_de_postgres.sh` y después `php artisan migrate --seed --database=migraciones` y verificar: `php artisan test` y `vendor/bin/pint --test`
 
 Suite en paralelo (paratest):
 
-- Ejecutar la suite en paralelo (4 procesos): `composer test:parallel`. Los procesos se distribuyen la suite y cada worker crea su propia base `lotto_test_test_{token}` (1..4), así que el usuario MySQL necesita privilegios `CREATE`/`DROP DATABASE` y DML sobre `lotto_test_test_%`:
-  ```sql
-  GRANT ALL PRIVILEGES ON `lotto_test_test\_%`.* TO 'lotto_user'@'%';
-  FLUSH PRIVILEGES;
-  ```
-  Sin ese privilegio la corrida falla con `Access denied ... CREATE DATABASE`.
+- Ejecutar la suite en paralelo (4 procesos): `composer test:parallel`. Los procesos se distribuyen la suite y cada worker crea su propia base `lotto_test_test_{token}` (1..4), así que la cuenta con la que se migra necesita poder crear bases (`CREATEDB`) y ser dueña de lo que crea.
+  Sin ese privilegio la corrida falla al crear la base del worker.
 - Override de procesos: `composer test:parallel -- --processes=2` (los args tras `--` van al comando `test`). Usar siempre `--processes=N`; el flag corto `-p N` NO funciona (lo filtra el runner y falla).
 - Las bases `lotto_test_test_*` persisten entre corridas; se reutilizan mientras las migraciones no cambien. Solo tras cambiar migraciones/seeders usar `php artisan test --parallel --recreate-databases`.
+- La suite exige PostgreSQL: `phpunit.xml` fija `DB_CONNECTION=pgsql` con `force="true"` y `MotorDeLaCorridaTest` falla si la corrida no está ejercitando ese motor.
 
 ### Verificación de producción
 
@@ -412,153 +411,147 @@ Suite en paralelo (paratest):
 
 ## Roles de base de datos: aplicación sin DDL, migraciones y solo lectura
 
-Scripts versionados (solo MySQL; la migración a PostgreSQL es una unidad aparte y
-estos scripts no aplican):
+Scripts versionados (PostgreSQL 16):
 
-- `backend/database/sql/database_user_grants.sql` — grants convergentes de las
-  tres cuentas gestionadas.
-- `backend/database/sql/verify_database_user_grants.sh` — tres modos:
-  `--apply-grants` (aplica los grants), `--check-grant-coverage` (comprueba, solo
-  lectura, que una base existente cumple la matriz) y sin argumentos (verificación
-  completa contra una base desechable).
+- `backend/database/sql/roles_de_base_de_datos.sql` — crea las tres cuentas
+  (ninguna superusuario) y les da `CONNECT` sobre la base.
+- `backend/database/sql/database_user_grants.sql` — privilegios de esquema,
+  tablas y secuencias, más los privilegios por defecto de lo que cree después
+  la cuenta de migraciones.
+- `backend/database/sql/audit_events_grants.sql` — el caso de `audit_events`:
+  la aplicación queda con `SELECT, INSERT` y sin `UPDATE` ni `DELETE`.
+- `backend/database/sql/crear_roles_de_postgres.sh` — bootstrap: aplica los tres
+  archivos anteriores. Corre con una cuenta con SUPERUSER.
+- `backend/database/sql/verify_database_user_grants.sh` (delega en
+  `verificar_privilegios_de_roles.php`) — verificador: **se conecta con cada rol
+  y ejecuta de verdad** lo que debe permitirse y lo que debe denegarse; no
+  traduce los catálogos de MySQL ni se limita a leerlos.
 
-Qué puede cada cuenta, siempre acotado a la base de la app (nunca `ON *.*`,
-nunca privilegios de servidor como `CREATE`/`DROP DATABASE`):
+Los dos archivos de privilegios son además la fuente que aplica la migración
+`2026_12_19_000003_privilegios_por_rol_de_base`, de modo que el esquema que deja
+`migrate:fresh` ya tiene los privilegios correctos.
+
+Qué puede cada cuenta, siempre acotado a la base de la app:
 
 | Cuenta | Uso | Puede | No puede |
 |---|---|---|---|
-| aplicación | runtime de la app | SELECT/INSERT en toda la base; UPDATE/DELETE por tabla | DDL de cualquier tipo; UPDATE/DELETE sobre `audit_events` |
+| aplicación | runtime de la app | SELECT/INSERT/UPDATE/DELETE sobre el esquema | cualquier DDL; UPDATE/DELETE sobre `audit_events`; crear triggers |
 | migraciones | despliegues | DDL completo dentro de la base, triggers e índices | crear o eliminar bases de datos; tocar otras bases |
-| solo lectura | analítica y reportes | SELECT en toda la base | cualquier escritura o DDL |
+| retención | `audit:archive` | SELECT y DELETE sobre `audit_events` | cualquier otra tabla; INSERT/UPDATE; DDL |
 
 `audit_events` sigue siendo append-only en tres capas (modelo, triggers y
-grants): la cuenta de aplicación solo tiene SELECT/INSERT sobre esa tabla.
+privilegios): la cuenta de aplicación solo tiene SELECT/INSERT sobre esa tabla
+y el trigger de borrado exige, además del bypass transaccional, que la sesión
+sea la cuenta de retención.
 
 ### Prerrequisitos
 
-La verificación completa aborta con salida 3 (precondición no cumplida, nunca
-PASS) si falta cualquiera de estos:
+La verificación aborta con salida 1 (y sin conectar) si falta cualquiera de estos:
 
-- MySQL de test accesible y un cliente: `mysql` en el host, o Docker (el script
-  usa `docker run --network host` con la imagen `mysql:8.4`).
-- `log_bin_trust_function_creators = 1` en el servidor. El contenedor de test
-  arranca en `0`; se sube como administrador
-  (`SET GLOBAL log_bin_trust_function_creators = 1;`) y se restaura al cerrar.
-- PHP con `pdo_mysql` y un backend con dependencias instaladas: `composer install`
-  dentro de `backend/`. Si la copia de trabajo no tiene `backend/vendor` (p. ej.
-  un worktree recién creado), exportá `BACKEND_DIR` apuntando a una copia del
-  backend que sí las tenga; el default es `<repo>/backend`.
-- `backend/.env` presente: la sonda de continuidad usa las credenciales vigentes
-  de la app.
-- Base y cuentas desechables que **no existan** (`DB_DATABASE`, `DB_USERNAME`,
-  `DB_MIGRATIONS_USERNAME`, `DB_READONLY_USERNAME`) y cuenta de retención
-  existente, o `DB_VERIFY_SEED_RETENTION_FIXTURE=1` para crearla como fixture.
-- `DB_ADMIN_USERNAME` / `DB_ADMIN_PASSWORD` (la contraseña puede ir vacía en el
-  MySQL de test local).
+- PostgreSQL accesible (por defecto `127.0.0.1:5432`, configurable con
+  `DB_HOST`/`DB_PORT`/`DB_DATABASE`) con el esquema ya migrado: el verificador
+  escribe y borra una fila de prueba en `audit_events`.
+- Las tres cuentas con sus contraseñas: `DB_APP_PASSWORD`,
+  `DB_MIGRATIONS_PASSWORD`, `DB_RETENTION_PASSWORD` (los nombres de rol se
+  pueden cambiar con `DB_APP_ROLE`, `DB_MIGRATIONS_ROLE`, `DB_RETENTION_ROLE`).
+- PHP con `pdo_pgsql`.
 
-Ejemplo de invocación de la verificación completa (reemplazá los valores; las
-contraseñas nunca se versionan):
+Ejemplo de invocación (las contraseñas nunca se versionan):
 
 ```bash
-DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=lotto_roles_verify_local \
-DB_USERNAME=lotto_app DB_PASSWORD='<app>' \
-DB_MIGRATIONS_USERNAME=lotto_migrator DB_MIGRATIONS_PASSWORD='<migraciones>' \
-DB_READONLY_USERNAME=lotto_readonly DB_READONLY_PASSWORD='<lectura>' \
-DB_RETENTION_USERNAME=lotto_retention DB_RETENTION_PASSWORD='<retencion>' \
-DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD='' \
-DB_VERIFY_SEED_RETENTION_FIXTURE=1 \
+DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=lotto_db \
+DB_APP_PASSWORD='<app>' DB_MIGRATIONS_PASSWORD='<migraciones>' \
+DB_RETENTION_PASSWORD='<retencion>' \
 backend/database/sql/verify_database_user_grants.sh
 ```
 
+Qué comprueba, conectándose con cada rol:
+
+- aplicación: no es superusuario ni miembro de la cuenta de retención; lee e
+  inserta en `audit_events`; **no** puede actualizar ni borrar (ni con el bypass
+  transaccional activado); no puede crear tablas, alterar `audit_events` ni
+  crear triggers.
+- retención: lee `audit_events`; no inserta ni actualiza; no lee otras tablas;
+  no crea objetos; sin bypass el trigger append-only le rechaza el borrado y con
+  el bypass, dentro de su transacción, borra.
+- migraciones: no es superusuario; crea, altera y borra objetos; el bypass de
+  retención tampoco le alcanza para borrar eventos.
+
 ### Orden de trabajo en cada entorno
 
-1. **Precondición del servidor**: `log_bin_trust_function_creators = 1` (sin ese
-   valor, la migración de las guardas append-only falla con el error 1419).
-2. **Bootstrap administrativo**: si la base es nueva, el administrador la crea
-   (`CREATE DATABASE <db>`). La base tiene que existir antes del paso 3.
-3. **Grants**: `verify_database_user_grants.sh --apply-grants`. Crea las tres
-   cuentas con la matriz y exige `DB_GRANTS_CONFIRM_DATABASE=<db>`.
-4. **Migrar** con la cuenta de migraciones. Si la base está vacía, dos
-   migraciones eliminan tablas creadas en la misma corrida (`comisiones`,
-   `comision_defaults`) y MySQL solo lo permite con `DROP` a nivel de base: el
-   administrador concede ese `DROP ON <db>.*` a la cuenta de migraciones antes de
-   migrar (arranque) y lo revoca el paso 5.
-5. **Re-aplicar grants**: `verify_database_user_grants.sh --apply-grants`. Revoca
-   el arranque del paso 4 (convergencia) y otorga los privilegios por tabla de
-   las tablas nuevas. Es obligatorio después de cada migración.
-6. **Verificar**:
-   - sobre la base del entorno, `verify_database_user_grants.sh
-     --check-grant-coverage` con `DB_GRANTS_CONFIRM_DATABASE=<db>` (solo lectura;
-     sale ≠ 0 si alguna tabla o cuenta quedó fuera de la matriz);
-   - la verificación completa (`verify_database_user_grants.sh` sin argumentos)
-     corre contra una base **desechable que no exista**, con cuentas desechables:
-     no se puede usar la base del entorno, porque el harness la crea, la migra
-     desde cero y la elimina.
+1. **Bootstrap administrativo** (cuenta con SUPERUSER): crear la base si no
+   existe y correr `crear_roles_de_postgres.sh` con las tres contraseñas. El
+   script crea las cuentas, les da `CONNECT`, deja el esquema `public` en manos
+   de la cuenta de migraciones y aplica los privilegios.
+2. **Migrar** con la cuenta de migraciones: `php artisan migrate --force --database=migraciones`.
+   La migración de privilegios vuelve a aplicar los grants sobre el esquema ya
+   migrado, así que no hay que re-correr el bootstrap después de migrar.
+3. **Verificar** con `verify_database_user_grants.sh` sobre la base del entorno.
+4. **Tabla nueva**: si una migración futura crea una tabla que la aplicación
+   debe usar, los privilegios por defecto de la cuenta de migraciones la cubren;
+   si esa tabla debe ser de solo agregado, hay que revocarle `UPDATE`/`DELETE`
+   a la aplicación (agregando el caso en `audit_events_grants.sql` o en una
+   migración) y volver a correr el verificador.
 
-### Ventana de mantenimiento, snapshot y recuperación
+### Ventana de mantenimiento y recuperación
 
-`--apply-grants` revoca todo lo que las cuentas tengan fuera de la matriz antes
-de volver a otorgarla, y **fija la contraseña de las tres cuentas** al valor de
-las variables de entorno. Consecuencias:
+`crear_roles_de_postgres.sh` es idempotente: crea las cuentas que faltan, refuerza
+sus atributos (ninguna queda con `SUPERUSER` ni `CREATEROLE`) y vuelve a aplicar
+los privilegios. Consecuencias:
 
-- Ejecutalo solo dentro de una ventana de mantenimiento: entre el `REVOKE` y el
-  `GRANT` las cuentas quedan sin privilegios y, si la corrida se interrumpe, la
-  aplicación se queda sin UPDATE/DELETE hasta que se re-ejecute.
-- Antes de aplicar, el script imprime el snapshot de `SHOW GRANTS` de las tres
-  cuentas. `DB_GRANTS_SNAPSHOT_FILE=<ruta fuera del repo>` lo conserva en disco
-  (permisos 600) para reconstruir los grants a mano si hace falta.
-- **Recuperación**: re-ejecutá el mismo comando con las mismas variables; el
-  script es convergente e idempotente y deja la matriz completa. El snapshot
-  previo es el respaldo si la re-ejecución no se puede completar.
-- Guardas del modo apply: `DB_GRANTS_CONFIRM_DATABASE` (debe ser igual a
-  `DB_DATABASE`, aborta antes de conectarse si no coincide),
-  `DB_GRANTS_ALLOW_NON_LOCAL_HOST=1` (obligatorio si `DB_HOST` no es loopback) y
-  `DB_GRANTS_ROTATE_EXISTING_PASSWORDS=1` (obligatorio si alguna cuenta ya
-  existe; sin ese aviso el script aborta sin cambiar ningún grant).
+- Ejecutalo dentro de una ventana de mantenimiento si las cuentas ya existen:
+  vuelve a fijar sus contraseñas a los valores de las variables de entorno.
+- **Recuperación**: re-ejecutá el mismo comando con las mismas variables.
+- La cuenta de la aplicación se queda sin permisos de escritura mientras dura
+  una corrida interrumpida: no hay ventana intermedia si el script termina.
 
 Consecuencias operativas:
 
-- **Tabla nueva ⇒ re-correr grants.** Los privilegios de UPDATE/DELETE de la
-  aplicación y el DROP de la cuenta de migraciones se otorgan tabla por tabla:
-  una tabla creada después de la última corrida no los tiene hasta volver a
-  aplicar los grants. `--check-grant-coverage` lo detecta y sale ≠ 0.
-- **Base nueva (arranque).** Ver paso 4 del orden de trabajo.
-- **Base de datos completa.** MySQL ata `DROP DATABASE` al privilegio `DROP` de
-  esquema; por eso la cuenta de migraciones recibe `DROP` tabla por tabla y no a
-  nivel de base.
+- **Tabla nueva.** Los privilegios por defecto (`ALTER DEFAULT PRIVILEGES`) de
+  la cuenta de migraciones cubren las tablas que cree después; una tabla que
+  deba ser de solo agregado necesita su `REVOKE` explícito.
+- **Base nueva (arranque).** Ver paso 1 del orden de trabajo.
+- **Dueño del esquema.** La cuenta de migraciones es dueña de `public`: sin eso
+  no puede conceder ni revocar privilegios sobre el esquema.
 - **Sin rutinas ni eventos.** Ninguna migración del repositorio crea
-  procedimientos almacenados, funciones ni eventos, así que la cuenta de
-  migraciones no recibe `EXECUTE`, `CREATE ROUTINE`, `ALTER ROUTINE` ni `EVENT`:
-  no puede invocar ni reemplazar objetos administrativos que queden en la base.
-  El procedimiento auxiliar del `.sql` corre con `SQL SECURITY INVOKER` y se
-  elimina al terminar; si una invocación directa del `.sql` falla, hay que
-  ejecutar `DROP PROCEDURE IF EXISTS apply_database_user_grants;` en la base
-  destino.
+  procedimientos almacenados, funciones ni eventos: las funciones de los
+  triggers de auditoría son de la propia migración y solo la cuenta de
+  migraciones puede reemplazarlas.
 
-Rotación de contraseñas: se hace re-corriendo el script de grants con las
-variables vigentes y `DB_GRANTS_ROTATE_EXISTING_PASSWORDS=1`; no hay fallback
-entre cuentas y la contraseña anterior de una cuenta existente es
-irrecuperable (MySQL guarda solo el hash): la configuración de la app se
-actualiza en la misma ventana. Variables involucradas: `DB_HOST`, `DB_DATABASE`,
-`DB_USERNAME`, `DB_PASSWORD`, `DB_MIGRATIONS_USERNAME`,
-`DB_MIGRATIONS_PASSWORD`, `DB_READONLY_USERNAME`, `DB_READONLY_PASSWORD`,
-`DB_RETENTION_USERNAME`, `DB_RETENTION_PASSWORD` y las del administrador que
-aplica (`DB_ADMIN_USERNAME`, `DB_ADMIN_PASSWORD`). Si alguna falta o está
-vacía, el script aborta sin conectarse y sin cambiar ningún grant. Ninguna
-contraseña se versiona: el wrapper las materializa en un temporal fuera del
-repositorio.
+Rotación de contraseñas: se hace re-corriendo `crear_roles_de_postgres.sh` con
+las variables vigentes; la configuración de la app (`.env.production`) se
+actualiza en la misma ventana. Variables involucradas: `DB_APP_PASSWORD`,
+`DB_MIGRATIONS_PASSWORD`, `DB_RETENTION_PASSWORD` y los nombres opcionales
+`DB_APP_ROLE`, `DB_MIGRATIONS_ROLE`, `DB_RETENTION_ROLE`. Si falta alguna
+contraseña, el script aborta sin conectarse.
 
-Códigos de salida del script: `0` todo en verde (o grants aplicados), `1` falló
-una sonda o no se pudieron aplicar los grants, `2` el contrato de variables o
-una guarda de destino abortó antes de conectarse, `3` precondición no cumplida.
+Códigos de salida: `0` todo en verde (o privilegios aplicados), `1` falló una
+comprobación del verificador o no se pudieron aplicar los privilegios.
 
-Fuera de estos scripts: la cuenta de retención de auditoría y la cuenta de
-monitoreo existente no se crean, modifican ni revocan aquí. El cableado de
-despliegue (compose, `entrypoint.sh`, `.env`) sigue pendiente de decisión: hoy
-la app y las migraciones comparten credencial, y esta tarea no lo cambia.
+Fuera de estos scripts: la cuenta de monitoreo no se crea ni se revoca aquí.
 
-**Producción no se toca en esta tarea**: la verificación corre contra una base
-desechable del MySQL de test local.
+## Corte de motor: respaldo, restauración y rollback
+
+El paso de MySQL a PostgreSQL se hizo en pre-producción, donde el reseed está
+admitido. Aun así, el corte tiene que ser recuperable:
+
+1. **Antes del deploy**: el job `deploy` toma un `pg_dump -Fc` del motor actual
+   en `/home/deploy/backups/pre-deploy-<fecha>.dump`. Sin ese respaldo no hay
+   fix-forward posible.
+2. **El entrypoint ya no siembra solo**: el sembrado de datos iniciales solo
+   corre con `RUN_SEEDERS=true`. Una base recién creada queda vacía y el deploy
+   falla en el gate de datos en lugar de declarar OK.
+3. **Restore (fix-forward)**:
+   ```bash
+   docker exec -i lotto_postgres_prod sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' \
+     < /home/deploy/backups/pre-deploy-<fecha>.dump
+   ```
+4. **Reseed explícito en pre-producción**: `docker compose ... up -d` con
+   `RUN_SEEDERS=true` en `.env.production`, o `docker exec lotto_api_prod php artisan db:seed --force --database=migraciones --class=DatabaseSeeder`.
+5. **Rollback de imagen**: el rollback automático del job `deploy` solo vuelve a
+   etiquetar la imagen previa; **no revierte el motor ni restaura datos**. Si el
+   corte quedó mal, el camino es el punto 3 (restore) o el punto 4 (reseed), y
+   después volver a desplegar.
 
 ## Pendientes conocidos
 

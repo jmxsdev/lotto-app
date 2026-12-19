@@ -294,7 +294,10 @@ class AuditRecorder
     private function insertOne(array $row): AuditEvent
     {
         try {
-            return AuditEvent::create($row);
+            // En PostgreSQL una violación de unicidad aborta la transacción en
+            // curso: el punto de control deja la transacción utilizable para
+            // resolver la idempotencia por `event_uuid`.
+            return DB::transaction(fn (): AuditEvent => AuditEvent::create($row));
         } catch (Throwable $exception) {
             if ($this->isUniqueViolation($exception) && ($existing = $this->findByUuid((string) $row['event_uuid']))) {
                 return $existing;
@@ -315,9 +318,14 @@ class AuditRecorder
             return false;
         }
 
+        $codigo = (string) ($exception->errorInfo[0] ?? '');
+        $mensaje = $exception->getMessage();
+
         return (int) ($exception->errorInfo[1] ?? 0) === 1062
-            || str_contains($exception->getMessage(), 'Duplicate entry')
-            || str_contains($exception->getMessage(), 'UNIQUE constraint failed');
+            || $codigo === '23505'
+            || str_contains($mensaje, 'Duplicate entry')
+            || str_contains($mensaje, 'UNIQUE constraint failed')
+            || str_contains($mensaje, 'duplicate key value violates unique constraint');
     }
 
     private function encodeForInsert(array $row): array

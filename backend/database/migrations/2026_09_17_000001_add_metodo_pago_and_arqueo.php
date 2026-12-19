@@ -41,7 +41,7 @@ return new class extends Migration
             $table->decimal('arqueo_efectivo_usd', 12, 2)->nullable()->after('arqueo_efectivo_bs');
             $table->decimal('faltante_sobrante_bs', 12, 2)->nullable()->after('arqueo_efectivo_usd');
             $table->decimal('faltante_sobrante_usd', 12, 2)->nullable()->after('faltante_sobrante_bs');
-            $table->json('desglose_metodos')->nullable()->after('faltante_sobrante_usd');
+            $table->jsonb('desglose_metodos')->nullable()->after('faltante_sobrante_usd');
             $table->index(['taquilla_id', 'fecha_fin'], 'cierres_caja_taquilla_fecha_fin_index');
         });
     }

@@ -1,19 +1,28 @@
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: lotto_mysql
+  postgres:
+    image: postgres:16-alpine
+    container_name: lotto_postgres
     restart: unless-stopped
-    command:
-      - --log-bin-trust-function-creators=1
     environment:
-      MYSQL_ROOT_PASSWORD: root_dev_ed139e2c6c5942770a48a16a
-      MYSQL_DATABASE: lotto_db
-      MYSQL_USER: lotto_user
-      MYSQL_PASSWORD: lotto_dev_a99d67c045151737823c1927
+      # Cuenta de bootstrap (superusuario de la imagen): crea los roles y
+      # concede privilegios. La aplicación conecta con `lotto_app`.
+      POSTGRES_DB: ${DB_DATABASE:-lotto_db}
+      POSTGRES_USER: ${DB_BOOTSTRAP_USER:-lotto_bootstrap}
+      POSTGRES_PASSWORD: ${DB_BOOTSTRAP_PASSWORD:?definí DB_BOOTSTRAP_PASSWORD en .env}
+      DB_APP_ROLE: ${DB_ROLE_APP:-lotto_app}
+      DB_APP_PASSWORD: ${DB_PASSWORD:?definí DB_PASSWORD en .env}
+      DB_MIGRATIONS_ROLE: ${DB_ROLE_MIGRATIONS:-lotto_migraciones}
+      DB_MIGRATIONS_PASSWORD: ${DB_MIGRATIONS_PASSWORD:?definí DB_MIGRATIONS_PASSWORD en .env}
+      DB_RETENTION_ROLE: ${DB_ROLE_RETENCION:-lotto_retencion}
+      DB_RETENTION_PASSWORD: ${DB_RETENTION_PASSWORD:?definí DB_RETENTION_PASSWORD en .env}
     ports:
-      - "3306:3306"
+      - "5432:5432"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
+      # Roles y privilegios: se aplican al inicializar el volumen vacío; con un
+      # volumen existente se re-aplican con crear_roles_de_postgres.sh.
+      - ./backend/database/sql:/opt/lotto-sql:ro
+      - ./backend/database/sql/crear_roles_de_postgres.sh:/docker-entrypoint-initdb.d/10-lotto-roles.sh:ro
 
   redis:
     image: redis:7.2-alpine
@@ -22,19 +31,5 @@ services:
     ports:
       - "6379:6379"
 
-  phpmyadmin:
-    image: phpmyadmin/phpmyadmin
-    container_name: lotto_phpmyadmin
-    restart: unless-stopped
-    ports:
-      - "8080:80"
-    environment:
-      PMA_HOST: mysql
-      PMA_PORT: 3306
-      PMA_ARBITRARY: 1
-      UPLOAD_LIMIT: 100M
-    depends_on:
-      - mysql
-
 volumes:
-  mysql_data:
+  postgres_data:

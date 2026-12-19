@@ -8,6 +8,8 @@ use App\Models\ClaveOperativa;
 use App\Models\IntentoClaveOperativa;
 use App\Models\User;
 use DateTimeImmutable;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use InvalidArgumentException;
 use Lotto\Kernel\ClaveOperativa\Domain\EstadoIntentos;
@@ -17,6 +19,7 @@ use Lotto\Kernel\ClaveOperativa\Domain\ResolutorClaveEfectiva;
 use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use RuntimeException;
+use Throwable;
 
 /**
  * Clave operativa por entidad, no heredable.
@@ -124,57 +127,104 @@ final class ClaveOperativaService
         User $actor,
     ): array {
         $ahora = new DateTimeImmutable('now');
-        $intento = IntentoClaveOperativa::firstOrCreate(
-            [
-                'user_id' => $actor->id,
-                'entidad_tipo' => $contexto->tipo,
-                'entidad_id' => $contexto->id,
-                'tipo' => $tipo->value,
-            ],
-            [
-                'intentos_fallidos' => 0,
-                'bloqueada_hasta' => null,
-            ],
-        );
 
-        $estado = new EstadoIntentos(
-            (int) $intento->intentos_fallidos,
-            $intento->bloqueada_hasta?->toDateTimeImmutable(),
-        );
-        $estado = $this->politica->evaluar($estado, $ahora);
+        // El contador de intentos se lee y se escribe bajo el lock de su fila:
+        // dos validaciones simultáneas sobre la misma entidad se serializan en
+        // lugar de leer ambas el mismo valor y perder un intento fallido. El
+        // contador se confirma igual que la transacción, y la excepción de
+        // negocio se lanza después: un intento fallido no se pierde por
+        // revertir la transacción que lo registró.
+        $resultado = DB::transaction(function () use ($efectiva, $contexto, $tipo, $clave, $actor, $ahora): array|Throwable {
+            $intento = $this->intentoBloqueado($actor, $contexto, $tipo);
 
-        if ($estado->bloqueadaHasta !== null && $estado->bloqueadaHasta > $ahora) {
+            $estado = new EstadoIntentos(
+                (int) $intento->intentos_fallidos,
+                $intento->bloqueada_hasta?->toDateTimeImmutable(),
+            );
+            $estado = $this->politica->evaluar($estado, $ahora);
+
+            if ($estado->bloqueadaHasta !== null && $estado->bloqueadaHasta > $ahora) {
+                $intento->update([
+                    'intentos_fallidos' => $estado->intentos,
+                    'bloqueada_hasta' => $estado->bloqueadaHasta,
+                ]);
+
+                return new ClaveOperativaBloqueadaException($estado->bloqueadaHasta);
+            }
+
+            if (Hash::check($clave, $efectiva->hash)) {
+                $intento->update(['intentos_fallidos' => 0, 'bloqueada_hasta' => null]);
+
+                return [
+                    'valida' => true,
+                    'origen' => ['tipo' => $efectiva->entidad_tipo, 'id' => (int) $efectiva->entidad_id],
+                ];
+            }
+
+            $nuevo = $this->politica->registrarFallo($estado, $ahora);
+
             $intento->update([
-                'intentos_fallidos' => $estado->intentos,
-                'bloqueada_hasta' => $estado->bloqueadaHasta,
+                'intentos_fallidos' => $nuevo->intentos,
+                'bloqueada_hasta' => $nuevo->bloqueadaHasta,
             ]);
 
-            throw new ClaveOperativaBloqueadaException($estado->bloqueadaHasta);
+            if ($nuevo->bloqueadaHasta !== null) {
+                return new ClaveOperativaBloqueadaException($nuevo->bloqueadaHasta);
+            }
+
+            return new RuntimeException(
+                'Clave incorrecta. Intentos restantes: '.$this->politica->restantes($nuevo).'.',
+            );
+        });
+
+        if ($resultado instanceof Throwable) {
+            throw $resultado;
         }
 
-        if (Hash::check($clave, $efectiva->hash)) {
-            $intento->update(['intentos_fallidos' => 0, 'bloqueada_hasta' => null]);
+        return $resultado;
+    }
 
-            return [
-                'valida' => true,
-                'origen' => ['tipo' => $efectiva->entidad_tipo, 'id' => (int) $efectiva->entidad_id],
-            ];
+    /**
+     * Fila de intentos del actor sobre el contexto, bloqueada para escritura.
+     *
+     * La primera validación la crea; si otra sesión la crea en el mismo
+     * instante, la violación del único se resuelve volviendo a leerla con el
+     * lock ya tomado.
+     */
+    private function intentoBloqueado(User $actor, EntidadRef $contexto, TipoClave $tipo): IntentoClaveOperativa
+    {
+        $clave = [
+            'user_id' => $actor->id,
+            'entidad_tipo' => $contexto->tipo,
+            'entidad_id' => $contexto->id,
+            'tipo' => $tipo->value,
+        ];
+
+        $intento = IntentoClaveOperativa::query()->where($clave)->lockForUpdate()->first();
+
+        if ($intento !== null) {
+            return $intento;
         }
 
-        $nuevo = $this->politica->registrarFallo($estado, $ahora);
-
-        $intento->update([
-            'intentos_fallidos' => $nuevo->intentos,
-            'bloqueada_hasta' => $nuevo->bloqueadaHasta,
-        ]);
-
-        if ($nuevo->bloqueadaHasta !== null) {
-            throw new ClaveOperativaBloqueadaException($nuevo->bloqueadaHasta);
+        try {
+            return DB::transaction(fn (): IntentoClaveOperativa => IntentoClaveOperativa::create(
+                $clave + ['intentos_fallidos' => 0, 'bloqueada_hasta' => null],
+            ));
+        } catch (QueryException $excepcion) {
+            if (! $this->esViolacionDeUnico($excepcion)) {
+                throw $excepcion;
+            }
         }
 
-        throw new RuntimeException(
-            'Clave incorrecta. Intentos restantes: '.$this->politica->restantes($nuevo).'.',
-        );
+        return IntentoClaveOperativa::query()->where($clave)->lockForUpdate()->firstOrFail();
+    }
+
+    private function esViolacionDeUnico(QueryException $excepcion): bool
+    {
+        $codigo = (string) ($excepcion->errorInfo[0] ?? '');
+        $codigoNumerico = (int) ($excepcion->errorInfo[1] ?? 0);
+
+        return $codigo === '23505' || $codigoNumerico === 1062;
     }
 
     /**

@@ -19,11 +19,11 @@ use App\Services\MovimientoEntidadService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\ConsultasDeBloqueo;
 use Tests\TestCase;
 
 /**
- * R4 — movimientos de entidad entre árboles con validación y recuento
- * atómicos (specs S7–S11).
+ * Movimientos de entidad entre árboles con validación y recuento atómicos.
  *
  * Cada move se ejerce por la API real (hooks de los controllers) y verifica
  * los contadores de los ancestros viejos y nuevos, el contador propio de la
@@ -31,6 +31,7 @@ use Tests\TestCase;
  */
 final class R4MovimientosTest extends TestCase
 {
+    use ConsultasDeBloqueo;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -452,9 +453,9 @@ final class R4MovimientosTest extends TestCase
 
         $this->assertTrue(
             collect($consultas)->contains(
-                fn (string $sql): bool => str_contains($sql, 'from `bancas`')
+                fn (string $sql): bool => $this->consultaLeeTabla($sql, 'bancas')
                     && ! str_contains($sql, 'join')
-                    && preg_match('/for share|lock in share mode/', $sql) === 1,
+                    && $this->consultaTomaLockDeFila($sql),
             ),
             'La venta debe tomar un lock compartido PURO (sin joins) sobre la banca raíz.',
         );
@@ -486,15 +487,15 @@ final class R4MovimientosTest extends TestCase
         $indiceContadores = null;
 
         foreach ($consultas as $i => $sql) {
-            if ($indiceBancas === null && str_contains($sql, 'from `bancas`') && str_contains($sql, 'for update')) {
+            if ($indiceBancas === null && $this->consultaLeeTabla($sql, 'bancas') && $this->consultaTomaLockExclusivo($sql)) {
                 $indiceBancas = $i;
             }
 
-            if ($indiceApuestas === null && str_contains($sql, 'from `apuestas`') && str_contains($sql, 'for update')) {
+            if ($indiceApuestas === null && $this->consultaLeeTabla($sql, 'apuestas') && $this->consultaTomaLockExclusivo($sql)) {
                 $indiceApuestas = $i;
             }
 
-            if ($indiceContadores === null && str_contains($sql, 'from `contadores_ventas`') && str_contains($sql, 'for update')) {
+            if ($indiceContadores === null && $this->consultaLeeTabla($sql, 'contadores_ventas') && $this->consultaTomaLockExclusivo($sql)) {
                 $indiceContadores = $i;
             }
         }

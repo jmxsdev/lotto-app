@@ -1,35 +1,27 @@
 <?php
 
+use App\Support\Database\ValoresAdmitidos;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
     /**
-     * Agrega el tipo 'devolucion' al ENUM de pagos.tipo.
-     *
-     * ALTER exclusivo de MySQL: SQLite trata enum como varchar sin
-     * restricción, por lo que no requiere cambios.
+     * Agrega el tipo 'devolucion' a los tipos admitidos de pagos.
      */
     public function up(): void
     {
-        if (DB::connection()->getDriverName() !== 'mysql') {
-            return;
-        }
-
-        DB::statement(
-            'ALTER TABLE pagos MODIFY COLUMN tipo '
-            ."ENUM('ingreso','egreso','devolucion') "
-            .'NOT NULL'
+        ValoresAdmitidos::reemplazar(
+            'pagos',
+            'tipo',
+            ['ingreso', 'egreso', 'devolucion'],
+            null,
+            false,
         );
     }
 
     public function down(): void
     {
-        if (DB::connection()->getDriverName() !== 'mysql') {
-            return;
-        }
-
         // Revertir solo si no existen pagos de tipo devolucion
         $devoluciones = DB::table('pagos')->where('tipo', 'devolucion')->count();
         if ($devoluciones > 0) {
@@ -38,10 +30,12 @@ return new class extends Migration
             );
         }
 
-        DB::statement(
-            'ALTER TABLE pagos MODIFY COLUMN tipo '
-            ."ENUM('ingreso','egreso') "
-            .'NOT NULL'
+        ValoresAdmitidos::reemplazar(
+            'pagos',
+            'tipo',
+            ['ingreso', 'egreso'],
+            null,
+            false,
         );
     }
 };

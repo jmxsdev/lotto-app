@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('detalle_apuestas', function (Blueprint $table) {
             $table->id();
             $table->foreignId('apuesta_id')->constrained()->onDelete('cascade');
-            $table->json('combinacion');
+            $table->jsonb('combinacion');
             $table->decimal('monto', 12, 2);
             $table->decimal('premio_posible', 12, 2);
             $table->decimal('premio_ganado', 12, 2)->nullable();

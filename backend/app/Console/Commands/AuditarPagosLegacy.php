@@ -284,7 +284,12 @@ final class AuditarPagosLegacy extends Command
             )
             ->selectRaw('COUNT(a.id) AS lineas_vivas')
             ->groupBy('t.id', 't.ticket_code', 't.taquilla_id', 'tq.name', 't.premio_total_bs', 't.premio_total_usd')
-            ->havingRaw('lineas_pagadas_sin_egreso > 0 OR lineas_vivas = 0')
+            // El `HAVING` repite la expresión: PostgreSQL no admite el alias de
+            // salida en `HAVING` (MySQL sí).
+            ->havingRaw(
+                "COALESCE(SUM(CASE WHEN a.estado = 'pagada' AND NOT EXISTS (SELECT 1 FROM pagos p WHERE p.apuesta_id = a.id AND p.tipo = 'egreso') THEN 1 ELSE 0 END), 0) > 0"
+                .' OR COUNT(a.id) = 0'
+            )
             ->orderBy('t.taquilla_id')
             ->orderBy('t.id')
             ->get();

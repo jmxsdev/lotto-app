@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('apuestas', function (Blueprint $table) {
-            $table->json('combinacion')->nullable()->after('juego_id');
+            $table->jsonb('combinacion')->nullable()->after('juego_id');
             $table->string('ticket_code', 20)->nullable()->unique()->after('taquilla_id');
             $table->timestamp('sorteo_hora')->nullable()->after('total_bs_equivalent');
             $table->foreignId('resultado_id')->nullable()->after('juego_id')->constrained()->onDelete('set null');

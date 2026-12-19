@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('actor_type', 16);
             $table->unsignedBigInteger('actor_id')->nullable();
             $table->string('actor_label', 191)->nullable();
-            $table->json('actor_roles')->nullable();
+            $table->jsonb('actor_roles')->nullable();
             $table->string('action', 64);
             $table->string('entity_type', 32)->nullable();
             $table->unsignedBigInteger('entity_id')->nullable();
@@ -24,9 +24,9 @@ return new class extends Migration
             $table->unsignedBigInteger('grupo_id')->nullable();
             $table->unsignedBigInteger('agencia_id')->nullable();
             $table->unsignedBigInteger('taquilla_id')->nullable();
-            $table->json('before')->nullable();
-            $table->json('after')->nullable();
-            $table->json('context')->nullable();
+            $table->jsonb('before')->nullable();
+            $table->jsonb('after')->nullable();
+            $table->jsonb('context')->nullable();
             $table->string('reason_code', 64)->nullable();
             $table->string('reason_text', 500)->nullable();
             $table->string('ip', 45)->nullable();

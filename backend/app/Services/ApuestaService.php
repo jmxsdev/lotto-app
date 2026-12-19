@@ -361,7 +361,11 @@ class ApuestaService
 
     private function bloquearBanca(int $bancaId): void
     {
-        DB::selectOne('select `id` from `bancas` where `id` = ? for share', [$bancaId]);
+        DB::table('bancas')
+            ->select('id')
+            ->where('id', $bancaId)
+            ->sharedLock()
+            ->first();
     }
 
     private function limiteDe(string $tipo, int $entidadId, int $juegoId, string $moneda): ?JuegoLimite
@@ -921,11 +925,11 @@ class ApuestaService
         $filas = $base
             ->groupBy(...$groupCols)
             ->selectRaw("
-                {$labelCol} as Entidad,
-                {$idCol} as EntidadId,
-                SUM(apuestas.total_bs_equivalent) as Venta,
-                COALESCE(SUM(detalle_apuestas.premio_ganado), 0) as Premio,
-                COUNT(DISTINCT apuestas.id) as Total
+                {$labelCol} as {$this->alias('Entidad')},
+                {$idCol} as {$this->alias('EntidadId')},
+                SUM(apuestas.total_bs_equivalent) as {$this->alias('Venta')},
+                COALESCE(SUM(detalle_apuestas.premio_ganado), 0) as {$this->alias('Premio')},
+                COUNT(DISTINCT apuestas.id) as {$this->alias('Total')}
             ")
             ->get();
 
@@ -1095,10 +1099,10 @@ class ApuestaService
         $filas = $base
             ->groupBy(...$groupCols)
             ->selectRaw("
-                {$labelCol} as Entidad,
-                {$idCol} as EntidadId,
-                SUM(CASE WHEN apuestas.estado != 'anulada' THEN {$sumColumn} ELSE 0 END) as Venta,
-                SUM(CASE WHEN apuestas.estado = 'vencido' THEN {$sumColumn} ELSE 0 END) as Vencidos
+                {$labelCol} as {$this->alias('Entidad')},
+                {$idCol} as {$this->alias('EntidadId')},
+                SUM(CASE WHEN apuestas.estado != 'anulada' THEN {$sumColumn} ELSE 0 END) as {$this->alias('Venta')},
+                SUM(CASE WHEN apuestas.estado = 'vencido' THEN {$sumColumn} ELSE 0 END) as {$this->alias('Vencidos')}
             ")
             ->get()
             ->keyBy('Entidad');
@@ -1204,8 +1208,18 @@ class ApuestaService
 
         return $query
             ->groupBy(...$groupCols)
-            ->selectRaw("{$labelCol} as Entidad, {$sumExpr} as Total")
+            ->selectRaw("{$labelCol} as {$this->alias('Entidad')}, {$sumExpr} as {$this->alias('Total')}")
             ->pluck('Total', 'Entidad');
+    }
+
+    /**
+     * Alias de columna entrecomillado según el motor: PostgreSQL pliega a
+     * minúsculas los identificadores sin comillas (`Entidad` volvería como
+     * `entidad`) y MySQL los conserva tal cual.
+     */
+    private function alias(string $nombre): string
+    {
+        return DB::connection()->getQueryGrammar()->wrap($nombre);
     }
 
     // ============================================

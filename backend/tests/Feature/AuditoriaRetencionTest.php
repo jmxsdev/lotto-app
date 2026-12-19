@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Concerns\ConexionesDeRoles;
 use Tests\TestCase;
 
 /**
@@ -16,10 +17,17 @@ use Tests\TestCase;
  * writes a verifiable NDJSON.gz archive (checksum + manifest), deletes the hot
  * rows through the retention connection and records `audit.retention_purged`.
  * `audit:prune` removes old archive files after verifying their checksum.
+ *
+ * The fixtures are committed through the application account: the retention
+ * connection is a different session and only sees committed rows.
  */
 class AuditoriaRetencionTest extends TestCase
 {
+    use ConexionesDeRoles;
     use RefreshDatabase;
+
+    /** @var array<int, int> */
+    private array $eventosCreados = [];
 
     protected function setUp(): void
     {
@@ -27,14 +35,23 @@ class AuditoriaRetencionTest extends TestCase
 
         Storage::fake('local');
 
+        $this->registrarConexionesDeRoles();
+
         config([
             'audit.enabled' => true,
             'audit.archive.disk' => 'local',
             'audit.retention.archive_path' => 'audit/archive',
-            // Same PDO as the test transaction: a separate connection would not
-            // see rows inserted by RefreshDatabase's transaction.
-            'audit.retention.connection' => DB::getDefaultConnection(),
+            // La conexión de retención real, con su propia cuenta.
+            'audit.retention.connection' => self::CONEXION_DE_RETENCION,
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->borrarEventosCreados();
+        $this->olvidarConexionesDeRoles();
+
+        parent::tearDown();
     }
 
     // audit:archive
@@ -138,6 +155,69 @@ class AuditoriaRetencionTest extends TestCase
         $this->assertSame(2, DB::table('audit_events')->count());
     }
 
+    public function test_archive_apply_borra_por_lotes_con_una_transaccion_por_lote(): void
+    {
+        $antiguos = [
+            $this->auditEvent(CarbonImmutable::now()->subMonths(20)),
+            $this->auditEvent(CarbonImmutable::now()->subMonths(19)),
+            $this->auditEvent(CarbonImmutable::now()->subMonths(13)),
+        ];
+        $fresco = $this->auditEvent(CarbonImmutable::now());
+
+        $this->artisan('audit:archive', ['--apply' => true, '--chunk' => 1])->assertExitCode(0);
+
+        $this->assertCount(1, $this->archiveFiles());
+
+        foreach ($antiguos as $id) {
+            $this->assertDatabaseMissing('audit_events', ['id' => $id]);
+        }
+
+        $this->assertDatabaseHas('audit_events', ['id' => $fresco]);
+
+        $evento = DB::table('audit_events')->where('action', 'audit.retention_purged')->sole();
+        $contexto = json_decode($evento->context, true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(3, $contexto['count']);
+    }
+
+    public function test_archive_apply_sin_purgar_nada_no_deja_archivos_huerfanos(): void
+    {
+        $this->auditEvent(CarbonImmutable::now()->subMonths(20));
+        $this->auditEvent(CarbonImmutable::now()->subMonths(13));
+
+        // Otra sesión sostiene el bloqueo de las filas que hay que purgar: la
+        // cuenta de retención agota su espera y no borra ninguna.
+        $bloquea = $this->registrarConexionQueBloquea();
+        $bloquea->beginTransaction();
+        $bloquea->table('audit_events')->where('occurred_at', '<', now()->subMonths(12))->lockForUpdate()->get();
+
+        config(['database.connections.'.self::CONEXION_DE_RETENCION.'.server_options' => [
+            'lock_timeout' => '300',
+            'statement_timeout' => '5000',
+        ]]);
+        DB::purge(self::CONEXION_DE_RETENCION);
+
+        $this->artisan('audit:archive', ['--apply' => true])->assertExitCode(1);
+
+        $bloquea->rollBack();
+        DB::purge(self::CONEXION_DE_RETENCION);
+
+        $this->assertSame([], Storage::disk('local')->allFiles(), 'Sin filas purgadas el archivo no puede quedar huérfano.');
+        $this->assertSame(2, DB::table('audit_events')->count());
+    }
+
+    private function registrarConexionQueBloquea()
+    {
+        $base = (string) config('database.default');
+        $nombre = 'retencion_bloqueo_de_prueba';
+
+        config(["database.connections.{$nombre}" => config("database.connections.{$base}")]);
+
+        DB::purge($nombre);
+
+        return DB::connection($nombre);
+    }
+
     // audit:prune
 
     public function test_prune_dry_run_no_borra_ningun_archivo(): void
@@ -194,7 +274,7 @@ class AuditoriaRetencionTest extends TestCase
 
     private function auditEvent(CarbonImmutable $occurredAt, string $action = 'game.updated'): int
     {
-        return (int) DB::table('audit_events')->insertGetId([
+        $id = (int) $this->conexionDeAplicacion()->table('audit_events')->insertGetId([
             'event_uuid' => (string) Str::uuid(),
             'schema_version' => 1,
             'occurred_at' => $occurredAt->utc()->format('Y-m-d H:i:s'),
@@ -203,6 +283,26 @@ class AuditoriaRetencionTest extends TestCase
             'entity_type' => 'juego',
             'entity_id' => 1,
         ]);
+
+        $this->eventosCreados[] = $id;
+
+        return $id;
+    }
+
+    private function borrarEventosCreados(): void
+    {
+        if ($this->eventosCreados === []) {
+            return;
+        }
+
+        $retencion = $this->conexionDeRetencion();
+
+        $retencion->transaction(function () use ($retencion): void {
+            $retencion->statement("SET LOCAL audit.retention = 'on'");
+            $retencion->table('audit_events')->whereIn('id', $this->eventosCreados)->delete();
+        });
+
+        $this->eventosCreados = [];
     }
 
     /**

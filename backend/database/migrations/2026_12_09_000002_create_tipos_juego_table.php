@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('codigo', 64)->unique();
             $table->string('nombre', 120);
             $table->boolean('activo')->default(true);
-            $table->json('limites_schema')->nullable();
+            $table->jsonb('limites_schema')->nullable();
             $table->timestamps();
         });
     }

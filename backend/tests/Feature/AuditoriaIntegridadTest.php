@@ -11,40 +11,52 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Concerns\CatalogoDeEsquema;
+use Tests\Concerns\ConexionesDeRoles;
 use Tests\TestCase;
 
 /**
- * WU-12a — database-level integrity.
+ * Integridad a nivel de base de datos.
  *
- * The append-only triggers reject direct UPDATE/DELETE, the retention session
- * variable is the only DELETE bypass, the hardened FKs use `SET NULL`, and the
- * legacy `juego_auditoria` model is read-only.
+ * Las guardas append-only rechazan el UPDATE/DELETE directo, la purga de
+ * retención es la única vía de borrado y solo desde su cuenta, las FK de
+ * evidencia usan `SET NULL` y el modelo legacy `juego_auditoria` es de solo
+ * lectura.
  */
 class AuditoriaIntegridadTest extends TestCase
 {
+    use CatalogoDeEsquema;
+    use ConexionesDeRoles;
     use RefreshDatabase;
+
+    /** @var array<int, int> */
+    private array $eventosConfirmados = [];
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        if (DB::getDriverName() !== 'mysql') {
-            $this->markTestSkipped('The append-only triggers require MySQL/MariaDB.');
-        }
+        $this->registrarConexionesDeRoles();
 
         $this->seed(DatabaseSeeder::class);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->borrarEventosConfirmados();
+        $this->olvidarConexionesDeRoles();
+
+        parent::tearDown();
     }
 
     public function test_update_directo_en_audit_events_es_rechazado(): void
     {
         $id = $this->createAuditEvent();
 
-        try {
-            DB::table('audit_events')->where('id', $id)->update(['action' => 'game.toggled']);
-            $this->fail('El trigger debe rechazar el UPDATE directo.');
-        } catch (QueryException $exception) {
-            $this->assertStringContainsString('append-only', $exception->getMessage());
-        }
+        $this->rechazarEscritura(
+            fn () => DB::table('audit_events')->where('id', $id)->update(['action' => 'game.toggled']),
+            'rechazo_de_actualizacion',
+        );
 
         $this->assertSame('game.updated', DB::table('audit_events')->where('id', $id)->value('action'));
     }
@@ -53,29 +65,48 @@ class AuditoriaIntegridadTest extends TestCase
     {
         $id = $this->createAuditEvent();
 
-        try {
-            DB::table('audit_events')->where('id', $id)->delete();
-            $this->fail('El trigger debe rechazar el DELETE directo.');
-        } catch (QueryException $exception) {
-            $this->assertStringContainsString('append-only', $exception->getMessage());
-        }
+        $this->rechazarEscritura(
+            fn () => DB::table('audit_events')->where('id', $id)->delete(),
+            'rechazo_de_borrado',
+        );
 
         $this->assertDatabaseHas('audit_events', ['id' => $id]);
     }
 
-    public function test_delete_es_permitido_solo_con_la_variable_de_retencion(): void
+    /**
+     * Ejecuta la escritura que la guarda debe rechazar y deja la transacción
+     * utilizable: en PostgreSQL el rechazo aborta la transacción en curso y
+     * las aserciones posteriores necesitan volver a un punto de control.
+     */
+    private function rechazarEscritura(callable $escritura, string $puntoDeControl): void
     {
-        $id = $this->createAuditEvent();
-
-        DB::statement('SET @audit_retention = 1');
+        DB::statement("SAVEPOINT {$puntoDeControl}");
 
         try {
-            $deleted = DB::table('audit_events')->where('id', $id)->delete();
-        } finally {
-            DB::statement('SET @audit_retention = 0');
-        }
+            $escritura();
+            $this->fail('El trigger debe rechazar la escritura directa.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('append-only', $exception->getMessage());
 
-        $this->assertSame(1, $deleted);
+            DB::statement("ROLLBACK TO SAVEPOINT {$puntoDeControl}");
+        }
+    }
+
+    public function test_delete_es_permitido_solo_desde_la_cuenta_de_retencion(): void
+    {
+        // El evento se confirma por la cuenta de aplicación: la de retención
+        // es otra sesión y solo ve lo confirmado.
+        $id = $this->crearEventoConfirmado();
+
+        $retencion = $this->conexionDeRetencion();
+
+        $borrados = $retencion->transaction(function () use ($retencion, $id): int {
+            $retencion->statement("SET LOCAL audit.retention = 'on'");
+
+            return $retencion->table('audit_events')->where('id', $id)->delete();
+        });
+
+        $this->assertSame(1, $borrados);
         $this->assertDatabaseMissing('audit_events', ['id' => $id]);
     }
 
@@ -131,26 +162,59 @@ class AuditoriaIntegridadTest extends TestCase
         ]);
     }
 
+    private function crearEventoConfirmado(): int
+    {
+        $id = (int) $this->conexionDeAplicacion()->table('audit_events')->insertGetId([
+            'event_uuid' => (string) Str::uuid(),
+            'schema_version' => 1,
+            'occurred_at' => now()->utc()->format('Y-m-d H:i:s'),
+            'actor_type' => 'system',
+            'action' => 'game.updated',
+            'entity_type' => 'juego',
+            'entity_id' => 1,
+        ]);
+
+        $this->eventosConfirmados[] = $id;
+
+        return $id;
+    }
+
+    private function borrarEventosConfirmados(): void
+    {
+        if ($this->eventosConfirmados === []) {
+            return;
+        }
+
+        $retencion = $this->conexionDeRetencion();
+
+        $retencion->transaction(function () use ($retencion): void {
+            $retencion->statement("SET LOCAL audit.retention = 'on'");
+            $retencion->table('audit_events')->whereIn('id', $this->eventosConfirmados)->delete();
+        });
+
+        $this->eventosConfirmados = [];
+    }
+
     /**
      * @return array<string, string>
      */
     private function foreignKeyRules(): array
     {
         $rows = DB::select(<<<'SQL'
-            SELECT kcu.TABLE_NAME AS table_name,
-                   kcu.COLUMN_NAME AS column_name,
-                   rc.DELETE_RULE AS delete_rule
-            FROM information_schema.REFERENTIAL_CONSTRAINTS rc
-            INNER JOIN information_schema.KEY_COLUMN_USAGE kcu
-                ON kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
-               AND kcu.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA
-            WHERE rc.CONSTRAINT_SCHEMA = DATABASE()
+            SELECT kcu.table_name AS table_name,
+                   kcu.column_name AS column_name,
+                   rc.delete_rule AS delete_rule
+            FROM information_schema.referential_constraints rc
+            INNER JOIN information_schema.key_column_usage kcu
+                ON kcu.constraint_name = rc.constraint_name
+               AND kcu.constraint_schema = rc.constraint_schema
+            WHERE rc.constraint_schema = ?
               AND (
-                  (kcu.TABLE_NAME = 'pagos' AND kcu.COLUMN_NAME = 'created_by')
-                  OR (kcu.TABLE_NAME = 'cierres_caja' AND kcu.COLUMN_NAME = 'created_by')
-                  OR (kcu.TABLE_NAME = 'juego_auditoria' AND kcu.COLUMN_NAME IN ('user_id', 'juego_id'))
+                  (kcu.table_name = 'pagos' AND kcu.column_name = 'created_by')
+                  OR (kcu.table_name = 'cierres_caja' AND kcu.column_name = 'created_by')
+                  OR (kcu.table_name = 'juego_auditoria' AND kcu.column_name IN ('user_id', 'juego_id'))
               )
-            SQL);
+            SQL, [$this->esquemaActual()]);
 
         $rules = [];
 

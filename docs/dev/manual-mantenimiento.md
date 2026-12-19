@@ -49,16 +49,16 @@ Documentos complementarios del repo: `docs/dev/deploy.md` (despliegue del VPS de
 | `api` | `ghcr.io/jmxsdev/lotto-app-api:${IMAGE_TAG:-latest}` | `127.0.0.1:10000` | FrankenPHP (PHP 8.3). `env_file: .env.production`. Volumen `taquilla_releases:/app/storage/app/releases` (ruta real, `WORKDIR=/app`; persiste entre deploys). Healthcheck interno contra `/api/v1/juegos` esperando `200|401` (`docker-compose.prod.yml:52-57`). |
 | `horizon` | Misma imagen que `api`, con `RUN_HORIZON=true` | interno | Worker de colas. **No ejecuta migraciones** (ver §3). Healthcheck: `php artisan horizon:status`. |
 | `scheduler` | Misma imagen que `api`, con `RUN_SCHEDULER=true` | interno | Agenda `php artisan schedule:work` (`docker-compose.prod.yml:70-86`, `entrypoint.sh:66-69`). **No ejecuta migraciones** (ver §3). Healthcheck: `php artisan schedule:list`. |
-| `mysql` | `mysql:8.0` | `127.0.0.1:3306` | Solo loopback (túneles SSH/GUI). Datos en volumen `mysql_prod_data`. |
+| `postgres` | `postgres:16-alpine` | `127.0.0.1:5432` | Solo loopback (túneles SSH/GUI). Datos en volumen `postgres_prod_data`. La cuenta de bootstrap (`DB_BOOTSTRAP_USER`) solo crea roles; la app conecta como `lotto_app`. |
 | `redis` | `redis:7.2-alpine` | interno | AOF `everysec`; datos en `redis_prod_data`. |
 
-Volúmenes declarados (`docker-compose.prod.yml:138-143`): `mysql_prod_data`, `redis_prod_data`, `caddy_data`, `caddy_config`, `taquilla_releases`.
+Volúmenes declarados (`docker-compose.prod.yml`): `postgres_prod_data`, `redis_prod_data`, `caddy_data`, `caddy_config`, `taquilla_releases`.
 
 ### 2.2 Pipeline CI/CD (.github/workflows/ci-cd.yml)
 
 Cada push a `main` (o `workflow_dispatch`) ejecuta tres jobs en orden:
 
-1. **tests** — MySQL 8 como service, PHP 8.3, `composer install`, `vendor/bin/pint --test`, `php artisan test` (`ci-cd.yml:13-67`).
+1. **tests** — PostgreSQL 16 como service (con los roles creados por `crear_roles_de_postgres.sh`), PHP 8.3, `composer install`, `vendor/bin/pint --test`, `php artisan test` y el verificador de privilegios por rol.
 2. **build** — construye la imagen desde `backend/` y la publica en GHCR con dos tags: `ghcr.io/jmxsdev/lotto-app-api:<sha7>` y `:latest` (`ci-cd.yml:69-89`).
 3. **deploy** — solo en `refs/heads/main` y solo si existen los secrets `VPS_SSH_KEY`, `VPS_HOST`, `VPS_USER`, `VPS_PATH` (`ci-cd.yml:91-137`):
    - Guarda la imagen actual del contenedor `lotto_api_prod` (para rollback).
@@ -80,11 +80,11 @@ Alternativa manual: `./deploy.sh` en el VPS hace el mismo `pull` + `up -d` con e
 
 ```
 merge a main
-  → CI: tests (MySQL) + Pint            (ci-cd.yml, job "tests")
+  → CI: tests (PostgreSQL) + Pint       (ci-cd.yml, job "tests")
   → build y push a GHCR                 (ci-cd.yml, job "build")
   → SSH al VPS: git pull + compose pull + up -d   (ci-cd.yml, job "deploy")
   → el contenedor API arranca y su entrypoint ejecuta:
-       php artisan migrate --force
+       php artisan migrate --force --database=migraciones
   → SOLO DESPUÉS arranca FrankenPHP y empieza a servir
 ```
 
@@ -127,7 +127,7 @@ Secuencia de fallo (`ci-cd.yml:119-137`):
 
 - [ ] La migración es **aditiva** (nuevas tablas/columnas/índices) o **reversible** (`down()` correcto y probado).
 - [ ] Sin operaciones destructivas (drop/rename/cambio de tipo) sin un plan documentado en la descripción del PR.
-- [ ] Tests en verde con MySQL: `composer test` local o, mejor, dejar que el job `tests` del CI los corra (`ci-cd.yml` usa MySQL 8 como service).
+- [ ] Tests en verde contra PostgreSQL: `composer test` local (con `DB_APP_PASSWORD`, `DB_MIGRATIONS_PASSWORD` y `DB_RETENTION_PASSWORD` exportadas) o, mejor, dejar que el job `tests` del CI los corra (`ci-cd.yml` usa PostgreSQL 16 como service).
 - [ ] El código que usa el nuevo esquema va en el mismo merge (para que `migrate` + código deployen juntos).
 - [ ] Si el cambio requiere backfill de datos, va como comando de consola (`agencias:backfill` es el patrón a seguir: idempotente, con `--dry-run` y `--force`), no dentro de la migración.
 
@@ -315,14 +315,14 @@ Cada intento (exitoso o no) se registra en la tabla `logs` con acción `activaci
    - GitHub Actions secrets: `VPS_SSH_KEY`, `VPS_HOST`, `VPS_USER`, `VPS_PATH` (consumidos en `ci-cd.yml:97-110`). El push de imágenes usa el `GITHUB_TOKEN` del propio workflow.
 2. **`.env.example` debe contener solo placeholders vacíos.** Desviación conocida a corregir: `backend/.env.example:31` lleva hoy un valor concreto en `DB_PASSWORD` en lugar de un placeholder. Fix pendiente: sustituirlo por `DB_PASSWORD=` (vacío). No lo repliques en ningún otro archivo.
 3. **Excepción documentada**: `taquilla/.env.production` se commitea a propósito y contiene solo `PUBLIC_API_URL` (valor público, decisión D5 — ver comentario en `taquilla/.gitignore:20-21`).
-4. Los valores que aparecen en `.github/workflows/ci-cd.yml` para el service MySQL de **tests** (`root`/`test_secret`) son credenciales de entorno de testing efímero; no son secretos de producción.
+4. Los valores que aparecen en `.github/workflows/ci-cd.yml` para el service PostgreSQL de **tests** (`lotto_test`/`test_secret` y las contraseñas de los roles de prueba) son credenciales de entorno de testing efímero; no son secretos de producción.
 
 ### 7.2 Rotación
 
 | Secret | Dónde rotar |
 |---|---|
 | `VPS_SSH_KEY` (CI) | Generar llave nueva sin passphrase → `gh secret set VPS_SSH_KEY` → autorizar la `.pub` en `authorized_keys` del VPS. Procedimiento completo en `docs/dev/deploy.md` (Fase 1-2). |
-| Credenciales de BD (`MYSQL_ROOT_PASSWORD`, `DB_PASSWORD`) | Editar `.env.production` del VPS + recrear contenedores afectados; ojo: cambiar la password de MySQL requiere también `ALTER USER` en la BD o re-crear el volumen con backup. |
+| Credenciales de BD (`DB_BOOTSTRAP_PASSWORD`, `DB_PASSWORD`, `DB_MIGRATIONS_PASSWORD`, `DB_RETENTION_PASSWORD`) | Editar `.env.production` del VPS y re-correr `crear_roles_de_postgres.sh` (fija las contraseñas de los roles) + recrear contenedores afectados; nunca se cambia la contraseña solo en el `.env`. |
 | `SEEDER_PASSWORD` | Rotar en `.env.production` y re-ejecutar la rotación de passwords de los usuarios del seeder (ver "Pendientes conocidos" en `docs/dev/runbook-ops.md`). |
 
 ### 7.3 Protocolo si un secret aparece en un diff

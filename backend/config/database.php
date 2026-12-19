@@ -17,7 +17,24 @@ return [
     |
     */
 
-    'default' => env('DB_CONNECTION', 'sqlite'),
+    'default' => env('DB_CONNECTION', 'pgsql'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Database Roles
+    |--------------------------------------------------------------------------
+    |
+    | The three accounts the system runs with. None of them is a superuser:
+    | the application only does DML, migrations own the schema and the audit
+    | retention account is the only one allowed to delete audit rows.
+    |
+    */
+
+    'roles' => [
+        'aplicacion' => env('DB_ROLE_APP', 'lotto_app'),
+        'migraciones' => env('DB_ROLE_MIGRATIONS', 'lotto_migraciones'),
+        'retencion' => env('DB_ROLE_RETENCION', 'lotto_retencion'),
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -70,25 +87,31 @@ return [
         |----------------------------------------------------------------------
         |
         | Dedicated credentials for `audit:archive`: it needs DELETE on
-        | `audit_events`, which the application user must never have. The
-        | driver/host/port/database default to the main connection so the
-        | archive reads and writes the same database.
+        | `audit_events`, which the application account must never have. It
+        | defaults to the retention role so a fresh install never falls back
+        | to the application account.
         |
         */
 
         'audit_retention' => [
-            'driver' => 'mysql',
+            'driver' => env('DB_RETENTION_DRIVER', 'pgsql'),
+            'url' => env('DB_RETENTION_URL', env('DB_URL')),
             'host' => env('DB_RETENTION_HOST', env('DB_HOST', '127.0.0.1')),
-            'port' => env('DB_RETENTION_PORT', env('DB_PORT', '3306')),
+            'port' => env('DB_RETENTION_PORT', env('DB_PORT', '5432')),
             'database' => env('DB_RETENTION_DATABASE', env('DB_DATABASE', 'forge')),
-            'username' => env('DB_RETENTION_USERNAME', env('DB_USERNAME', 'forge')),
-            'password' => env('DB_RETENTION_PASSWORD', env('DB_PASSWORD', '')),
-            'charset' => env('DB_CHARSET', 'utf8mb4'),
-            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'username' => env('DB_RETENTION_USERNAME', env('DB_ROLE_RETENCION', 'lotto_retencion')),
+            'password' => env('DB_RETENTION_PASSWORD', ''),
+            'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            'search_path' => env('DB_SEARCH_PATH', 'public'),
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'server_options' => array_filter([
+                'lock_timeout' => env('DB_RETENTION_LOCK_TIMEOUT', env('DB_LOCK_TIMEOUT', '50000')),
+                'statement_timeout' => env('DB_RETENTION_STATEMENT_TIMEOUT', env('DB_STATEMENT_TIMEOUT', '60000')),
+            ], static fn ($valor): bool => $valor !== null && $valor !== ''),
         ],
 
         'mariadb' => [
@@ -119,6 +142,44 @@ return [
             'database' => env('DB_DATABASE', 'laravel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
+            'charset' => env('DB_CHARSET', 'utf8'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+            /*
+             * PostgreSQL waits for a row lock forever by default; MySQL capped
+             * that wait with innodb_lock_wait_timeout (50 s). These server
+             * options restore a bounded wait and add a backstop for runaway
+             * statements, so a stuck transaction fails instead of draining
+             * workers and connections. statement_timeout must stay above
+             * lock_timeout so the specific lock error is the one that surfaces.
+             */
+            'server_options' => array_filter([
+                'lock_timeout' => env('DB_LOCK_TIMEOUT', '50000'),
+                'statement_timeout' => env('DB_STATEMENT_TIMEOUT', '60000'),
+            ], static fn ($valor): bool => $valor !== null && $valor !== ''),
+        ],
+
+        /*
+        |----------------------------------------------------------------------
+        | Migrations connection
+        |----------------------------------------------------------------------
+        |
+        | Schema owner account: it is the only one allowed to create, alter and
+        | drop objects. Used explicitly by `migrate --database=migraciones` so
+        | the running application never needs DDL privileges.
+        |
+        */
+
+        'migraciones' => [
+            'driver' => 'pgsql',
+            'url' => env('DB_MIGRATIONS_URL', env('DB_URL')),
+            'host' => env('DB_MIGRATIONS_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('DB_MIGRATIONS_PORT', env('DB_PORT', '5432')),
+            'database' => env('DB_MIGRATIONS_DATABASE', env('DB_DATABASE', 'laravel')),
+            'username' => env('DB_MIGRATIONS_USERNAME', env('DB_ROLE_MIGRATIONS', 'lotto_migraciones')),
+            'password' => env('DB_MIGRATIONS_PASSWORD', ''),
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,

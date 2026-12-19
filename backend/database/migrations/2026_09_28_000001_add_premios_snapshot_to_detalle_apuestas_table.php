@@ -16,7 +16,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('detalle_apuestas', function (Blueprint $table) {
-            $table->json('premios_snapshot')->nullable()->after('premio_ganado_usd');
+            $table->jsonb('premios_snapshot')->nullable()->after('premio_ganado_usd');
         });
     }
 

@@ -13,7 +13,7 @@ return new class extends Migration
             $table->foreignId('juego_id')->constrained('juegos')->onDelete('cascade');
             $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
             $table->string('accion'); // activar, desactivar, actualizar
-            $table->json('cambios')->nullable(); // antes/después
+            $table->jsonb('cambios')->nullable(); // antes/después
             $table->timestamps();
         });
     }

@@ -20,15 +20,21 @@ use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Tests\Concerns\ConsultasDeBloqueo;
 use Tests\TestCase;
 
 /**
- * Probe durable (S10): el lock de mantenimiento debe preceder a cualquier
- * lectura de cadena dentro de la transacción de venta/anulación. Bajo
- * REPEATABLE READ una lectura previa fija el snapshot y el move no se ve.
+ * Probe de orden de bloqueos: el lock de mantenimiento debe preceder a
+ * cualquier lectura de cadena dentro de la transacción de venta/anulación.
+ *
+ * La regla es de orden de sentencias —el lock puro de la banca va primero y
+ * después se recalcula la cadena—, no de snapshot: vale igual bajo REPEATABLE
+ * READ (MySQL) que bajo Read Committed (PostgreSQL), donde una lectura previa
+ * no fija snapshot pero sí puede devolver la cadena vieja.
  */
 final class R4MovimientoLockOrderTest extends TestCase
 {
+    use ConsultasDeBloqueo;
     use RefreshDatabase;
 
     private array $queries = [];
@@ -98,11 +104,12 @@ final class R4MovimientoLockOrderTest extends TestCase
         $primera = $this->queries[$this->begins[0]] ?? '';
 
         // B1: la primera sentencia debe ser el lock PURO de la banca (sin
-        // joins). Un join lee grupos/taquillas bajo el snapshot pre-move y la
-        // venta commitea a ancestros viejos aunque espere el lock.
-        $this->assertMatchesRegularExpression('/^select .* from `bancas`/', $primera);
+        // joins). Un join lee grupos/taquillas antes del lock y la venta
+        // commitea a ancestros viejos aunque espere el lock.
+        $this->assertStringStartsWith('select', $primera);
+        $this->assertTrue($this->consultaLeeTabla($primera, 'bancas'), "El lock debe leer la banca; se leyó: {$primera}");
         $this->assertStringNotContainsString('join', $primera, "El lock de banca debe ser puro (sin joins); se leyó: {$primera}");
-        $this->assertMatchesRegularExpression('/for share|lock in share mode/', $primera);
+        $this->assertTrue($this->consultaTomaLockDeFila($primera), "El lock de banca debe ser de fila; se leyó: {$primera}");
     }
 
     public function test_anulacion_bloquea_banca_antes_de_apuesta(): void
@@ -118,10 +125,10 @@ final class R4MovimientoLockOrderTest extends TestCase
         $banca = null;
         $apuesta = null;
         foreach ($this->queries as $i => $sql) {
-            if ($banca === null && str_contains($sql, 'from `bancas`') && preg_match('/for update|for share|lock in share mode/', $sql)) {
+            if ($banca === null && $this->consultaLeeTabla($sql, 'bancas') && $this->consultaTomaLockDeFila($sql)) {
                 $banca = $i;
             }
-            if ($apuesta === null && str_contains($sql, 'from `apuestas`') && str_contains($sql, 'for update')) {
+            if ($apuesta === null && $this->consultaLeeTabla($sql, 'apuestas') && $this->consultaTomaLockExclusivo($sql)) {
                 $apuesta = $i;
             }
         }

@@ -15,10 +15,11 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\JuegoAnimalitosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\ConsultasDeBloqueo;
 use Tests\TestCase;
 
 /**
- * WU2 — el egreso es el UNICO tipo que muta estado, premio y ticket, y lo hace
+ * El egreso es el UNICO tipo que muta estado, premio y ticket, y lo hace
  * en una transaccion con `for update` sobre la apuesta.
  *
  * Cobertura del contrato `pagos`:
@@ -31,6 +32,7 @@ use Tests\TestCase;
  */
 class PagoEgresoUnicoMutanteTest extends TestCase
 {
+    use ConsultasDeBloqueo;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -203,8 +205,8 @@ class PagoEgresoUnicoMutanteTest extends TestCase
             $normalizada = strtolower($sql);
 
             return str_contains($normalizada, 'select')
-                && str_contains($normalizada, '`apuestas`')
-                && str_contains($normalizada, 'for update');
+                && $this->consultaLeeTabla($normalizada, 'apuestas')
+                && $this->consultaTomaLockExclusivo($normalizada);
         });
 
         $this->assertTrue(

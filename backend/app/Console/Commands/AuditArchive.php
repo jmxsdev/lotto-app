@@ -9,6 +9,7 @@ use App\Audit\AuditRecorder;
 use Carbon\CarbonImmutable;
 use DateTimeZone;
 use Illuminate\Console\Command;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,9 @@ final class AuditArchive extends Command
     protected $description = 'Archiva eventos de auditoría antiguos en NDJSON.gz con checksum y manifest (dry-run por defecto)';
 
     private const DATE_ONLY = '/^\d{4}-\d{2}-\d{2}$/';
+
+    /** Filas ya purgadas de la tabla hot en la corrida actual. */
+    private int $eventosPurgados = 0;
 
     public function handle(): int
     {
@@ -154,7 +158,25 @@ final class AuditArchive extends Command
         try {
             $deleted = $this->deleteArchived($from, $to, $cutoff, $chunk);
         } catch (Throwable $exception) {
-            $this->error('El archivo se escribió, pero falló el borrado hot: '.$exception->getMessage());
+            $purgados = $this->eventosPurgados;
+
+            if ($purgados === 0) {
+                // Sin ninguna fila borrada el archivo sería un huérfano: las
+                // mismas filas siguen en la tabla hot y la próxima corrida
+                // volvería a escribirlas en otro archivo.
+                Storage::disk($disk)->delete([
+                    $relative,
+                    $relative.'.sha256',
+                    $relative.'.manifest.json',
+                ]);
+            }
+
+            $this->error(sprintf(
+                'El archivo se escribió, pero falló el borrado hot tras purgar %d de %d eventos: %s',
+                $purgados,
+                $count,
+                $exception->getMessage(),
+            ));
 
             return self::FAILURE;
         }
@@ -221,37 +243,67 @@ final class AuditArchive extends Command
         return $data;
     }
 
+    /**
+     * Borra los eventos ya archivados, un lote por transacción.
+     *
+     * Cada lote es su propia transacción: si el lote N falla, los lotes
+     * anteriores quedan confirmados (progreso real, no una reversión total) y
+     * la espera de bloqueo de cada lote está acotada por los timeouts de la
+     * conexión de retención. El bypass de retención vale solo dentro de la
+     * transacción del lote.
+     */
     private function deleteArchived(?CarbonImmutable $from, ?CarbonImmutable $to, CarbonImmutable $cutoff, int $chunk): int
     {
         $connectionName = (string) config('audit.retention.connection', config('database.default'));
         $connection = DB::connection($connectionName);
-        $usesSessionFlag = $connection->getDriverName() === 'mysql';
 
-        if ($usesSessionFlag) {
+        $this->eventosPurgados = 0;
+
+        $connection->table('audit_events')
+            ->where('occurred_at', '<', $cutoff->format('Y-m-d H:i:s'))
+            ->when($from !== null, fn ($query) => $query->where('occurred_at', '>=', $from->format('Y-m-d H:i:s')))
+            ->when($to !== null, fn ($query) => $query->where('occurred_at', '<=', $to->format('Y-m-d H:i:s')))
+            ->chunkById($chunk, function (Collection $rows) use ($connection): void {
+                $ids = $rows->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+
+                if ($ids === []) {
+                    return;
+                }
+
+                $this->eventosPurgados += $this->borrarLote($connection, $ids);
+            });
+
+        return $this->eventosPurgados;
+    }
+
+    /**
+     * @param  array<int, int>  $ids
+     */
+    private function borrarLote(Connection $connection, array $ids): int
+    {
+        $driver = $connection->getDriverName();
+
+        if ($driver === 'pgsql') {
+            return (int) $connection->transaction(function () use ($connection, $ids): int {
+                $connection->statement("SET LOCAL audit.retention = 'on'");
+
+                return $connection->table('audit_events')->whereIn('id', $ids)->delete();
+            });
+        }
+
+        $usaVariableDeSesion = $driver === 'mysql';
+
+        if ($usaVariableDeSesion) {
             $connection->statement('SET @audit_retention = 1');
         }
 
-        $deleted = 0;
-
         try {
-            $connection->table('audit_events')
-                ->where('occurred_at', '<', $cutoff->format('Y-m-d H:i:s'))
-                ->when($from !== null, fn ($query) => $query->where('occurred_at', '>=', $from->format('Y-m-d H:i:s')))
-                ->when($to !== null, fn ($query) => $query->where('occurred_at', '<=', $to->format('Y-m-d H:i:s')))
-                ->chunkById($chunk, function (Collection $rows) use ($connection, &$deleted): void {
-                    $ids = $rows->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-
-                    if ($ids !== []) {
-                        $deleted += $connection->table('audit_events')->whereIn('id', $ids)->delete();
-                    }
-                });
+            return (int) $connection->table('audit_events')->whereIn('id', $ids)->delete();
         } finally {
-            if ($usesSessionFlag) {
+            if ($usaVariableDeSesion) {
                 $connection->statement('SET @audit_retention = 0');
             }
         }
-
-        return $deleted;
     }
 
     private function manifestJson(string $filename, string $sha256, int $count, ?CarbonImmutable $from, CarbonImmutable $to, int $months): string
