@@ -79,6 +79,57 @@ import Icon from '../components/ui/Icon.astro';
     </section>
   </div>
 
+  <!-- Modal de corrección de un cierre ya emitido (PUT /cierre/{id}/corregir) -->
+  <div id="corregir-overlay" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="corregir-titulo">
+    <div class="modal-dialog corregir-dialog">
+      <h3 class="corregir-titulo" id="corregir-titulo">Corregir cierre</h3>
+      <p class="corregir-guia" id="corregir-guia">Ingrese la clave y el motivo para corregir el cierre.</p>
+      <form id="corregir-form" novalidate>
+        <div class="corregir-fila">
+          <label for="corregir-clave">Clave (PIN)</label>
+          <input type="password" id="corregir-clave" name="clave_cierre" inputmode="numeric" minlength="4" maxlength="8" pattern="\d{4,8}" autocomplete="off" required />
+          <small>PIN numérico de 4 a 8 dígitos de la entidad o de su ancestro más cercano.</small>
+        </div>
+        <div class="corregir-fila">
+          <label for="corregir-motivo">Motivo</label>
+          <select id="corregir-motivo" name="reason_code" required>
+            <option value="" disabled selected>Seleccione un motivo...</option>
+            <option value="duplicate_account">Cuenta duplicada</option>
+            <option value="employee_offboarding">Retiro de empleado</option>
+            <option value="fraud_suspicion">Sospecha de fraude</option>
+            <option value="data_correction">Corrección de datos</option>
+            <option value="business_decision">Decisión de negocio</option>
+            <option value="security_incident">Incidente de seguridad</option>
+            <option value="operational_error">Error operativo</option>
+            <option value="other">Otro (describir)</option>
+            <option value="unspecified">Sin especificar</option>
+          </select>
+        </div>
+        <div class="corregir-fila">
+          <label for="corregir-texto">Detalle del motivo (opcional)</label>
+          <textarea id="corregir-texto" name="reason_text" maxlength="500" rows="3"></textarea>
+          <small id="corregir-contador" aria-live="polite">0/500</small>
+        </div>
+        <div class="corregir-arqueo">
+          <div class="corregir-fila">
+            <label for="corregir-arqueo-bs">Arqueo en Bs (opcional)</label>
+            <input type="number" id="corregir-arqueo-bs" min="0" step="0.01" inputmode="decimal" />
+          </div>
+          <div class="corregir-fila">
+            <label for="corregir-arqueo-usd">Arqueo en USD (opcional)</label>
+            <input type="number" id="corregir-arqueo-usd" min="0" step="0.01" inputmode="decimal" />
+          </div>
+        </div>
+        <p class="corregir-nota">Si deja el arqueo vacío se conserva el valor actual del cierre.</p>
+        <div class="corregir-error" id="corregir-error" role="alert"></div>
+        <div class="modal-buttons">
+          <button type="button" class="modal-btn modal-btn-secondary" id="corregir-cancelar">Cancelar</button>
+          <button type="submit" class="modal-btn modal-btn-primary" id="corregir-confirmar">Confirmar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <style is:global>
     .cierre-page { max-width: 1200px; margin: 0 auto; }
     .page-title { font-size: 28px; font-weight: 700; color: #333; margin-bottom: 24px; display: flex; align-items: center; gap: 8px; }
@@ -293,6 +344,54 @@ import Icon from '../components/ui/Icon.astro';
     .page-btn { padding: 8px 14px; border: 1px solid #ddd; background: white; border-radius: 6px; cursor: pointer; font-size: 14px; }
     .page-btn.active { background: #667eea; color: white; border-color: #667eea; }
     .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    #corregir-overlay { display: none; }
+    #corregir-overlay.abierto { display: flex; }
+    #corregir-overlay .corregir-dialog {
+      max-width: 480px;
+      width: 92%;
+      max-height: 90vh;
+      overflow-y: auto;
+      text-align: left;
+    }
+    .corregir-titulo { font-size: 17px; font-weight: 700; color: #333; margin-bottom: 6px; }
+    .corregir-guia { font-size: 13px; color: #555; margin-bottom: 12px; line-height: 1.5; }
+    .corregir-fila { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+    .corregir-fila label { font-size: 13px; font-weight: 600; color: #555; }
+    .corregir-fila input,
+    .corregir-fila select,
+    .corregir-fila textarea {
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: 8px 10px;
+      border: 2px solid #ddd;
+      border-radius: 6px;
+      font-size: 14px;
+      font-family: inherit;
+      color: #333;
+      background: #fff;
+    }
+    .corregir-fila textarea { resize: vertical; }
+    .corregir-fila input:focus,
+    .corregir-fila select:focus,
+    .corregir-fila textarea:focus { border-color: #667eea; outline: none; }
+    .corregir-fila small { font-size: 12px; color: #94a3b8; }
+    .corregir-arqueo { display: flex; gap: 12px; flex-wrap: wrap; }
+    .corregir-arqueo .corregir-fila { flex: 1; min-width: 150px; }
+    .corregir-nota { font-size: 12px; color: #666; margin: 0 0 10px; }
+    .corregir-error {
+      display: none;
+      margin: 8px 0;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #dc2626;
+      background: #fef2f2;
+    }
+    .corregir-error.visible { display: block; }
+    .btn-corregir { color: #667eea; border-color: #667eea; }
+    .btn-corregir:hover { background: #eef0fd; }
   </style>
 
   <script>
@@ -616,6 +715,7 @@ import Icon from '../components/ui/Icon.astro';
             <span class="badge ${badgeClass(c.faltante_sobrante_bs)}">${badgeText(c.faltante_sobrante_bs)}</span>
             <div class="cierre-actions">
               <button class="btn-action btn-print" data-action="print" data-id="${c.id}">${icono('printer')} Imprimir</button>
+              <button class="btn-action btn-corregir" data-action="corregir" data-id="${c.id}">${icono('pencil')} Corregir</button>
             </div>
           </div>
           <div class="cierre-detail" data-detail="${c.id}">${cierreDetailHtml(c)}</div>
@@ -665,6 +765,145 @@ import Icon from '../components/ui/Icon.astro';
         await imprimirCierre(cierre);
       } catch (e) {
         showError(e, 'Error al cargar el cierre para imprimir.');
+      }
+    }
+
+    // --- Corrección de un cierre ya emitido (PUT /cierre/{id}/corregir) ---
+    // El POST normal de cierre no pide clave ni motivo: esto solo aplica a la corrección.
+    const TEXTO_MOTIVO_MAX = 500;
+    let cierreEnCorreccion = null;
+    let correccionEnviando = false;
+    let focoPrevioCorreccion = null;
+
+    function mostrarErrorCorreccion(mensaje) {
+      const el = document.getElementById('corregir-error');
+      if (!el) return;
+      el.textContent = mensaje || '';
+      el.classList.toggle('visible', !!mensaje);
+    }
+
+    function actualizarContadorCorreccion() {
+      const texto = document.getElementById('corregir-texto');
+      const contador = document.getElementById('corregir-contador');
+      if (texto && contador) contador.textContent = `${texto.value.length}/${TEXTO_MOTIVO_MAX}`;
+    }
+
+    function abrirCorreccion(id, origen) {
+      const overlay = document.getElementById('corregir-overlay');
+      if (!overlay) return;
+      cierreEnCorreccion = { id };
+      focoPrevioCorreccion = origen instanceof HTMLElement ? origen : null;
+      document.getElementById('corregir-form')?.reset();
+
+      const cierre = historialCache.find((c) => Number(c.id) === Number(id));
+      const guia = document.getElementById('corregir-guia');
+      if (guia) {
+        guia.textContent = cierre
+          ? `Cierre del ${fmtFecha(cierre.fecha_fin)} · ${cierre.taquilla?.nombre || 'Taquilla #' + cierre.taquilla_id}`
+          : 'Ingrese la clave y el motivo para corregir el cierre.';
+      }
+      // El placeholder muestra el arqueo vigente: vacío lo conserva, con valor lo reemplaza.
+      const bs = document.getElementById('corregir-arqueo-bs');
+      const usd = document.getElementById('corregir-arqueo-usd');
+      if (bs) bs.placeholder = cierre && !esNulo(cierre.arqueo_efectivo_bs) ? 'Actual: ' + fmtMoney(cierre.arqueo_efectivo_bs) : 'Sin arqueo';
+      if (usd) usd.placeholder = cierre && !esNulo(cierre.arqueo_efectivo_usd) ? 'Actual: ' + fmtMoney(cierre.arqueo_efectivo_usd) : 'Sin arqueo';
+
+      actualizarContadorCorreccion();
+      mostrarErrorCorreccion('');
+      overlay.classList.add('abierto');
+      document.getElementById('corregir-clave')?.focus();
+    }
+
+    function cerrarCorreccion() {
+      document.getElementById('corregir-overlay')?.classList.remove('abierto');
+      cierreEnCorreccion = null;
+      correccionEnviando = false;
+      if (focoPrevioCorreccion && focoPrevioCorreccion.isConnected) focoPrevioCorreccion.focus();
+      focoPrevioCorreccion = null;
+    }
+
+    // 422/423/403 se muestran dentro del modal con el mensaje del backend; el resto
+    // (red, timeout, rate-limited) sigue el modal de error de la página.
+    function mensajeErrorCorreccion(e, fallback) {
+      if (!(e instanceof ApiError)) return null;
+      const payload = (e.payload && typeof e.payload === 'object' && !Array.isArray(e.payload)) ? e.payload : null;
+      const delBackend = payload && typeof payload.message === 'string' && payload.message ? payload.message : '';
+      if (e.status === 423) {
+        let mensaje = delBackend || e.message || fallback;
+        const bloqueadaHasta = payload && typeof payload.bloqueada_hasta === 'string' ? payload.bloqueada_hasta : '';
+        if (bloqueadaHasta) mensaje += ' Bloqueada hasta: ' + fmtFecha(bloqueadaHasta);
+        return mensaje;
+      }
+      if (e.status === 422) return delBackend || httpErrorMsg(e, fallback);
+      if (e.status === 403) return delBackend || e.message || fallback;
+      return null;
+    }
+
+    async function confirmarCorreccion(event) {
+      event.preventDefault();
+      if (correccionEnviando || !cierreEnCorreccion) return;
+
+      const claveEl = document.getElementById('corregir-clave');
+      const motivoEl = document.getElementById('corregir-motivo');
+      const textoEl = document.getElementById('corregir-texto');
+      const bsEl = document.getElementById('corregir-arqueo-bs');
+      const usdEl = document.getElementById('corregir-arqueo-usd');
+      const btn = document.getElementById('corregir-confirmar');
+      if (!claveEl || !motivoEl || !textoEl || !bsEl || !usdEl || !btn) return;
+
+      const clave = claveEl.value.trim();
+      if (!/^\d{4,8}$/.test(clave)) {
+        mostrarErrorCorreccion('Ingrese un PIN numérico de 4 a 8 dígitos.');
+        claveEl.focus();
+        return;
+      }
+      const motivo = motivoEl.value;
+      if (!motivo) {
+        mostrarErrorCorreccion('Seleccione un motivo.');
+        motivoEl.focus();
+        return;
+      }
+      const texto = textoEl.value.trim();
+      if (texto.length > TEXTO_MOTIVO_MAX) {
+        mostrarErrorCorreccion(`El detalle del motivo no puede superar ${TEXTO_MOTIVO_MAX} caracteres.`);
+        textoEl.focus();
+        return;
+      }
+
+      const body = { clave_cierre: clave, reason_code: motivo };
+      if (texto) body.reason_text = texto;
+      for (const [el, campo] of [[bsEl, 'arqueo_efectivo_bs'], [usdEl, 'arqueo_efectivo_usd']]) {
+        const raw = el.value.trim();
+        // Vacío = no enviar el campo: el backend conserva el arqueo actual.
+        if (raw === '') continue;
+        const valor = Number(raw);
+        if (!Number.isFinite(valor) || valor < 0) {
+          mostrarErrorCorreccion('El arqueo debe ser un número mayor o igual a 0.');
+          el.focus();
+          return;
+        }
+        body[campo] = valor;
+      }
+
+      const id = cierreEnCorreccion.id;
+      correccionEnviando = true;
+      btn.disabled = true;
+      mostrarErrorCorreccion('');
+      try {
+        await apiFetch('/cierre/' + id + '/corregir', { method: 'PUT', body });
+        cerrarCorreccion();
+        await Promise.all([loadPreview(), loadHistorial(histPage)]);
+        await window.showModal({ message: 'Cierre corregido correctamente.', type: 'success' });
+      } catch (e) {
+        const mensaje = mensajeErrorCorreccion(e, 'No se pudo corregir el cierre.');
+        if (mensaje) {
+          mostrarErrorCorreccion(mensaje);
+        } else {
+          showError(e, 'No se pudo corregir el cierre.');
+        }
+      } finally {
+        correccionEnviando = false;
+        btn.disabled = false;
       }
     }
 
@@ -803,11 +1042,27 @@ import Icon from '../components/ui/Icon.astro';
     document.getElementById('btn-refresh-resultado').addEventListener('click', refrescarResultado);
     document.getElementById('btn-reporte-rango').addEventListener('click', cargarReporteRango);
     document.getElementById('btn-print-reporte').addEventListener('click', imprimirReporte);
+    document.getElementById('corregir-form')?.addEventListener('submit', confirmarCorreccion);
+    document.getElementById('corregir-cancelar')?.addEventListener('click', cerrarCorreccion);
+    document.getElementById('corregir-texto')?.addEventListener('input', actualizarContadorCorreccion);
+    document.getElementById('corregir-overlay')?.addEventListener('click', (e) => {
+      if (e.target.id === 'corregir-overlay') cerrarCorreccion();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (document.getElementById('corregir-overlay')?.classList.contains('abierto')) cerrarCorreccion();
+    });
 
     document.addEventListener('click', (e) => {
       const printBtn = e.target.closest('[data-action="print"]');
       if (printBtn) {
         imprimirCierrePorId(Number(printBtn.dataset.id));
+        return;
+      }
+      // Antes del toggle de la fila: el botón vive dentro de [data-toggle].
+      const corregirBtn = e.target.closest('[data-action="corregir"]');
+      if (corregirBtn) {
+        abrirCorreccion(Number(corregirBtn.dataset.id), corregirBtn);
         return;
       }
       const pageBtn = e.target.closest('.page-btn[data-page]');
