@@ -38,6 +38,15 @@ import Icon from '../components/Icon.astro';
       <span id="estado-guardado" class="estado"></span>
     </div>
 
+    <div class="acciones acciones-masivo-juegos">
+      <div class="field">
+        <label for="juego-origen">Juego origen</label>
+        <select id="juego-origen"></select>
+      </div>
+      <button class="btn btn-secondary" id="btn-aplicar-todos" type="button">Aplicar a todos los juegos</button>
+      <span id="estado-masivo-juegos" class="estado"></span>
+    </div>
+
   </div>
 
   <style is:global>
@@ -52,8 +61,10 @@ import Icon from '../components/Icon.astro';
     .field.search input { width: 240px; }
     .impacto { font-size: 13px; color: #64748b; padding-bottom: 10px; }
     .acciones { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+    .acciones-masivo-juegos { align-items: flex-end; flex-wrap: wrap; }
     .btn { padding: 8px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
     .btn-primary { background: #3b82f6; color: #fff; } .btn-primary:hover { background: #2563eb; }
+    .btn-secondary { background: #e2e8f0; color: #333; } .btn-secondary:hover { background: #cbd5e1; }
     .btn:disabled { opacity: 0.5; cursor: default; }
     .estado { font-size: 13px; color: #16a34a; }
     .loading { text-align: center; padding: 40px; color: #666; }
@@ -97,6 +108,7 @@ import Icon from '../components/Icon.astro';
       type NivelAlcance,
     } from '../utils/limites-alcance.ts';
     import { alcanceCoincide, crearCargaDeAlcance, type AlcanceSeleccionado } from '../utils/limites-carga.ts';
+    import { construirPlanDeMasivoPorJuegos } from '../utils/limites-masivo-juegos.ts';
 
     const user = getStoredUser();
     const rol = user?.role;
@@ -106,8 +118,10 @@ import Icon from '../components/Icon.astro';
     const impacto = document.getElementById('impacto') as HTMLElement;
     const btnGuardar = document.getElementById('btn-guardar') as HTMLButtonElement;
     const estado = document.getElementById('estado-guardado') as HTMLElement;
+    const juegoOrigenSelect = document.getElementById('juego-origen') as HTMLSelectElement;
+    const btnAplicar = document.getElementById('btn-aplicar-todos') as HTMLButtonElement;
+    const estadoMasivo = document.getElementById('estado-masivo-juegos') as HTMLElement;
     let contenedor = document.getElementById('tabla-container') as HTMLElement;
-    const acciones = document.querySelector<HTMLElement>('.acciones');
 
     /** Descarta la respuesta de cualquier carga que ya no sea la vigente. */
     const carga = crearCargaDeAlcance();
@@ -121,13 +135,16 @@ import Icon from '../components/Icon.astro';
     let alcanceRenderizado: AlcanceSeleccionado | null = null;
     let reasonPendiente: { reason_code: string; reason_text: string } | null = null;
     let cargando = false;
+    let juegosOrigen: { id: number; name: string }[] = [];
 
     function alcanceSeleccionado(): AlcanceSeleccionado {
       return { nivel: nivelActual, entidad: entidadActual };
     }
 
     function mostrarAcciones(visible: boolean) {
-      if (acciones) acciones.style.display = visible ? '' : 'none';
+      document.querySelectorAll<HTMLElement>('.acciones').forEach((bloque) => {
+        bloque.style.display = visible ? '' : 'none';
+      });
     }
 
     function actualizarControles() {
@@ -136,8 +153,34 @@ import Icon from '../components/Icon.astro';
 
       mostrarAcciones(puedeEditar);
       btnGuardar.disabled = cargando || !puedeEditar || alcanceVacio;
+      btnAplicar.disabled = cargando || !puedeEditar || alcanceVacio || juegosOrigen.length === 0;
+      juegoOrigenSelect.disabled = cargando || juegosOrigen.length === 0;
       nivelSelect.disabled = cargando;
       entidadSelect.disabled = cargando || entidadesDelNivel.length === 0;
+    }
+
+    /**
+     * Opciones del juego origen. Solo se pintan si la carga que las trae sigue
+     * siendo la del alcance seleccionado: una tabla superada nunca pisa la
+     * vigente.
+     */
+    function pintarOpcionesDeJuegoOrigen(
+      juegos: { id: number; name: string }[] | undefined,
+      alcanceDeLaCarga: AlcanceSeleccionado,
+    ) {
+      if (!alcanceCoincide(alcanceDeLaCarga, alcanceSeleccionado())) return;
+
+      const seleccionPrevia = juegoOrigenSelect.value;
+      juegosOrigen = juegos ?? [];
+      juegoOrigenSelect.innerHTML = juegosOrigen
+        .map((juego) => `<option value="${esc(String(juego.id))}">${esc(juego.name)}</option>`)
+        .join('');
+
+      if (juegosOrigen.some((juego) => String(juego.id) === seleccionPrevia)) {
+        juegoOrigenSelect.value = seleccionPrevia;
+      }
+
+      actualizarControles();
     }
 
     /** Matriz de todas las entidades del nivel, resumida en juego × moneda. */
@@ -182,7 +225,9 @@ import Icon from '../components/Icon.astro';
       const puedeEditar = puedeEscribirLimites(rol, tipo);
 
       alcanceRenderizado = { nivel, entidad };
+      const alcanceDeLaCarga: AlcanceSeleccionado = { nivel, entidad };
       estado.textContent = '';
+      estadoMasivo.textContent = '';
 
       if (esMasivo) {
         let pendientes = datosMasivosPrevios;
@@ -199,9 +244,12 @@ import Icon from '../components/Icon.astro';
             if (pendientes) {
               const datos = pendientes;
               pendientes = null;
+              pintarOpcionesDeJuegoOrigen(datos.juegos, alcanceDeLaCarga);
               return datos;
             }
-            return cargarDatosMasivos(nivel);
+            const datos = await cargarDatosMasivos(nivel);
+            pintarOpcionesDeJuegoOrigen(datos.juegos, alcanceDeLaCarga);
+            return datos;
           },
           guardar: async (payload) => {
             if (!alcanceCoincide(alcanceRenderizado, alcanceSeleccionado())) {
@@ -225,7 +273,11 @@ import Icon from '../components/Icon.astro';
           filasPorPagina: 15,
           puedeEditar,
           eliminar: (idLimite: number, reason) => apiFetch('DELETE', withReasonQuery('/limites/' + idLimite, reason)),
-          cargarDatos: () => cargarDatosDeEntidad(tipo, id),
+          cargarDatos: async () => {
+            const datos = await cargarDatosDeEntidad(tipo, id);
+            pintarOpcionesDeJuegoOrigen(datos.juegos, alcanceDeLaCarga);
+            return datos;
+          },
           guardar: async (payload) => {
             if (!alcanceCoincide(alcanceRenderizado, alcanceSeleccionado())) {
               throw new Error('El alcance cambió mientras se editaba: recargá antes de guardar.');
@@ -251,6 +303,7 @@ import Icon from '../components/Icon.astro';
       contenedor.innerHTML = '<div class="loading">Cargando límites...</div>';
       impacto.textContent = '';
       estado.textContent = '';
+      estadoMasivo.textContent = '';
       tabla = null;
       alcanceRenderizado = null;
 
@@ -269,6 +322,8 @@ import Icon from '../components/Icon.astro';
           mixtoActual = {};
           entidadActual = '';
           cargando = false;
+          juegosOrigen = [];
+          juegoOrigenSelect.innerHTML = '';
           pintarOpcionesDeEntidad();
           actualizarControles();
           contenedor.innerHTML = '<div class="loading">Error: ' + esc(error?.message ?? 'desconocido') + '</div>';
@@ -279,6 +334,8 @@ import Icon from '../components/Icon.astro';
     if (!puedeVerLimites(rol)) {
       contenedor.innerHTML = '<div class="loading">Sin acceso a la configuración de límites.</div>';
       btnGuardar.disabled = true;
+      btnAplicar.disabled = true;
+      juegoOrigenSelect.disabled = true;
       mostrarAcciones(false);
       nivelSelect.disabled = true;
       entidadSelect.disabled = true;
@@ -373,6 +430,124 @@ import Icon from '../components/Icon.astro';
         alert('Error: ' + (e?.message ?? 'desconocido'));
       } finally {
         reasonPendiente = null;
+        cargando = false;
+        actualizarControles();
+      }
+    });
+
+    /**
+     * Masivo por juegos: copia la configuración del juego origen a todos los
+     * juegos cargados, en la entidad elegida o en todas las del nivel.
+     *
+     * Solo viajan las celdas con valor del origen y cada destino recibe los
+     * campos que su tipo declara; el resto se omite y se cuenta en el resumen.
+     */
+    btnAplicar.addEventListener('click', async () => {
+      if (!tabla) return;
+
+      const origenId = Number(juegoOrigenSelect.value);
+      if (!origenId) {
+        estadoMasivo.textContent = 'Elegí el juego origen.';
+        return;
+      }
+
+      if (!alcanceCoincide(alcanceRenderizado, alcanceSeleccionado())) {
+        estadoMasivo.textContent = 'El alcance cambió: recargá antes de aplicar.';
+        return;
+      }
+
+      // La tabla que se está mostrando es la única fuente del plan.
+      const tablaDelPlan = tabla;
+      const plan = construirPlanDeMasivoPorJuegos({
+        juegos: tablaDelPlan.juegos(),
+        celdasDeOrigen: tablaDelPlan.configuracionDeJuego(origenId),
+      });
+
+      if (plan.items.length === 0) {
+        estadoMasivo.textContent = 'El juego origen no tiene celdas con valor para copiar.';
+        return;
+      }
+
+      const esMasivo = entidadActual === '';
+      const tipo = tipoDeNivel(nivelActual);
+      const destino = esMasivo
+        ? `las ${entidadesDelNivel.length} ${nivelActual}`
+        : esc(entidadesDelNivel.find((item) => String(item.id) === entidadActual)?.name ?? 'la entidad');
+
+      const detalle = [
+        `Se van a escribir ${plan.celdas} celdas en ${plan.juegosDestino.length} juegos de ${destino}.`,
+      ];
+      if (plan.camposOmitidos > 0) {
+        detalle.push(`Se omiten ${plan.camposOmitidos} campos que los tipos de juego destino no admiten.`);
+      }
+      if (plan.juegosSinEscritura.length > 0) {
+        detalle.push(`${plan.juegosSinEscritura.length} juegos quedan sin cambios: su tipo no admite ningún campo del origen.`);
+      }
+      const editadasFuera = tablaDelPlan.celdasEditadasFueraDeJuego(origenId);
+      if (editadasFuera > 0) {
+        detalle.push(`Hay ${editadasFuera} celdas editadas sin guardar fuera del juego origen: se van a descartar.`);
+      }
+      detalle.push('¿Confirmás la aplicación a todos los juegos?');
+
+      const confirmado = await showModal({ type: 'confirm', message: detalle.join('<br>') });
+      if (!confirmado) return;
+
+      if (esMasivo) {
+        const mixtas = celdasMixtasTocadas(plan.items, mixtoActual);
+        if (mixtas.length > 0) {
+          const aceptaMixtas = await showModal({
+            type: 'confirm',
+            message: `Hay ${mixtas.length} celdas con valores distintos entre las ${nivelActual}: el valor copiado va a sobrescribirlas. ¿Confirmás?`,
+          });
+          if (!aceptaMixtas) return;
+        }
+      }
+
+      const reason = await openReasonModal({
+        title: 'Aplicar límites a todos los juegos',
+        action: 'game.limits_batch_updated',
+        required: true,
+      });
+      if (!reason) return;
+
+      if (!motivoCompleto(reason)) {
+        estadoMasivo.textContent = 'La aplicación a todos los juegos exige un motivo.';
+        return;
+      }
+
+      // Guarda anti-carrera: el alcance o la tabla pudieron cambiar con los
+      // modales abiertos, y el plan confirmado ya no sería el vigente.
+      if (tabla !== tablaDelPlan || !alcanceCoincide(alcanceRenderizado, alcanceSeleccionado())) {
+        estadoMasivo.textContent = 'El alcance cambió mientras se confirmaba: recargá antes de aplicar.';
+        return;
+      }
+
+      const cuerpo = esMasivo
+        ? construirCuerpoMasivo(nivelActual, plan.items)
+        : construirCuerpoDeEntidad(tipo, Number(entidadActual), plan.items);
+
+      btnAplicar.disabled = true;
+      estadoMasivo.textContent = 'Aplicando...';
+      try {
+        await apiFetch('POST', '/limites/batch', mergeReason(cuerpo, reason));
+        if (esMasivo) {
+          await cargarNivel();
+        } else {
+          montarTabla();
+        }
+
+        const resumen = [`Configuración aplicada a ${plan.juegosDestino.length} juegos (${plan.celdas} celdas).`];
+        if (plan.camposOmitidos > 0) {
+          resumen.push(`Se omitieron ${plan.camposOmitidos} campos que los destinos no admiten.`);
+        }
+        if (plan.juegosSinEscritura.length > 0) {
+          resumen.push(`${plan.juegosSinEscritura.length} juegos quedaron sin cambios.`);
+        }
+        estadoMasivo.textContent = resumen.join(' ');
+      } catch (e: any) {
+        estadoMasivo.textContent = '';
+        alert('Error: ' + (e?.message ?? 'desconocido'));
+      } finally {
         cargando = false;
         actualizarControles();
       }

@@ -9,19 +9,24 @@
  * Semántica de guardado (present-fields-only): solo se envían las celdas que
  * el usuario modificó. Una celda vacía = no tocar. El panel nunca envía nulls
  * (limpiar/heredar se hace por DELETE por fila).
+ *
+ * Además de pintar y guardar, la tabla expone lo que el guardado masivo por
+ * juegos necesita leer: los juegos cargados con su esquema, la configuración
+ * mostrada de un juego y las ediciones pendientes ajenas a ese juego.
  */
 
 import { icono } from './iconos.ts';
 import { showModal } from './modal.ts';
 import { openReasonModal, type ReasonPayload } from './reason-modal.ts';
 import { etiquetaDeNivel } from './limites-alcance.ts';
+import {
+  columnasDeLimites,
+  type CampoLimiteEsquema,
+  type JuegoConEsquemaLimites,
+} from './limites-esquema.ts';
+import type { CeldaDeConfiguracion } from './limites-masivo-juegos.ts';
 
-export interface CampoLimiteEsquema {
-  key: string;
-  label: string;
-  type?: string | null;
-  source?: string | null;
-}
+export type { CampoLimiteEsquema };
 
 export interface DatosTablaLimites {
   juegos: {
@@ -67,38 +72,8 @@ interface Linea {
 // La participación ya no es una columna de límites: vive en el módulo de
 // participaciones y se edita en “Mi entidad > Participación”. Las columnas
 // restantes salen del `limites_schema` del tipo de juego; si el catálogo aún
-// no define schema, se mantiene la matriz mínima histórica.
-interface ColumnaLimite {
-  campo: string;
-  etiqueta: string;
-  tipo: 'decimal' | 'integer';
-}
-
-// Columnas con almacenamiento real en `juego_limites`. El schema del tipo
-// decide cuáles de estas aplican; no puede inventar columnas nuevas.
-const CAMPOS_SOPORTADOS = new Set(['limite_minimo', 'limite_maximo', 'limite_tiempo']);
-
-const COLUMNAS_FALLBACK: ColumnaLimite[] = [
-  { campo: 'limite_minimo', etiqueta: 'Mínimo', tipo: 'decimal' },
-  { campo: 'limite_maximo', etiqueta: 'Máximo', tipo: 'decimal' },
-];
-
-function columnasDe(datos: DatosTablaLimites): ColumnaLimite[] {
-  const columnas = new Map<string, ColumnaLimite>();
-
-  for (const juego of datos.juegos) {
-    for (const campo of juego.tipo?.limites_schema ?? []) {
-      if (!campo?.key || campo.source === 'participaciones' || !CAMPOS_SOPORTADOS.has(campo.key) || columnas.has(campo.key)) continue;
-      columnas.set(campo.key, {
-        campo: campo.key,
-        etiqueta: campo.label || campo.key,
-        tipo: campo.type === 'integer' ? 'integer' : 'decimal',
-      });
-    }
-  }
-
-  return columnas.size > 0 ? [...columnas.values()] : COLUMNAS_FALLBACK;
-}
+// no define schema, se mantiene la matriz mínima histórica (ver
+// `limites-esquema.ts`, que es la única fuente de esa regla).
 
 export function crearTablaLimites(opts: OpcionesTablaLimites) {
   const filasPorPagina = opts.filasPorPagina ?? 15;
@@ -170,7 +145,7 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
       return '<div class="loading">No hay juegos para mostrar.</div>';
     }
 
-    const columnas = columnasDe(datos);
+    const columnas = columnasDeLimites(datos.juegos);
 
     let html = pintarPaginacion(true);
     html += `<div class="table-wrap"><table><thead><tr><th>Juego</th><th>Moneda</th>`;
@@ -344,5 +319,49 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
     return tocadas.size > 0;
   }
 
-  return { montar, pintar, buscar, guardar, hayCambios, itemsTocados };
+  /** Juegos cargados, con el esquema de límites de su tipo. */
+  function juegos(): JuegoConEsquemaLimites[] {
+    return datos.juegos;
+  }
+
+  /**
+   * Configuración mostrada de un juego: una celda por moneda con los valores
+   * que la tabla enseña (edición pendiente o fila propia). El guardado masivo
+   * por juegos copia estas celdas; las vacías no se tocan.
+   */
+  function configuracionDeJuego(juegoId: number): CeldaDeConfiguracion[] {
+    const columnas = columnasDeLimites(datos.juegos);
+
+    return lineas
+      .filter((linea) => linea.juegoId === juegoId)
+      .map((linea) => ({
+        moneda: linea.moneda,
+        campos: Object.fromEntries(columnas.map((columna) => [columna.campo, valorInicial(linea, columna.campo)])),
+      }));
+  }
+
+  /** Celdas con ediciones pendientes que no pertenecen al juego recibido. */
+  function celdasEditadasFueraDeJuego(juegoId: number): number {
+    let total = 0;
+
+    for (const [clave, campos] of tocadas) {
+      if (Object.keys(campos).length === 0) continue;
+      const juegoDeLaClave = Number(clave.split(':').slice(-2)[0]);
+      if (juegoDeLaClave !== juegoId) total++;
+    }
+
+    return total;
+  }
+
+  return {
+    montar,
+    pintar,
+    buscar,
+    guardar,
+    hayCambios,
+    itemsTocados,
+    juegos,
+    configuracionDeJuego,
+    celdasEditadasFueraDeJuego,
+  };
 }
