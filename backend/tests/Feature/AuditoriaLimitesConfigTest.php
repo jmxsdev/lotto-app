@@ -236,7 +236,7 @@ class AuditoriaLimitesConfigTest extends TestCase
         $this->assertSame(2, $event->context['count']);
         $this->assertSame(0, $event->before['count']);
         $this->assertSame(2, $event->after['count']);
-        $this->assertCount(2, $event->after['items']);
+        $this->assertCount(2, $event->after['paginas'][0]['items']);
         $this->assertFalse($event->context['truncated']);
         $this->assertSame('business_decision', $event->reason_code);
         $this->assertSinSecretos($event);

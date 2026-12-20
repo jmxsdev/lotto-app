@@ -127,6 +127,10 @@ jobs:
         working-directory: taquilla
         run: pnpm build:printing && cd electron/main/printing && node --test
 
+      - name: Tests del panel
+        working-directory: panel
+        run: pnpm test
+
       - name: Build taquilla
         working-directory: taquilla
         run: pnpm build

@@ -36,12 +36,18 @@ use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 class JuegoController extends Controller
 {
     /**
-     * Audit summary bounds for the batch endpoint: the batch can touch
-     * hundreds of rows, so the evidence stores a bounded sample.
+     * Claves por página de evidencia del lote. La redacción de auditoría
+     * conserva hasta 100 entradas por arreglo, así que el estado anterior y
+     * posterior se reparte en páginas de ese tamaño para que ninguna clave
+     * quede fuera del `before`.
      */
-    private const BATCH_AUDIT_MAX_KEYS = 500;
+    private const AUDITORIA_CLAVES_POR_PAGINA = 100;
 
-    private const BATCH_AUDIT_SAMPLE = 20;
+    /**
+     * Páginas que la redacción de auditoría conserva antes de descartar el
+     * resto. El tope de claves que queda registrado es el producto de ambos.
+     */
+    private const AUDITORIA_PAGINAS_MAXIMAS = 100;
 
     public function __construct(
         private JuegoLimiteService $limites,
@@ -382,7 +388,7 @@ class JuegoController extends Controller
             'taquilla_id' => 'nullable|integer|exists:taquillas,id',
             'entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
             'entidad_id' => 'nullable|integer|min:1',
-            'scope' => 'nullable|in:bancas,grupos,taquillas',
+            'scope' => 'nullable|in:bancas,grupos,agencias,taquillas',
         ]);
 
         $scope = $filtros['scope'] ?? null;
@@ -735,13 +741,15 @@ class JuegoController extends Controller
         $reasonTextRaw = $request->input('reason_text');
         $reasonText = is_string($reasonTextRaw) ? $reasonTextRaw : null;
 
-        // Resumen acotado antes/después para la evidencia P1: el batch puede
-        // tocar cientos de filas, así que se guarda un conteo y una muestra,
-        // nunca el lote completo.
+        // Estado anterior y posterior completo de las claves afectadas: el
+        // batch puede tocar cientos de filas y la evidencia tiene que permitir
+        // reconstruir el estado previo para un rollback de datos.
         $resumen = $this->clavesAfectadasBatch($request->limites, $objetivos);
         $claves = $resumen['claves'];
         $totalClaves = $resumen['total'];
-        $truncado = $resumen['truncado'];
+        // La evidencia solo puede quedar incompleta si el lote supera las
+        // claves que caben en las páginas que conserva la redacción.
+        $truncado = $totalClaves > self::AUDITORIA_CLAVES_POR_PAGINA * self::AUDITORIA_PAGINAS_MAXIMAS;
 
         $juegoIds = collect($request->limites)->pluck('juego_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
         $antes = $this->resumenLimites($claves, $juegoIds);
@@ -1485,8 +1493,8 @@ class JuegoController extends Controller
 
     /**
      * Claves afectadas por un batch, derivadas de los ítems y de los
-     * objetivos expandidos. Acotada para no crecer sin control en lotes
-     * grandes (el conteo total se conserva aparte).
+     * objetivos expandidos. Se siguen TODAS: la evidencia del lote guarda el
+     * estado anterior completo para que un rollback de datos sea posible.
      *
      * @param  array<int, array<string, mixed>>  $items
      * @param  array<int, array{nivel: string, id: int}>|null  $objetivos
@@ -1517,10 +1525,6 @@ class JuegoController extends Controller
 
                 $total++;
 
-                if (count($claves) >= self::BATCH_AUDIT_MAX_KEYS) {
-                    continue;
-                }
-
                 $claves[$clave] = [
                     'juego_id' => $juegoId,
                     'entidad_tipo' => $cadena['nivel'],
@@ -1538,18 +1542,19 @@ class JuegoController extends Controller
     }
 
     /**
-     * Resumen acotado de las filas afectadas: conteo y una muestra de
-     * snapshots (nunca el lote completo).
+     * Estado completo de las filas afectadas por un batch, repartido en
+     * páginas: cada página lleva los snapshots de las claves que tenían fila y
+     * las claves que no tenían fila (revertir esas es borrar la fila que el
+     * lote creó).
      *
      * @param  array<string, array<string, mixed>>  $claves
      * @param  array<int, int>  $juegoIds
-     * @param  array<int, int>  $bancaIds
-     * @return array{count: int, items: array<int, array<string, mixed>>}
+     * @return array{count: int, total: int, paginas: array<int, array{items: array<int, array<string, mixed>>, claves_sin_fila: array<int, array<string, mixed>>}>}
      */
     private function resumenLimites(array $claves, array $juegoIds): array
     {
         if ($claves === [] || $juegoIds === []) {
-            return ['count' => 0, 'items' => []];
+            return ['count' => 0, 'total' => 0, 'paginas' => []];
         }
 
         $porTipo = [];
@@ -1582,9 +1587,41 @@ class JuegoController extends Controller
             }
         }
 
+        $paginas = [];
+        $pagina = ['items' => [], 'claves_sin_fila' => []];
+        $enPagina = 0;
+        $conFila = 0;
+
+        foreach ($claves as $clave => $datos) {
+            if ($enPagina === self::AUDITORIA_CLAVES_POR_PAGINA) {
+                $paginas[] = $pagina;
+
+                if (count($paginas) >= self::AUDITORIA_PAGINAS_MAXIMAS) {
+                    break;
+                }
+
+                $pagina = ['items' => [], 'claves_sin_fila' => []];
+                $enPagina = 0;
+            }
+
+            if (isset($encontradas[$clave])) {
+                $pagina['items'][] = $encontradas[$clave];
+                $conFila++;
+            } else {
+                $pagina['claves_sin_fila'][] = $datos;
+            }
+
+            $enPagina++;
+        }
+
+        if ($enPagina > 0 && count($paginas) < self::AUDITORIA_PAGINAS_MAXIMAS) {
+            $paginas[] = $pagina;
+        }
+
         return [
-            'count' => count($encontradas),
-            'items' => array_slice(array_values($encontradas), 0, self::BATCH_AUDIT_SAMPLE),
+            'count' => $conFila,
+            'total' => count($claves),
+            'paginas' => $paginas,
         ];
     }
 

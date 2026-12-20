@@ -14,6 +14,7 @@
 import { icono } from './iconos.ts';
 import { showModal } from './modal.ts';
 import { openReasonModal, type ReasonPayload } from './reason-modal.ts';
+import { etiquetaDeNivel } from './limites-alcance.ts';
 
 export interface CampoLimiteEsquema {
   key: string;
@@ -203,7 +204,7 @@ export function crearTablaLimites(opts: OpcionesTablaLimites) {
       if (opts.mostrarOrigen) {
         const origen = linea.origen;
         const txt = origen
-          ? `<span class="origen-tag">hereda de ${origen.nivel === 'banca' ? 'Banca' : origen.nivel === 'grupo' ? 'Grupo' : 'Taquilla'}: ${origen.valor ? Object.values(origen.valor)[0] : 'valor'}</span>`
+          ? `<span class="origen-tag">hereda de ${etiquetaDeNivel(origen.nivel)}: ${origen.valor ? Object.values(origen.valor)[0] : 'valor'}</span>`
           : '';
         html += `<td>${txt}</td>`;
       }

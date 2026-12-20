@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "test": "node scripts/verificar-pruebas-sin-foco.mjs && node --test src/utils/*.test.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
