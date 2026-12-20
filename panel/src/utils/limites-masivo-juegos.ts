@@ -1,16 +1,22 @@
 /**
- * Masivo por juegos: copiar la configuración de un juego a todos los juegos.
+ * Masivo por juegos: lo que se escribe en la fila especial "Todos los juegos"
+ * se aplica a todos los juegos cargados.
  *
  * Semántica:
- * - del juego origen solo se copian las celdas CON VALOR; una celda vacía no
+ * - de la fila especial solo viajan las celdas CON VALOR; una celda vacía no
  *   viaja (present-fields-only, igual que el guardado de la tabla);
  * - cada juego destino recibe únicamente los campos que su tipo declara: los
  *   que no existan se omiten y se cuentan en el resumen, porque la API
  *   rechaza con 422 un campo que el tipo del juego no admite;
- * - el juego origen también es destino: así "todos los juegos" queda literal y
- *   las ediciones pendientes del origen se persisten;
- * - un juego cuyo tipo no admite ningún campo del origen queda sin escritura y
- *   se informa, en lugar de enviar un ítem vacío que la API rechazaría.
+ * - el destino es siempre el catálogo completo de juegos cargados, sin
+ *   importar el filtro ni la página que se esté mirando;
+ * - un juego cuyo tipo no admite ningún campo de la fila especial queda sin
+ *   escritura y se informa, en lugar de enviar un ítem vacío que la API
+ *   rechazaría.
+ *
+ * Cuando el operador además editó celdas individuales, `fusionarItemsDeGuardado`
+ * combina ambos conjuntos: la fila especial gana en los campos que trae con
+ * valor y el resto de las ediciones se conserva.
  */
 
 import { camposDeLimiteAdmitidos, CAMPOS_SOPORTADOS, type JuegoConEsquemaLimites } from './limites-esquema.ts';
@@ -89,3 +95,69 @@ export function construirPlanDeMasivoPorJuegos(datos: {
 
   return { items, juegosDestino, juegosSinEscritura, celdas: items.length, camposOmitidos };
 }
+
+const CLAVES_DE_CELDA = ['juego_id', 'moneda'] as const;
+
+function camposDeItem(item: Record<string, unknown>): Record<string, unknown> {
+  const campos: Record<string, unknown> = {};
+
+  for (const [clave, valor] of Object.entries(item ?? {})) {
+    if ((CLAVES_DE_CELDA as readonly string[]).includes(clave)) continue;
+    campos[clave] = valor;
+  }
+
+  return campos;
+}
+
+/**
+ * Ítems finales de un guardado que combina la fila especial "Todos los juegos"
+ * con las celdas editadas una por una.
+ *
+ * La fusión es por juego y moneda: cada celda produce un solo ítem. En los
+ * campos, la fila especial gana siempre que trae un valor (el cero cuenta como
+ * valor) y las ediciones individuales se conservan en los campos que la fila
+ * deja vacíos. El orden es determinista: primero las celdas de la fila
+ * especial, después las celdas editadas que la fila no cubre.
+ */
+export function fusionarItemsDeGuardado(datos: {
+  itemsDeTodosLosJuegos: Record<string, unknown>[];
+  itemsEditados: Record<string, unknown>[];
+}): Record<string, unknown>[] {
+  const porCelda = new Map<string, { juego_id: unknown; moneda: unknown; campos: Record<string, unknown> }>();
+
+  for (const item of datos.itemsDeTodosLosJuegos ?? []) {
+    const clave = `${item.juego_id}:${item.moneda}`;
+    const campos = camposDeItem(item);
+    const existente = porCelda.get(clave);
+
+    if (existente) {
+      Object.assign(existente.campos, campos);
+      continue;
+    }
+
+    porCelda.set(clave, { juego_id: item.juego_id, moneda: item.moneda, campos });
+  }
+
+  for (const item of datos.itemsEditados ?? []) {
+    const clave = `${item.juego_id}:${item.moneda}`;
+    const campos = camposDeItem(item);
+    const existente = porCelda.get(clave);
+
+    if (!existente) {
+      porCelda.set(clave, { juego_id: item.juego_id, moneda: item.moneda, campos });
+      continue;
+    }
+
+    for (const [campo, valor] of Object.entries(campos)) {
+      if (campo in existente.campos) continue;
+      existente.campos[campo] = valor;
+    }
+  }
+
+  return [...porCelda.values()].map((celda) => ({
+    juego_id: celda.juego_id,
+    moneda: celda.moneda,
+    ...celda.campos,
+  }));
+}
+
