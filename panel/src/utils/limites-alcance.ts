@@ -7,7 +7,8 @@
  * - qué roles ven el panel y qué roles escriben sobre cada tipo de entidad
  *   (espejo de la política de gestión de la API, que es la autoridad);
  * - qué niveles admiten guardado masivo (la API lee y escribe de forma masiva
- *   los cuatro niveles: bancas, grupos, agencias y taquillas);
+ *   los cinco niveles: masters, bancas, grupos, agencias y taquillas);
+ * - en qué nivel arranca el panel según el rol que entra;
  * - cómo se resume una matriz de alcance (varias entidades) en una matriz
  *   juego × moneda con celdas mixtas;
  * - la forma exacta de los cuerpos de guardado masivo y por entidad;
@@ -15,8 +16,8 @@
  *   celdas mixtas que se van a sobrescribir y motivo de auditoría obligatorio.
  */
 
-export type TipoEntidadLimites = 'banca' | 'grupo' | 'agencia' | 'taquilla';
-export type NivelAlcance = 'bancas' | 'grupos' | 'taquillas' | 'agencias';
+export type TipoEntidadLimites = 'master' | 'banca' | 'grupo' | 'agencia' | 'taquilla';
+export type NivelAlcance = 'masters' | 'bancas' | 'grupos' | 'agencias' | 'taquillas';
 
 export interface FilaLimite {
   id?: number;
@@ -49,23 +50,46 @@ const ROLES_CON_ACCESO = new Set(['super_master', 'system_admin', 'master', 'ban
  * Roles que pueden escribir límites sobre cada tipo de entidad, según la
  * política de gestión de la jerarquía: cada rol escribe dentro de su subárbol
  * (la banca solo su banca, el grupo solo su grupo, la agencia solo su agencia
- * y sus taquillas) y los ancestros administrativos escriben hacia abajo.
+ * y sus taquillas) y los ancestros administrativos escriben hacia abajo. El
+ * nivel master solo lo escriben el super_master, el propio master y el
+ * principal de sistema.
  */
 const ESCRITORES_POR_TIPO: Record<TipoEntidadLimites, Set<string>> = {
+  master: new Set(['super_master', 'system_admin', 'master']),
   banca: new Set(['super_master', 'system_admin', 'master', 'banca']),
   grupo: new Set(['super_master', 'system_admin', 'master', 'banca', 'grupo']),
   agencia: new Set(['super_master', 'system_admin', 'master', 'banca', 'grupo', 'agencia']),
   taquilla: new Set(['super_master', 'system_admin', 'master', 'banca', 'grupo', 'agencia']),
 };
 
-const NIVELES_MASIVOS: NivelAlcance[] = ['bancas', 'grupos', 'agencias', 'taquillas'];
+/** Niveles masivos en orden de jerarquía, de la raíz hacia las hojas. */
+const NIVELES_MASIVOS: NivelAlcance[] = ['masters', 'bancas', 'grupos', 'agencias', 'taquillas'];
 
 const TIPO_POR_NIVEL: Record<NivelAlcance, TipoEntidadLimites> = {
+  masters: 'master',
   bancas: 'banca',
   grupos: 'grupo',
   taquillas: 'taquilla',
   agencias: 'agencia',
 };
+
+/**
+ * Primer hijo del nivel de cada rol: el panel arranca mostrando el alcance
+ * masivo que el rol administra hacia abajo.
+ */
+const NIVEL_INICIAL_POR_ROL: Record<string, NivelAlcance> = {
+  super_master: 'masters',
+  master: 'bancas',
+  banca: 'grupos',
+  grupo: 'agencias',
+  agencia: 'taquillas',
+};
+
+/**
+ * Nivel de arranque sin hijo propio: el principal de sistema (y cualquier rol
+ * fuera del contrato) entra por bancas.
+ */
+const NIVEL_INICIAL_SIN_HIJO: NivelAlcance = 'bancas';
 
 const MONEDAS = ['bs', 'usd'] as const;
 
@@ -99,6 +123,27 @@ export function etiquetaDeNivel(nivel: string | null | undefined): string {
 /** Niveles que la API permite leer y guardar de forma masiva. */
 export function nivelesConGuardadoMasivo(): NivelAlcance[] {
   return [...NIVELES_MASIVOS];
+}
+
+/**
+ * Nivel en el que arranca el panel de límites.
+ *
+ * El rol que entra ve primero el alcance masivo del primer hijo de su nivel
+ * (super_master → masters, master → bancas, banca → grupos, grupo → agencias,
+ * agencia → taquillas); el principal de sistema, que no tiene hijo, arranca en
+ * bancas. Un `?scope=` válido de la URL tiene prioridad sobre ese default.
+ */
+export function nivelInicialDeLimites(
+  rol: string | null | undefined,
+  scopeDeUrl?: string | null,
+): NivelAlcance {
+  if (typeof scopeDeUrl === 'string' && NIVELES_MASIVOS.includes(scopeDeUrl as NivelAlcance)) {
+    return scopeDeUrl as NivelAlcance;
+  }
+
+  if (typeof rol !== 'string') return NIVEL_INICIAL_SIN_HIJO;
+
+  return NIVEL_INICIAL_POR_ROL[rol] ?? NIVEL_INICIAL_SIN_HIJO;
 }
 
 /** ¿El rol puede ver la configuración de límites? */

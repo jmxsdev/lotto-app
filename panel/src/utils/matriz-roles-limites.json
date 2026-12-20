@@ -1,34 +1,34 @@
 {
   "descripcion": "Matriz de roles de límites verificada contra la API: qué rol ve la configuración de límites y sobre qué tipo de entidad puede escribir. La consume el panel para habilitar controles y la prueba HTTP del backend para contrastarla contra el comportamiento real.",
-  "tipos_de_entidad": ["banca", "grupo", "agencia", "taquilla"],
+  "tipos_de_entidad": ["master", "banca", "grupo", "agencia", "taquilla"],
   "roles": {
     "super_master": {
       "ver": true,
-      "escribe": { "banca": true, "grupo": true, "agencia": true, "taquilla": true }
+      "escribe": { "master": true, "banca": true, "grupo": true, "agencia": true, "taquilla": true }
     },
     "master": {
       "ver": true,
-      "escribe": { "banca": true, "grupo": true, "agencia": true, "taquilla": true }
+      "escribe": { "master": true, "banca": true, "grupo": true, "agencia": true, "taquilla": true }
     },
     "banca": {
       "ver": true,
-      "escribe": { "banca": true, "grupo": true, "agencia": true, "taquilla": true }
+      "escribe": { "master": false, "banca": true, "grupo": true, "agencia": true, "taquilla": true }
     },
     "grupo": {
       "ver": true,
-      "escribe": { "banca": false, "grupo": true, "agencia": true, "taquilla": true }
+      "escribe": { "master": false, "banca": false, "grupo": true, "agencia": true, "taquilla": true }
     },
     "agencia": {
       "ver": true,
-      "escribe": { "banca": false, "grupo": false, "agencia": true, "taquilla": true }
+      "escribe": { "master": false, "banca": false, "grupo": false, "agencia": true, "taquilla": true }
     },
     "taquilla": {
       "ver": false,
-      "escribe": { "banca": false, "grupo": false, "agencia": false, "taquilla": false }
+      "escribe": { "master": false, "banca": false, "grupo": false, "agencia": false, "taquilla": false }
     },
     "system_admin": {
       "ver": true,
-      "escribe": { "banca": true, "grupo": true, "agencia": true, "taquilla": true }
+      "escribe": { "master": true, "banca": true, "grupo": true, "agencia": true, "taquilla": true }
     }
   }
 }

@@ -10,6 +10,7 @@ import {
   etiquetaDeNivel,
   impactoDeGuardadoMasivo,
   motivoCompleto,
+  nivelInicialDeLimites,
   nivelesConGuardadoMasivo,
   puedeEscribirLimites,
   puedeVerLimites,
@@ -61,15 +62,48 @@ test('puedeEscribirLimites: un tipo de entidad fuera de catálogo no habilita es
   assert.equal(puedeEscribirLimites(null, 'banca'), false);
 });
 
-test('nivelesConGuardadoMasivo: la API lee y escribe de forma masiva los cuatro niveles', () => {
-  assert.deepEqual(nivelesConGuardadoMasivo(), ['bancas', 'grupos', 'agencias', 'taquillas']);
+test('nivelesConGuardadoMasivo: la API lee y escribe de forma masiva los cinco niveles, en orden de jerarquía', () => {
+  assert.deepEqual(nivelesConGuardadoMasivo(), ['masters', 'bancas', 'grupos', 'agencias', 'taquillas']);
 });
 
 test('tipoDeNivel: cada nivel plural resuelve su tipo de entidad', () => {
+  assert.equal(tipoDeNivel('masters'), 'master');
   assert.equal(tipoDeNivel('bancas'), 'banca');
   assert.equal(tipoDeNivel('grupos'), 'grupo');
   assert.equal(tipoDeNivel('taquillas'), 'taquilla');
   assert.equal(tipoDeNivel('agencias'), 'agencia');
+});
+
+test('nivelInicialDeLimites: cada rol arranca en el primer hijo de su nivel', () => {
+  assert.equal(nivelInicialDeLimites('super_master'), 'masters');
+  assert.equal(nivelInicialDeLimites('master'), 'bancas');
+  assert.equal(nivelInicialDeLimites('banca'), 'grupos');
+  assert.equal(nivelInicialDeLimites('grupo'), 'agencias');
+  assert.equal(nivelInicialDeLimites('agencia'), 'taquillas');
+});
+
+test('nivelInicialDeLimites: el principal de sistema, sin hijo, arranca en bancas', () => {
+  assert.equal(nivelInicialDeLimites('system_admin'), 'bancas');
+});
+
+test('nivelInicialDeLimites: un rol fuera del contrato arranca en bancas', () => {
+  for (const rol of ['taquilla', 'operador', '', null, undefined]) {
+    assert.equal(nivelInicialDeLimites(rol), 'bancas', `el rol ${String(rol)} arranca en bancas`);
+  }
+});
+
+test('nivelInicialDeLimites: el scope de la URL manda sobre el nivel del rol', () => {
+  assert.equal(nivelInicialDeLimites('super_master', 'taquillas'), 'taquillas');
+  assert.equal(nivelInicialDeLimites('master', 'masters'), 'masters');
+  assert.equal(nivelInicialDeLimites('agencia', 'bancas'), 'bancas');
+  assert.equal(nivelInicialDeLimites('system_admin', 'grupos'), 'grupos');
+});
+
+test('nivelInicialDeLimites: un scope de URL inválido cae al nivel del rol', () => {
+  assert.equal(nivelInicialDeLimites('super_master', 'invalido'), 'masters');
+  assert.equal(nivelInicialDeLimites('banca', ''), 'grupos');
+  assert.equal(nivelInicialDeLimites('grupo', null), 'agencias');
+  assert.equal(nivelInicialDeLimites('agencia', undefined), 'taquillas');
 });
 
 test('etiquetaDeNivel: el origen heredado nombra el nivel real del ancestro', () => {

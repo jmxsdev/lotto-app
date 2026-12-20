@@ -984,11 +984,19 @@ final class AlcanceService
      * grupo, su banca y sus taquillas. Rol ausente o fuera de catálogo:
      * colección vacía (fail-closed).
      *
+     * El tipo `master` es el primer hijo del super_master y sigue el recorte
+     * del listado de masters: sin raíz (el alcance de masters no admite filtro
+     * de entidad raíz).
+     *
      * @param  array{tipo: string, id: int}|null  $raiz
-     * @return Collection<int, Banca|Grupo|Taquilla>
+     * @return Collection<int, Master|Banca|Grupo|Agencia|Taquilla>
      */
     public function entidadesVisibles(User $actor, string $tipo, ?array $raiz = null): Collection
     {
+        if ($tipo === 'master') {
+            return $this->mastersVisibles($actor);
+        }
+
         $query = match ($tipo) {
             'banca' => Banca::query(),
             'grupo' => Grupo::query(),
@@ -1088,6 +1096,46 @@ final class AlcanceService
     }
 
     /**
+     * Masters visibles para el actor en la matriz de límites.
+     *
+     * Mismo recorte que el listado de masters del panel: el principal de
+     * sistema ve los de todos los árboles, el super_master los de su árbol,
+     * el master solo su propia entidad y los roles por debajo de master no
+     * tienen este alcance (colección vacía, fail-closed).
+     *
+     * @return Collection<int, Master>
+     */
+    private function mastersVisibles(User $actor): Collection
+    {
+        if ($this->esActorDeSistema($actor)) {
+            return Master::query()->orderBy('id')->get(['id', 'name']);
+        }
+
+        if ($actor->hasRole('banca') || $actor->hasRole('grupo') || $actor->hasRole('agencia')) {
+            return collect();
+        }
+
+        if ($actor->hasRole('master')) {
+            $masterId = $actor->master_entity_id;
+
+            return $masterId === null
+                ? collect()
+                : Master::query()->whereKey($masterId)->orderBy('id')->get(['id', 'name']);
+        }
+
+        if ($actor->hasRole('super_master')) {
+            $superId = $this->superId($actor);
+
+            return $superId === null
+                ? collect()
+                : Master::query()->where('super_master_id', $superId)->orderBy('id')->get(['id', 'name']);
+        }
+
+        // Rol ausente o fuera de catálogo: fail-closed.
+        return collect();
+    }
+
+    /**
      * IDs de las entidades del tipo consultado visibles para el rol, sin
      * intersección de raíz (expansión de alcance de `JuegoController`).
      *
@@ -1102,12 +1150,39 @@ final class AlcanceService
         if ($this->esActorDeSistema($actor)) {
             // Alcance global: todas las entidades del tipo, de cualquier árbol.
             return match ($singular) {
+                'master' => Master::query()->pluck('id'),
                 'banca' => Banca::query()->pluck('id'),
                 'grupo' => Grupo::query()->pluck('id'),
                 'agencia' => Agencia::query()->pluck('id'),
                 'taquilla' => Taquilla::query()->pluck('id'),
                 default => $this->denegar('No tienes acceso a la entidad raíz del alcance.'),
             };
+        }
+
+        if ($singular === 'master') {
+            // El master solo expande su propia entidad; el super_master los
+            // masters de su árbol; los roles por debajo de master no tienen
+            // este alcance.
+            if ($actor->hasRole('banca') || $actor->hasRole('grupo') || $actor->hasRole('agencia')) {
+                $this->denegar('No tienes acceso a la entidad raíz del alcance.');
+            }
+
+            if ($actor->hasRole('master')) {
+                $masterId = $actor->master_entity_id;
+
+                return $masterId === null ? collect() : collect([(int) $masterId]);
+            }
+
+            if ($actor->hasRole('super_master')) {
+                $superId = $this->superId($actor);
+
+                return $superId === null
+                    ? collect()
+                    : Master::query()->where('super_master_id', $superId)->pluck('id');
+            }
+
+            // Rol ausente o fuera de catálogo: fail-closed (REQ-4).
+            $this->denegar('No tienes acceso a la entidad raíz del alcance.');
         }
 
         if ($singular === 'banca') {

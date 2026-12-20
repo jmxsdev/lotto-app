@@ -13,10 +13,11 @@ import Icon from '../components/Icon.astro';
       <div class="field">
         <label for="filtro-alcance">Nivel</label>
         <select id="filtro-alcance">
+          <option value="masters">Masters</option>
           <option value="bancas">Bancas</option>
           <option value="grupos">Grupos</option>
-          <option value="taquillas">Taquillas</option>
           <option value="agencias">Agencias</option>
+          <option value="taquillas">Taquillas</option>
         </select>
       </div>
       <div class="field">
@@ -89,15 +90,13 @@ import Icon from '../components/Icon.astro';
       construirCuerpoMasivo,
       impactoDeGuardadoMasivo,
       motivoCompleto,
-      nivelesConGuardadoMasivo,
+      nivelInicialDeLimites,
       puedeEscribirLimites,
       puedeVerLimites,
       tipoDeNivel,
       type NivelAlcance,
     } from '../utils/limites-alcance.ts';
     import { alcanceCoincide, crearCargaDeAlcance, type AlcanceSeleccionado } from '../utils/limites-carga.ts';
-
-    const NIVELES: NivelAlcance[] = nivelesConGuardadoMasivo();
 
     const user = getStoredUser();
     const rol = user?.role;
@@ -286,10 +285,9 @@ import Icon from '../components/Icon.astro';
       busquedaInput.disabled = true;
     } else {
       const params = new URLSearchParams(window.location.search);
-      const scopeInicial = params.get('scope');
-      if (scopeInicial && NIVELES.includes(scopeInicial as NivelAlcance)) {
-        nivelActual = scopeInicial as NivelAlcance;
-      }
+      // El nivel inicial es el primer hijo del rol que entra; un ?scope=
+      // válido de la URL tiene prioridad sobre ese default.
+      nivelActual = nivelInicialDeLimites(rol, params.get('scope'));
       nivelSelect.value = nivelActual;
       cargarNivel();
     }

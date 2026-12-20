@@ -368,11 +368,11 @@ class JuegoController extends Controller
      * superior (taquilla → grupo → banca). El alcance del rol se aplica
      * primero: los filtros intersectan, nunca amplían.
      *
-     * Modo scope: GET /api/limites?scope=bancas|grupos|taquillas (XOR con
-     * los filtros de entidad) devuelve la matriz de TODAS las entidades del
-     * tipo visibles para el rol, indexada por "entidad_id:juego_id:moneda",
-     * con `mixto` para marcar juego×moneda donde las entidades difieren en
-     * si tienen fila propia. Sin origen en este modo.
+     * Modo scope: GET /api/limites?scope=masters|bancas|grupos|agencias|taquillas
+     * (XOR con los filtros de entidad) devuelve la matriz de TODAS las
+     * entidades del tipo visibles para el rol, indexada por
+     * "entidad_id:juego_id:moneda", con `mixto` para marcar juego×moneda donde
+     * las entidades difieren en si tienen fila propia. Sin origen en este modo.
      */
     public function listarLimites(Request $request)
     {
@@ -388,7 +388,7 @@ class JuegoController extends Controller
             'taquilla_id' => 'nullable|integer|exists:taquillas,id',
             'entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
             'entidad_id' => 'nullable|integer|min:1',
-            'scope' => 'nullable|in:bancas,grupos,agencias,taquillas',
+            'scope' => 'nullable|in:masters,bancas,grupos,agencias,taquillas',
         ]);
 
         $scope = $filtros['scope'] ?? null;
@@ -424,6 +424,11 @@ class JuegoController extends Controller
                 if ($scope === 'bancas') {
                     abort(422, 'El alcance de bancas no admite filtro de entidad raíz.');
                 }
+
+                if ($scope === 'masters') {
+                    abort(422, 'El alcance de masters no admite filtro de entidad raíz.');
+                }
+
                 $raiz = [
                     'tipo' => str_replace('_id', '', (string) array_key_first($entidadLegacy)),
                     'id' => (int) reset($entidadLegacy),
@@ -669,7 +674,7 @@ class JuegoController extends Controller
 
         $request->validate([
             'scope' => 'nullable|array',
-            'scope.tipo' => 'required_with:scope|in:super_master,master,banca,grupo,agencia,taquilla,bancas,grupos,agencias,taquillas',
+            'scope.tipo' => 'required_with:scope|in:super_master,master,banca,grupo,agencia,taquilla,masters,bancas,grupos,agencias,taquillas',
             'scope.id' => 'nullable|integer|min:1',
             'limites' => 'required|array|min:1',
             'limites.*.juego_id' => 'required|exists:juegos,id',
@@ -697,7 +702,14 @@ class JuegoController extends Controller
             //   taquillas+id(grupo) → taquillas de ese grupo
             // Modo scope con raíz singular (banca/grupo/taquilla + id): fan-out
             // de esa entidad hacia sus descendientes (banca → grupos+taquillas).
-            if (in_array($scope['tipo'], ['bancas', 'grupos', 'agencias', 'taquillas'], true)) {
+            if (in_array($scope['tipo'], ['masters', 'bancas', 'grupos', 'agencias', 'taquillas'], true)) {
+                // El nivel masters no admite raíz: sin guarda, el id se
+                // ignoraría y el alcance se ampliaría a todos los masters
+                // visibles del rol.
+                if ($scope['tipo'] === 'masters' && ! empty($scope['id'])) {
+                    abort(422, 'El alcance de masters no admite filtro de entidad raíz.');
+                }
+
                 $objetivos = $this->expandirTipoAlcance($user, $scope['tipo'], ! empty($scope['id']) ? (int) $scope['id'] : null);
             } else {
                 if (empty($scope['id'])) {
@@ -835,11 +847,14 @@ class JuegoController extends Controller
      *   taquillas + id(banca) → taquillas de esa banca
      *   taquillas + id(grupo) → taquillas de ese grupo
      *
+     * El tipo `masters` no admite raíz: el alcance es siempre el de todos los
+     * masters visibles para el rol.
+     *
      * @return array<int, array{nivel: string, id: int}>
      */
     private function expandirTipoAlcance($user, string $tipo, ?int $raizId = null): array
     {
-        $singular = rtrim($tipo, 's'); // bancas→banca, grupos→grupo, taquillas→taquilla
+        $singular = rtrim($tipo, 's'); // masters→master, bancas→banca, grupos→grupo, taquillas→taquilla
 
         if ($raizId !== null) {
             // Intersección por raíz: primero el alcance de rol, luego la raíz.
@@ -1346,7 +1361,7 @@ class JuegoController extends Controller
      */
     private function listarLimitesPorScope($user, string $scope, ?array $raiz = null): JsonResponse
     {
-        $tipo = substr($scope, 0, -1); // bancas → banca, grupos → grupo, taquillas → taquilla
+        $tipo = substr($scope, 0, -1); // masters → master, bancas → banca, grupos → grupo, taquillas → taquilla
         $entidades = $this->entidadesVisiblesPorTipo($user, $tipo, $raiz);
         $ids = $entidades->pluck('id');
 
@@ -1639,7 +1654,7 @@ class JuegoController extends Controller
         }
 
         // Los scopes plurales son alcances masivos, no una entidad raíz.
-        if (in_array($tipo, ['bancas', 'grupos', 'agencias', 'taquillas'], true)) {
+        if (in_array($tipo, ['masters', 'bancas', 'grupos', 'agencias', 'taquillas'], true)) {
             return new AuditScope;
         }
 
