@@ -103,6 +103,23 @@ const ETIQUETA_POR_NIVEL: Record<string, string> = {
 };
 
 /**
+ * Rótulo de la opción que abarca el nivel entero (guardado masivo).
+ *
+ * El artículo concuerda con el género del sustantivo: `masters` y `grupos`
+ * son masculino; `bancas`, `agencias` y `taquillas`, femenino.
+ */
+const ROTULO_MASIVO_POR_NIVEL: Record<NivelAlcance, string> = {
+  masters: 'Todos los masters',
+  bancas: 'Todas las bancas',
+  grupos: 'Todos los grupos',
+  agencias: 'Todas las agencias',
+  taquillas: 'Todas las taquillas',
+};
+
+/** Rótulo masivo de un nivel fuera del catálogo: neutro, sin inventar género. */
+const ROTULO_MASIVO_SIN_NIVEL = 'Todas las entidades';
+
+/**
  * Claves que identifican una entidad dentro de un ítem de límite. El guardado
  * masivo las quita todas: la API rechaza el alcance con entidad en los ítems
  * y un tipo de juego con esquema no acepta claves de entidad sueltas.
@@ -118,6 +135,18 @@ export function tipoDeNivel(nivel: NivelAlcance): TipoEntidadLimites {
 export function etiquetaDeNivel(nivel: string | null | undefined): string {
   if (typeof nivel !== 'string') return 'nivel superior';
   return ETIQUETA_POR_NIVEL[nivel] ?? 'nivel superior';
+}
+
+/**
+ * Rótulo de la opción que abarca todas las entidades de un nivel.
+ *
+ * La opción del guardado masivo no puede componerse con un artículo fijo:
+ * `masters` y `grupos` son masculino, `bancas`, `agencias` y `taquillas`
+ * femenino. Un nivel fuera del catálogo cae a un rótulo neutro.
+ */
+export function rotuloMasivoDeNivel(nivel: string | null | undefined): string {
+  if (typeof nivel !== 'string') return ROTULO_MASIVO_SIN_NIVEL;
+  return ROTULO_MASIVO_POR_NIVEL[nivel as NivelAlcance] ?? ROTULO_MASIVO_SIN_NIVEL;
 }
 
 /** Niveles que la API permite leer y guardar de forma masiva. */

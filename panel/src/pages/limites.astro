@@ -102,6 +102,7 @@ import Icon from '../components/Icon.astro';
       nivelInicialDeLimites,
       puedeEscribirLimites,
       puedeVerLimites,
+      rotuloMasivoDeNivel,
       tipoDeNivel,
       type NivelAlcance,
     } from '../utils/limites-alcance.ts';
@@ -167,7 +168,7 @@ import Icon from '../components/Icon.astro';
     }
 
     function pintarOpcionesDeEntidad() {
-      const opciones: string[] = [`<option value="">Todas las ${esc(nivelActual)} (guardado masivo)</option>`];
+      const opciones: string[] = [`<option value="">${rotuloMasivoDeNivel(nivelActual)} (guardado masivo)</option>`];
       for (const entidad of entidadesDelNivel) {
         opciones.push(`<option value="${esc(String(entidad.id))}">${esc(entidad.name)}</option>`);
       }

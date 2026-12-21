@@ -14,6 +14,7 @@ import {
   nivelesConGuardadoMasivo,
   puedeEscribirLimites,
   puedeVerLimites,
+  rotuloMasivoDeNivel,
   tipoDeNivel,
   type NivelAlcance,
   type TipoEntidadLimites,
@@ -382,4 +383,60 @@ test('motivoCompleto: el guardado masivo no procede sin código de motivo', () =
   assert.equal(motivoCompleto({ reason_code: '   ', reason_text: null }), false);
   assert.equal(motivoCompleto(null), false);
   assert.equal(motivoCompleto(undefined), false);
+});
+
+test('rotuloMasivoDeNivel: cada nivel usa el artículo que concuerda con su género', () => {
+  assert.equal(rotuloMasivoDeNivel('masters'), 'Todos los masters');
+  assert.equal(rotuloMasivoDeNivel('grupos'), 'Todos los grupos');
+  assert.equal(rotuloMasivoDeNivel('bancas'), 'Todas las bancas');
+  assert.equal(rotuloMasivoDeNivel('agencias'), 'Todas las agencias');
+  assert.equal(rotuloMasivoDeNivel('taquillas'), 'Todas las taquillas');
+});
+
+test('rotuloMasivoDeNivel: ningún nivel del catálogo queda con el género cambiado', () => {
+  const MASCULINOS: NivelAlcance[] = ['masters', 'grupos'];
+  const FEMENINOS: NivelAlcance[] = ['bancas', 'agencias', 'taquillas'];
+
+  for (const nivel of nivelesConGuardadoMasivo()) {
+    const rotulo = rotuloMasivoDeNivel(nivel);
+    const esMasculino = MASCULINOS.includes(nivel);
+
+    assert.equal(
+      rotulo.startsWith(esMasculino ? 'Todos los ' : 'Todas las '),
+      true,
+      `el nivel ${nivel} debe rotularse como ${esMasculino ? 'Todos los' : 'Todas las'}: ${rotulo}`,
+    );
+    assert.equal(rotulo.endsWith(nivel), true, `el rótulo de ${nivel} debe nombrarlo: ${rotulo}`);
+    assert.equal(rotulo.includes('  '), false, `el rótulo de ${nivel} no puede llevar doble espacio`);
+  }
+
+  assert.deepEqual(
+    [...MASCULINOS, ...FEMENINOS].sort(),
+    [...nivelesConGuardadoMasivo()].sort(),
+    'el catálogo de niveles masivos no puede crecer sin que esta prueba lo cubra',
+  );
+});
+
+test('rotuloMasivoDeNivel: un nivel fuera del catálogo no inventa un género', () => {
+  for (const nivel of ['consorcio', '', null, undefined]) {
+    assert.equal(
+      rotuloMasivoDeNivel(nivel),
+      'Todas las entidades',
+      `el nivel ${String(nivel)} no está en el catálogo: ${rotuloMasivoDeNivel(nivel)}`,
+    );
+  }
+});
+
+test('limites.astro: la opción de guardado masivo sale del helper, no de un artículo fijo', () => {
+  const fuente = readFileSync(new URL('../pages/limites.astro', import.meta.url), 'utf8');
+
+  assert.ok(
+    fuente.includes('rotuloMasivoDeNivel'),
+    'la página de límites debe usar el helper de rótulo masivo',
+  );
+  assert.equal(
+    /Todas las \$\{/.test(fuente),
+    false,
+    'la página no puede seguir componiendo el rótulo con un artículo fijo',
+  );
 });
