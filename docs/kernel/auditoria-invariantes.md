@@ -25,20 +25,20 @@ La columna **Fase** indica dónde se implementa o se implementó. Un invariante
 | I1 | Un rol por usuario | 1/4 | Spatie `assignRole`/`syncRoles` (legacy) | Tests de roles actuales | Parcial |
 | I2 | El nivel se deriva del rol | 1/3.3 | `Rol::nivel()`, `ResolverActor` | `RolTest`, `ResolverActorTest` | Hecho |
 | I3 | El vínculo es coherente con el rol | 3.3 | `ResolverActor` valida nivel del operador | `ResolverActorTest` (incluye nivel incoherente) | Hecho |
-| I4 | Taquilla requiere cadena activa para autenticarse | 4 | `verify.mac` y auth actuales | Tests de activación/auth | Parcial |
-| I5 | Sin rol no hay login (403) | 4 | `AuthController` actual | Tests de auth | Parcial |
-| I6 | Un super_master es intocable desde otro árbol | 5c | `UserPolicy`/`AlcanceService` actuales | Tests de alcance | Parcial |
+| I4 | Taquilla requiere cadena activa para autenticarse | 4 | `verify.mac`, cadena activa en login y corte operativo por ancestro | `ActivacionEntidadesTest`, `AgenciaScopeTest` | Hecho |
+| I5 | Sin rol no hay login (403) | 4 | `AuthController` (sin rol y sin operador activo: sin token) | `AuditoriaAuthTest`, `LoginSinOperadorActivoTest` | Hecho |
+| I6 | Un super_master es intocable desde otro árbol | 5c | Alcance por árbol y protecciones HTTP de super_master | `SuperAlcanceTest`, `SuperMasterNoDesactivablePorHttpTest`, `BorradoSuperMasterDenegadoYSinRutasLiteralesDeEscrituraTest` | Hecho |
 | I7 | `created_by` es metadata, no capacidad | 1/2 | Modelos y auditoría; todavía autoriza en usuarios | Tests de usuarios/auditoría | Parcial (D-01) |
-| I8 | El rol es inmutable | 5a | — | — | Pendiente |
-| I9 | Un operador activo por entidad, seis niveles | 2/5b | `operadores` con único activo; chequeo de dominio/repositorio pendiente | `EntidadesRaizYOperadoresTest` | Parcial |
-| I10 | Mismo rol idempotente; rol distinto es error | 5a | — | — | Pendiente |
-| I11 | Provisioning de super_master crea entidad + usuario + vínculo | 5d | — | — | Pendiente |
-| I12 | `super_master` no es asignable por HTTP | 5d | — | — | Pendiente |
-| I13 | Un usuario siempre es operador, nunca un nodo | 2/6 | Esquema F2; proyecciones `users.*_id` hasta F6 | Tests de entidades | Parcial |
-| I14 | `system_admin` fuera del árbol | 5e | — | — | Pendiente |
-| I15 | `system_admin` solo por CLI | 5e | — | — | Pendiente |
-| I16 | Toda acción de `system_admin` auditada y append-only | 5e | Auditoría append-only existe; `system_admin` pendiente | Tests de auditoría | Parcial |
-| I17 | `system_admin` no borrable/degradable por negocio | 5e | — | — | Pendiente |
+| I8 | El rol es inmutable | 5a | Edición de usuario con rol inmutable | `UsuarioRolInmutableTest` | Hecho |
+| I9 | Un operador activo por entidad, seis niveles | 2/5b | Único activo en DB (índice parcial en PostgreSQL) y rechazo de dominio en el alta | `EntidadesRaizYOperadoresTest`, `OperadorActivoUnicoPorEntidadTest`, `OperadorActivoUnicoCarreraRealTest` | Hecho |
+| I10 | Mismo rol idempotente; rol distinto es error | 5a | Asignación de rol en la edición de usuarios | `UsuarioRolInmutableTest` | Hecho |
+| I11 | Provisioning de super_master crea entidad + usuario + vínculo | 5d | Comando CLI de provisioning con auditoría exigida | `ProvisionSuperMasterByCliTest` | Hecho |
+| I12 | `super_master` no es asignable por HTTP | 5d | Alta de super_master solo por CLI | `ProvisionSuperMasterByCliTest` | Hecho |
+| I13 | Un usuario siempre es operador, nunca un nodo | 2/6 | Columnas `users.*_id` retiradas; la API deriva el ámbito del operador activo | Tests de entidades y contratos de usuario | Hecho |
+| I14 | `system_admin` fuera del árbol | 5e | Tabla de principales de sistema fuera del árbol y alcance global acotado | `ProvisionSystemAdminByCliTest` | Hecho |
+| I15 | `system_admin` solo por CLI | 5e | Alta solo por CLI de provisioning | `ProvisionSystemAdminByCliTest` | Hecho |
+| I16 | Toda acción de `system_admin` auditada y append-only | 5e | Acciones auditadas fail-closed y append-only por privilegios de rol | `ProvisionSystemAdminByCliTest` y tests de auditoría | Hecho |
+| I17 | `system_admin` no borrable/degradable por negocio | 5e | Protecciones de edición y borrado por HTTP | Tests de usuarios y del principal de sistema | Hecho |
 
 ## Jerarquía y alcance
 
@@ -52,7 +52,7 @@ La columna **Fase** indica dónde se implementa o se implementó. Un invariante
 | H6 | `permission:` de ruta es la puerta gruesa; la política es la fina | 3.4–3.6 | Rutas actuales + política | Tests de rutas y alcance | Parcial (CI sin trigger PR; D-08) |
 | H7 | Todo nodo excepto super_master tiene padre | 3.1a/2 | `NodoJerarquico`; FKs de DB | `NodoJerarquicoTest` | Hecho (kernel) |
 | H8 | Todo master pertenece a exactamente un super_master | 2 | `masters.super_master_id` NOT NULL | `EntidadesRaizYOperadoresTest` | Hecho (DB) |
-| H9 | Ningún actor de negocio es global; solo system_admin | 3.2/5e | `Actor`, `Alcance`; system_admin pendiente | `ActorTest`, `AlcanceTest` | Parcial |
+| H9 | Ningún actor de negocio es global; solo system_admin | 3.2/5e | `Actor`, `Alcance`; system_admin acotado sin árbol propio | `ActorTest`, `AlcanceTest`, `ProvisionSystemAdminByCliTest` | Hecho |
 | H10 | Acceso entre árboles prohibido, incluso entre super_masters | 3.2/3.4–3.6 | `PoliticaAlcance`; usuarios en 3.4; gestión en 3.5; visibilidad/operación de recursos en 3.6; listados legacy | `PoliticaAlcanceTest`, `GestionUsuariosTest`, `AlcanceEntidadesGestionTest`, `AlcanceRecursosContractTest` | Parcial (D-02/D-03/D-06) |
 
 > Autogestión: la política pura permite que un nodo se gestione a sí mismo
@@ -71,13 +71,13 @@ La columna **Fase** indica dónde se implementa o se implementó. Un invariante
 
 | ID | Cambio | Fase | Implementación | Evidencia | Estado |
 |---|---|---|---|---|---|
-| B1 | Inmutabilidad del rol | 5a | — | — | Pendiente |
-| B2 | Un operador activo por entidad | 5b | Único activo en DB; dominio/repositorio pendiente | `EntidadesRaizYOperadoresTest` | Parcial |
-| B3 | Aislamiento de super_master | 5c | — | — | Pendiente |
-| B4 | Provisioning de super_master | 5d | — | — | Pendiente |
-| B5 | `master_id` es `masters.id` | 2 | Backend y panel; `NOT NULL` pendiente | `MasterIndexTest`, `BancaMasterIdTest` | Parcial |
-| B6 | Todos los niveles son entidades | 2/6 | Esquema F2; proyecciones hasta F6 | Tests de entidades | Parcial |
-| B7 | `system_admin` global auditado | 5e | — | — | Pendiente |
+| B1 | Inmutabilidad del rol | 5a | Rol inmutable tras la creación | `UsuarioRolInmutableTest` | Hecho |
+| B2 | Un operador activo por entidad | 5b | Único activo en DB y rechazo de dominio ante concurrencia | `EntidadesRaizYOperadoresTest`, `OperadorActivoUnicoCarreraRealTest` | Hecho |
+| B3 | Aislamiento de super_master | 5c | Intocable desde otro árbol y sin desactivación/borrado por HTTP | `SuperAlcanceTest`, `SuperMasterNoDesactivablePorHttpTest` | Hecho |
+| B4 | Provisioning de super_master | 5d | Provisioning por CLI con auditoría exigida | `ProvisionSuperMasterByCliTest` | Hecho |
+| B5 | `master_id` es `masters.id` | 2 | `masters.super_master_id` y `bancas.master_id` NOT NULL | `MasterIndexTest`, `BancaMasterIdTest` | Hecho |
+| B6 | Todos los niveles son entidades | 2/6 | Proyecciones `users.*_id` retiradas; el árbol es la única fuente | Tests de entidades y contratos | Hecho |
+| B7 | `system_admin` global auditado | 5e | Global, auditado y acotado por privilegios de rol | `ProvisionSystemAdminByCliTest` y tests de alcance | Hecho |
 
 ## Fases
 
@@ -87,9 +87,9 @@ La columna **Fase** indica dónde se implementa o se implementó. Un invariante
 | 1 | Cerrada | [`phase-1.md`](phase-1.md) |
 | 2 | Cerrada | [`phase-2.md`](phase-2.md) |
 | 3 | En curso | [`phase-3.md`](phase-3.md) |
-| 4 | Pendiente | — |
-| 5a–5e | Pendiente | — |
-| 6 | Pendiente | — |
+| 4 | Cerrada en la rama acumulada de la factory (adaptadores Laravel) | [`phase-4b.md`](phase-4b.md) |
+| 5a–5e | Cerradas en la rama acumulada de la factory | [`phase-5.md`](phase-5.md) |
+| 6 | Cerrada en lotto-app (adopción en lotto-sport solo planeada) | [`phase-6.md`](phase-6.md) |
 
 ## Cómo auditar un diff
 
