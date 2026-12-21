@@ -8,6 +8,9 @@ use App\Audit\AuditContext;
 use App\Audit\AuditReason;
 use App\Audit\AuditRedactor;
 use App\Models\AuditEvent;
+use App\Models\Banca;
+use App\Models\Operador;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +27,29 @@ class AuditableTest extends TestCase
         app(AuditContext::class)->setActor(null, 'admin@example.com', ['super_master']);
     }
 
+    /**
+     * Operador activo del usuario auditado sobre la banca del escenario.
+     *
+     * El alcance de un usuario sale de su operador activo y de la cadena de
+     * ancestros de la entidad que opera. El evento `created` se emite dentro
+     * del `save()` del modelo, antes de que pueda existir la fila de
+     * `operadores` (su clave foránea exige el usuario ya insertado), así que el
+     * fixture entrega la relación ya cargada: la misma fuente que lee
+     * `AuditScopeResolver::forModel()` al derivar el alcance.
+     */
+    private function operadorActivoDeBanca(int $bancaId): Operador
+    {
+        $operador = new Operador([
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $bancaId,
+            'active' => true,
+        ]);
+
+        $operador->setRelation('entidad', Banca::query()->findOrFail($bancaId));
+
+        return $operador;
+    }
+
     public function test_crear_actualizar_y_borrar_generan_eventos_con_actor_scope_diff_y_redaccion(): void
     {
         $bancaId = (int) DB::table('bancas')->insertGetId([
@@ -32,12 +58,14 @@ class AuditableTest extends TestCase
             'code' => 'AUD-1',
         ]);
 
-        $probe = DB::transaction(fn (): AuditableProbe => AuditableProbe::create([
+        $probe = new AuditableProbe([
             'name' => 'Jane Doe',
             'email' => 'jane@example.com',
             'password' => 'plain-secret',
-            'banca_id' => $bancaId,
-        ]));
+        ]);
+        $probe->setRelation('operador', $this->operadorActivoDeBanca($bancaId));
+
+        DB::transaction(fn (): bool => $probe->save());
 
         DB::transaction(function () use ($probe): void {
             $probe->update([
@@ -105,7 +133,12 @@ class AuditableTest extends TestCase
     }
 }
 
-class AuditableProbe extends Model
+/**
+ * Usuario auditado de prueba: el alcance de sus eventos sale de su operador
+ * activo, como en cualquier usuario; un modelo genérico sobre `users` ya no
+ * tiene columnas de las que derivarlo.
+ */
+class AuditableProbe extends User
 {
     use Auditable;
 

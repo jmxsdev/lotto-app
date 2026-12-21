@@ -7,6 +7,7 @@ use App\Audit\AuditScopeResolver;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Operador;
 use App\Models\Taquilla;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -58,6 +59,22 @@ class AuditScopeResolverTest extends TestCase
         return $taquilla;
     }
 
+    /**
+     * Operador activo del usuario sobre una entidad del árbol: la única fuente
+     * de su ámbito, junto con la cadena de ancestros de esa entidad.
+     */
+    private function operadorActivo(Model $entidad, string $tipo): Operador
+    {
+        $operador = new Operador([
+            'entidad_tipo' => $tipo,
+            'entidad_id' => $entidad->getKey(),
+            'active' => true,
+        ]);
+        $operador->setRelation('entidad', $entidad);
+
+        return $operador;
+    }
+
     public function test_resuelve_scope_de_banca(): void
     {
         $this->assertSame([
@@ -106,13 +123,12 @@ class AuditScopeResolverTest extends TestCase
 
     public function test_resuelve_scope_de_usuario(): void
     {
-        $user = new User([
-            'banca_id' => 10,
-            'grupo_id' => 20,
-            'agencia_id' => 30,
-            'taquilla_id' => 40,
-        ]);
+        $taquilla = $this->taquilla(40, 20, 30);
+        $taquilla->setRelation('grupo', $this->grupo(20, 10));
+
+        $user = new User(['name' => 'Operador de taquilla']);
         $user->id = 50;
+        $user->setRelation('operador', $this->operadorActivo($taquilla, 'taquilla'));
 
         $this->assertSame([
             'banca_id' => 10,

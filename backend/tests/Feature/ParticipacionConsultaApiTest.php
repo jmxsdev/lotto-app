@@ -107,6 +107,7 @@ final class ParticipacionConsultaApiTest extends TestCase
             'amount_usd' => 0,
             'exchange_rate_applied' => 36.50,
             'tipo' => 'egreso',
+            'moneda' => 'bs',
             'concepto' => 'Premio',
             'created_by' => $super->id,
         ]);
