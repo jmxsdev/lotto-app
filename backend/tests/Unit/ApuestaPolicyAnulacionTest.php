@@ -330,7 +330,7 @@ class ApuestaPolicyAnulacionTest extends TestCase
 
     public function test_jerarquia_usa_el_tiempo_de_la_taquilla(): void
     {
-        $this->taquilla->update(['tiempo_eliminacion' => 10]);
+        $this->definirConfiguracion($this->taquilla, ['tiempo_eliminacion' => 10]);
         $apuesta = $this->envejecer($this->apuesta(), 7);
 
         $this->assertNull($this->policy->motivoNoAnulable($this->usuario('taquilla'), $apuesta));
@@ -338,7 +338,7 @@ class ApuestaPolicyAnulacionTest extends TestCase
 
     public function test_jerarquia_hereda_el_tiempo_del_grupo(): void
     {
-        $this->grupo->update(['tiempo_eliminacion' => 15]);
+        $this->definirConfiguracion($this->grupo, ['tiempo_eliminacion' => 15]);
         $apuesta = $this->envejecer($this->apuesta(), 7);
 
         $this->assertNull($this->policy->motivoNoAnulable($this->usuario('taquilla'), $apuesta));
@@ -346,7 +346,7 @@ class ApuestaPolicyAnulacionTest extends TestCase
 
     public function test_jerarquia_hereda_el_tiempo_de_la_banca(): void
     {
-        $this->banca->update(['tiempo_eliminacion' => 20]);
+        $this->definirConfiguracion($this->banca, ['tiempo_eliminacion' => 20]);
         $apuesta = $this->envejecer($this->apuesta(), 12);
 
         $this->assertNull($this->policy->motivoNoAnulable($this->usuario('taquilla'), $apuesta));
@@ -364,7 +364,7 @@ class ApuestaPolicyAnulacionTest extends TestCase
 
     public function test_minutos_efectivos_precalculados_tienen_prioridad_sobre_la_jerarquia(): void
     {
-        $this->taquilla->update(['tiempo_eliminacion' => 10]);
+        $this->definirConfiguracion($this->taquilla, ['tiempo_eliminacion' => 10]);
         $apuesta = $this->envejecer($this->apuesta(), 7);
         $user = $this->usuario('taquilla');
 

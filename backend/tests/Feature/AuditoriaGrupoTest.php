@@ -168,9 +168,9 @@ class AuditoriaGrupoTest extends TestCase
             'banca_id' => $banca->id,
             'name' => 'Nombre Original',
             'code' => 'GUPD01',
-            'email' => 'original@test.com',
             'active' => true,
         ]);
+        $this->definirPerfil($grupo, ['email' => 'original@test.com']);
 
         $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/grupos/'.$grupo->id, [

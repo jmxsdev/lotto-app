@@ -264,9 +264,9 @@ class ApuestaServiceTest extends TestCase
             'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca',
             'code' => 'TBM1',
-            'monedas_permitidas' => ['bs' => true, 'usd' => false],
             'active' => true,
         ]);
+        $this->definirConfiguracion($banca, ['monedas_permitidas' => ['bs' => true, 'usd' => false]]);
 
         $grupo = Grupo::create([
             'name' => 'Test Grupo',
@@ -295,17 +295,17 @@ class ApuestaServiceTest extends TestCase
             'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca 2',
             'code' => 'TBM2',
-            'monedas_permitidas' => ['bs' => true, 'usd' => true],
             'active' => true,
         ]);
+        $this->definirConfiguracion($banca, ['monedas_permitidas' => ['bs' => true, 'usd' => true]]);
 
         $grupo = Grupo::create([
             'name' => 'Test Grupo 2',
             'code' => 'TGM2',
             'banca_id' => $banca->id,
-            'monedas_permitidas' => ['bs' => true, 'usd' => false],
             'active' => true,
         ]);
+        $this->definirConfiguracion($grupo, ['monedas_permitidas' => ['bs' => true, 'usd' => false]]);
 
         $taquilla = Taquilla::create([
             'name' => 'Test Taquilla 2',
@@ -430,23 +430,23 @@ class ApuestaServiceTest extends TestCase
             'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca Vigencia',
             'code' => 'TBV1',
-            'vigencia_premios' => 60,
             'active' => true,
         ]);
+        $this->definirConfiguracion($banca, ['vigencia_premios' => 60]);
         $grupo = Grupo::create([
             'name' => 'Test Grupo Vigencia',
             'code' => 'TGV1',
             'banca_id' => $banca->id,
-            'vigencia_premios' => 45,
             'active' => true,
         ]);
+        $this->definirConfiguracion($grupo, ['vigencia_premios' => 45]);
         $taquilla = Taquilla::create([
             'name' => 'Test Taquilla Vigencia',
             'code' => 'TTV1',
             'grupo_id' => $grupo->id,
-            'vigencia_premios' => 15,
             'active' => true,
         ]);
+        $this->definirConfiguracion($taquilla, ['vigencia_premios' => 15]);
 
         $service = app(ApuestaService::class);
         $vigencia = $service->getEffectiveVigencia($taquilla->id);
@@ -460,21 +460,20 @@ class ApuestaServiceTest extends TestCase
             'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca Vigencia 2',
             'code' => 'TBV2',
-            'vigencia_premios' => 90,
             'active' => true,
         ]);
+        $this->definirConfiguracion($banca, ['vigencia_premios' => 90]);
         $grupo = Grupo::create([
             'name' => 'Test Grupo Vigencia 2',
             'code' => 'TGV2',
             'banca_id' => $banca->id,
-            'vigencia_premios' => 60,
             'active' => true,
         ]);
+        $this->definirConfiguracion($grupo, ['vigencia_premios' => 60]);
         $taquilla = Taquilla::create([
             'name' => 'Test Taquilla Vigencia 2',
             'code' => 'TTV2',
             'grupo_id' => $grupo->id,
-            'vigencia_premios' => null,
             'active' => true,
         ]);
 
@@ -490,9 +489,9 @@ class ApuestaServiceTest extends TestCase
             'master_id' => $this->masterAjenoId(),
             'name' => 'Test Banca Mixta',
             'code' => 'TBMX1',
-            'monedas_permitidas' => ['bs' => true, 'usd' => false],
             'active' => true,
         ]);
+        $this->definirConfiguracion($banca, ['monedas_permitidas' => ['bs' => true, 'usd' => false]]);
         $grupo = Grupo::create([
             'name' => 'Test Grupo Mixta',
             'code' => 'TGMX1',

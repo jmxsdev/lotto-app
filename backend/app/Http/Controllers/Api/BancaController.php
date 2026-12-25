@@ -16,6 +16,7 @@ use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
+use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use App\Support\Scope\UsuariosPorOperador;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,11 +42,20 @@ class BancaController extends Controller
         'email', 'telefono', 'direccion', 'estado', 'municipio',
     ];
 
+    private const CAMPOS_CONFIGURACION = [
+        'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
+    ];
+
+    private const CAMPOS_PERFIL = [
+        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
+    ];
+
     public function __construct(
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
+        private readonly PerfilEntidadService $perfil,
         private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
     ) {}
@@ -54,7 +64,9 @@ class BancaController extends Controller
     {
         $user = $request->user();
 
-        $query = Banca::query()->withCount('grupos')->with('master');
+        $query = Banca::query()
+            ->withCount('grupos')
+            ->with(['master', 'perfilEntidad', 'configuracionesEntidad']);
 
         // Scoping jerárquico por rol (fuente única: AlcanceService, ENTIDADES).
         // master ve solo las bancas que administra; sin bancas ve NADA.
@@ -136,27 +148,24 @@ class BancaController extends Controller
                 'name' => $request->name,
                 'code' => $request->code,
                 'config' => $request->config,
-                'monedas_permitidas' => $request->monedas_permitidas ?? null,
-                'vigencia_premios' => $request->vigencia_premios ?? null,
-                'tiempo_eliminacion' => $request->tiempo_eliminacion ?? null,
                 'active' => $request->active ?? true,
                 'created_by' => $authUser->id,
                 'master_id' => $masterId,
-                'rif' => $request->rif,
-                'email' => $request->email,
-                'telefono' => $request->telefono,
-                'direccion' => $request->direccion,
-                'estado' => $request->estado,
-                'municipio' => $request->municipio,
             ]);
 
-            // La configuración inicial también se sincroniza y valida contra
-            // el padre efectivo; si supera el techo, la transacción revierte.
-            $this->configuracion->guardarLegacy('banca', $banca, array_filter([
+            // La configuración inicial se valida contra el padre efectivo; si
+            // supera el techo, la transacción revierte.
+            $this->configuracion->guardarOverrides('banca', $banca, array_filter([
                 'monedas_permitidas' => $request->input('monedas_permitidas'),
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
             ], static fn (mixed $valor): bool => $valor !== null), $authUser);
+
+            $camposPerfil = $this->camposDePerfil($request->all());
+
+            if (array_filter($camposPerfil, static fn (mixed $valor): bool => $valor !== null) !== []) {
+                $this->perfil->guardarCampos('banca', $banca, $camposPerfil, $authUser);
+            }
 
             // P1 best-effort: creation evidence never blocks the entity.
             $this->audit->record(AuditAction::BancaCreated, (new AuditEventData(
@@ -218,7 +227,9 @@ class BancaController extends Controller
             return response()->json(['message' => 'No tienes permiso para ver esta banca.'], 403);
         }
 
-        return response()->json($banca->load('grupos', 'master')->setRelation(
+        return response()->json($banca->load([
+            'grupos', 'master', 'perfilEntidad', 'configuracionesEntidad',
+        ])->setRelation(
             'users',
             $this->usuariosDeBanca($banca)->get(),
         ));
@@ -284,6 +295,13 @@ class BancaController extends Controller
 
             $data = $request->only(['name', 'code', 'config', 'active', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'master_id', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
         }
+
+        $valoresConfiguracion = array_intersect_key($data, array_flip(self::CAMPOS_CONFIGURACION));
+        $valoresPerfil = array_intersect_key($data, array_flip(self::CAMPOS_PERFIL));
+        $data = array_diff_key($data, array_flip([
+            ...self::CAMPOS_CONFIGURACION, ...self::CAMPOS_PERFIL,
+        ]));
+
         $before = $this->bancaSnapshot($banca);
         [$reason, $reasonText] = $this->auditReason($request);
 
@@ -316,33 +334,35 @@ class BancaController extends Controller
 
         // Sin fila de auditoría no hay commit: la edición de la banca y su
         // evidencia comparten transacción.
-        DB::transaction(function () use ($banca, $data, $before, $reason, $reasonText, $user, $moverMaster, $nuevoMasterId): void {
-            $auditedKeys = [];
-
+        DB::transaction(function () use ($banca, $data, $valoresConfiguracion, $valoresPerfil, $before, $reason, $reasonText, $user, $moverMaster, $nuevoMasterId): void {
             if ($moverMaster) {
                 $this->movimientos->moverBanca($banca, (int) $nuevoMasterId);
-                $auditedKeys = array_keys($banca->getChanges());
             }
 
             if ($data !== []) {
                 $banca->update($data);
-                $auditedKeys = array_merge($auditedKeys, array_keys($banca->getChanges()));
             }
 
-            $this->configuracion->guardarLegacy('banca', $banca, array_intersect_key($data, array_flip([
-                'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])), $user);
+            if ($valoresConfiguracion !== []) {
+                $this->configuracion->guardarOverrides('banca', $banca, $valoresConfiguracion, $user);
+            }
 
-            $auditedKeys = array_values(array_unique(array_intersect(
-                $auditedKeys,
+            if ($valoresPerfil !== []) {
+                $this->perfil->guardarCampos('banca', $banca, $valoresPerfil, $user);
+            }
+
+            $banca->unsetRelation('perfilEntidad');
+            $banca->unsetRelation('configuracionesEntidad');
+
+            $after = $this->bancaSnapshot($banca);
+            $auditedKeys = array_values(array_intersect(
+                $this->clavesCambiadas($before, $after),
                 self::BANCA_AUDIT_FIELDS,
-            )));
+            ));
 
             if ($auditedKeys === []) {
                 return;
             }
-
-            $after = $this->bancaSnapshot($banca);
 
             $event = (new AuditEventData(
                 action: AuditAction::BancaUpdated,
@@ -487,6 +507,33 @@ class BancaController extends Controller
     private function bancaSnapshot(Banca $banca): array
     {
         return $banca->only(self::BANCA_AUDIT_FIELDS);
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function camposDePerfil(array $datos): array
+    {
+        return array_intersect_key($datos, array_flip(self::CAMPOS_PERFIL));
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array<int, string>
+     */
+    private function clavesCambiadas(array $before, array $after): array
+    {
+        $cambios = [];
+
+        foreach ($before as $campo => $valor) {
+            if (! array_key_exists($campo, $after) || $after[$campo] !== $valor) {
+                $cambios[] = $campo;
+            }
+        }
+
+        return $cambios;
     }
 
     /**

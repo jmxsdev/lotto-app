@@ -38,7 +38,7 @@ final class EntidadPerfilApiTest extends TestCase
             ]);
     }
 
-    public function test_banca_edita_su_perfil_y_sincroniza_legacy(): void
+    public function test_banca_edita_su_perfil(): void
     {
         $bancaUser = User::where('email', 'banca@lotto.com')->firstOrFail();
         $banca = Banca::where('code', 'BT001')->firstOrFail();

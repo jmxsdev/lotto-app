@@ -162,9 +162,9 @@ class AuditoriaBancaTest extends TestCase
         $banca = Banca::factory()->create([
             'name' => 'Nombre Original',
             'code' => 'BUPD01',
-            'email' => 'original@test.com',
             'active' => true,
         ]);
+        $this->definirPerfil($banca, ['email' => 'original@test.com']);
 
         $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/bancas/'.$banca->id, [

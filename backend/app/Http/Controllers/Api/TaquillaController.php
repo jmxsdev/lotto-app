@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Services\MovimientoEntidadService;
+use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -41,11 +42,18 @@ class TaquillaController extends Controller
         'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
     ];
 
+    private const CAMPOS_CONFIGURACION = ['vigencia_premios', 'tiempo_eliminacion'];
+
+    private const CAMPOS_PERFIL = [
+        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
+    ];
+
     public function __construct(
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
+        private readonly PerfilEntidadService $perfil,
         private readonly MovimientoEntidadService $movimientos,
     ) {}
 
@@ -64,7 +72,10 @@ class TaquillaController extends Controller
         );
 
         // Orden descendente: la taquilla recién creada aparece primero.
-        $taquillas = $query->with('grupo.banca')->orderByDesc('id')->get();
+        $taquillas = $query
+            ->with(['grupo.banca', 'perfilEntidad', 'configuracionesEntidad'])
+            ->orderByDesc('id')
+            ->get();
 
         return response()->json($taquillas);
     }
@@ -166,27 +177,25 @@ class TaquillaController extends Controller
                 'grupo_id' => $request->grupo_id,
                 'agencia_id' => $request->input('agencia_id'),
                 'activation_code' => $activationCode,
-                'vigencia_premios' => $request->vigencia_premios ?? null,
-                'tiempo_eliminacion' => $request->tiempo_eliminacion ?? null,
                 // Nacimiento inactivo: el único camino legítimo a true es
                 // /activar (código + MAC) o el toggle manual. El payload
                 // `active` se sigue validando por compatibilidad, pero se ignora.
                 'active' => false,
                 'created_by' => $user->id,
-                'rif' => $request->rif,
-                'email' => $request->email,
-                'telefono' => $request->telefono,
-                'direccion' => $request->direccion,
-                'estado' => $request->estado,
-                'municipio' => $request->municipio,
             ]);
 
-            // La configuración inicial también se sincroniza y valida contra
-            // el padre efectivo; si supera el techo, la transacción revierte.
-            $this->configuracion->guardarLegacy('taquilla', $taquilla, array_filter([
+            // La configuración inicial se valida contra el padre efectivo; si
+            // supera el techo, la transacción revierte.
+            $this->configuracion->guardarOverrides('taquilla', $taquilla, array_filter([
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
             ], static fn (mixed $valor): bool => $valor !== null), $user);
+
+            $camposPerfil = $this->camposDePerfil($request->all());
+
+            if (array_filter($camposPerfil, static fn (mixed $valor): bool => $valor !== null) !== []) {
+                $this->perfil->guardarCampos('taquilla', $taquilla, $camposPerfil, $user);
+            }
 
             $userCreado = User::create([
                 'created_by' => $user->id,
@@ -237,7 +246,7 @@ class TaquillaController extends Controller
         });
 
         return response()->json([
-            'taquilla' => $taquilla->load('grupo.banca'),
+            'taquilla' => $taquilla->load(['grupo.banca', 'perfilEntidad', 'configuracionesEntidad']),
             'user' => $userCreado->load('roles'),
         ], 201);
     }
@@ -251,7 +260,9 @@ class TaquillaController extends Controller
 
         $this->authorizeTaquillaAccess($user, $taquilla);
 
-        return response()->json($taquilla->load('grupo.banca'));
+        return response()->json($taquilla->load([
+            'grupo.banca', 'perfilEntidad', 'configuracionesEntidad',
+        ]));
     }
 
     /**
@@ -302,6 +313,12 @@ class TaquillaController extends Controller
 
         $data = $request->only(['name', 'code', 'grupo_id', 'mac_address', 'activation_code', 'active', 'vigencia_premios', 'tiempo_eliminacion', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
 
+        $valoresConfiguracion = array_intersect_key($data, array_flip(self::CAMPOS_CONFIGURACION));
+        $valoresPerfil = array_intersect_key($data, array_flip(self::CAMPOS_PERFIL));
+        $data = array_diff_key($data, array_flip([
+            ...self::CAMPOS_CONFIGURACION, ...self::CAMPOS_PERFIL,
+        ]));
+
         // El local se asigna explícitamente; la validación (sometimes|required)
         // impide desasignarlo con null (decisión del cliente: la taquilla
         // siempre tiene local).
@@ -333,24 +350,28 @@ class TaquillaController extends Controller
             unset($data['agencia_id']);
         }
 
-        DB::transaction(function () use ($taquilla, $data, $before, $grupoIdBefore, $agenciaIdBefore, $reason, $reasonText, $user, $moverPadres, $nuevoGrupoId, $nuevaAgenciaId): void {
-            $cambios = [];
-
+        DB::transaction(function () use ($taquilla, $data, $valoresConfiguracion, $valoresPerfil, $before, $grupoIdBefore, $agenciaIdBefore, $reason, $reasonText, $user, $moverPadres, $nuevoGrupoId, $nuevaAgenciaId): void {
             if ($moverPadres) {
                 $this->movimientos->moverTaquilla($taquilla, $nuevoGrupoId, $nuevaAgenciaId);
-                $cambios = array_keys($taquilla->getChanges());
             }
 
             if ($data !== []) {
                 $taquilla->update($data);
-                $cambios = array_merge($cambios, array_keys($taquilla->getChanges()));
+            }
+
+            if ($valoresConfiguracion !== []) {
+                $this->configuracion->guardarOverrides('taquilla', $taquilla, $valoresConfiguracion, $user);
+            }
+
+            if ($valoresPerfil !== []) {
+                $this->perfil->guardarCampos('taquilla', $taquilla, $valoresPerfil, $user);
             }
 
             $taquilla->unsetRelation('grupo');
+            $taquilla->unsetRelation('perfilEntidad');
+            $taquilla->unsetRelation('configuracionesEntidad');
 
-            $this->configuracion->guardarLegacy('taquilla', $taquilla, array_intersect_key($data, array_flip([
-                'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])), $user);
+            $cambios = $this->clavesCambiadas($before, $this->taquillaSnapshot($taquilla));
 
             // Sin fila de auditoría no hay commit: la edición de la taquilla y
             // su evidencia comparten transacción.
@@ -374,7 +395,9 @@ class TaquillaController extends Controller
             }
         });
 
-        return response()->json($taquilla->load('grupo.banca'));
+        return response()->json($taquilla->load([
+            'grupo.banca', 'perfilEntidad', 'configuracionesEntidad',
+        ]));
     }
 
     /**
@@ -413,7 +436,9 @@ class TaquillaController extends Controller
             ))->withReason($reason, $reasonText));
         });
 
-        return response()->json($taquilla->load('grupo.banca'));
+        return response()->json($taquilla->load([
+            'grupo.banca', 'perfilEntidad', 'configuracionesEntidad',
+        ]));
     }
 
     /**
@@ -521,6 +546,33 @@ class TaquillaController extends Controller
     }
 
     /**
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function camposDePerfil(array $datos): array
+    {
+        return array_intersect_key($datos, array_flip(self::CAMPOS_PERFIL));
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array<int, string>
+     */
+    private function clavesCambiadas(array $before, array $after): array
+    {
+        $cambios = [];
+
+        foreach ($before as $campo => $valor) {
+            if (! array_key_exists($campo, $after) || $after[$campo] !== $valor) {
+                $cambios[] = $campo;
+            }
+        }
+
+        return $cambios;
+    }
+
+    /**
      * Safe snapshot of the operator generated alongside a taquilla. Roles come
      * from Spatie; the password hash is never read here.
      *
@@ -563,15 +615,6 @@ class TaquillaController extends Controller
         }
     }
 
-    /**
-     * Validar que la vigencia_premios de la taquilla no exceda la del grupo.
-     * El nivel hijo solo puede ser más restrictivo (menor o igual).
-     */
-
-    /**
-     * Validar que el tiempo_eliminacion de la taquilla no exceda el efectivo del grupo/banca.
-     * El nivel hijo solo puede acortar la ventana (más restrictivo).
-     */
     private function authorizeGrupoAccess($user, $grupoId)
     {
         $grupo = Grupo::find($grupoId);

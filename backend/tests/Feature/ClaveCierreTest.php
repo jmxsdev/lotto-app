@@ -629,29 +629,6 @@ class ClaveCierreTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
-    public function test_validar_clave_no_usa_claves_legacy_de_usuarios()
-    {
-        $taquilla = $this->taquillaSeeded();
-
-        // Claves legacy en users.clave_cierre: no participan del cierre.
-        $this->bancaUser()->update(['clave_cierre' => Hash::make('123456')]);
-        $this->masterUser()->update(['clave_cierre' => Hash::make('654321')]);
-        $this->superUser()->update(['clave_cierre' => Hash::make('1111')]);
-
-        try {
-            $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
-            $this->fail('Las claves legacy de usuarios no deben validar el cierre.');
-        } catch (RuntimeException $e) {
-            $this->assertStringContainsString('ni sus ancestros', $e->getMessage());
-        }
-
-        // La clave operativa de la banca sí participa.
-        $this->configurarClaveCierreAncestro($taquilla, '123456');
-
-        $this->servicio()->validarClaveCierre($taquilla->id, '123456', $this->superUser());
-        $this->addToAssertionCount(1);
-    }
-
     public function test_validar_clave_rechaza_clave_de_otro_arbol()
     {
         $taquilla = $this->taquillaSeeded();

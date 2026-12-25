@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ExponePerfilYConfiguracionDeEntidad;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
@@ -14,20 +15,26 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Taquilla extends Model
 {
-    use HasFactory, SoftDeletes;
+    use ExponePerfilYConfiguracionDeEntidad, HasFactory, SoftDeletes;
+
+    public const TIPO_ENTIDAD = 'taquilla';
 
     protected $fillable = [
         'name', 'code', 'grupo_id', 'agencia_id', 'mac_address', 'device_fingerprint', 'activation_code',
-        'vigencia_premios', 'tiempo_eliminacion', 'active', 'last_connection_at', 'created_by',
-        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
+        'active', 'last_connection_at', 'created_by',
     ];
 
     protected $casts = [
-        'vigencia_premios' => 'integer',
-        'tiempo_eliminacion' => 'integer',
         'active' => 'boolean',
         'last_connection_at' => 'datetime',
         'desactivado_por_id' => 'integer',
+    ];
+
+    protected $hidden = ['perfilEntidad', 'configuracionesEntidad'];
+
+    protected $appends = [
+        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
+        'vigencia_premios', 'tiempo_eliminacion',
     ];
 
     public function creator()

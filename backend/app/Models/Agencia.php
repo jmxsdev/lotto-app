@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ExponePerfilYConfiguracionDeEntidad;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
@@ -14,16 +15,23 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Agencia extends Model
 {
-    use HasFactory, SoftDeletes;
+    use ExponePerfilYConfiguracionDeEntidad, HasFactory, SoftDeletes;
+
+    public const TIPO_ENTIDAD = 'agencia';
 
     protected $fillable = [
         'name', 'code', 'grupo_id', 'active', 'created_by',
-        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
     ];
 
     protected $casts = [
         'active' => 'boolean',
         'desactivado_por_id' => 'integer',
+    ];
+
+    protected $hidden = ['perfilEntidad', 'configuracionesEntidad'];
+
+    protected $appends = [
+        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
     ];
 
     public function creator()

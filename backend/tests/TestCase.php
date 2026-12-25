@@ -2,15 +2,22 @@
 
 namespace Tests;
 
+use App\Models\Agencia;
+use App\Models\Banca;
 use App\Models\ClaveOperativa;
+use App\Models\ConfiguracionEntidad;
+use App\Models\Grupo;
 use App\Models\Master;
 use App\Models\Operador;
+use App\Models\PerfilEntidadRegistro;
 use App\Models\SuperMaster;
 use App\Models\Taquilla;
 use App\Models\User;
 use Database\Factories\MasterFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Hash;
+use InvalidArgumentException;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -100,6 +107,80 @@ abstract class TestCase extends BaseTestCase
                 'activa' => true,
             ],
         );
+    }
+
+    /**
+     * Crea o actualiza overrides de configuración de una entidad en la tabla
+     * canónica (sustituye las antiguas columnas de banca/grupo/taquilla).
+     *
+     * @param  array<string, mixed>  $valores
+     */
+    protected function definirConfiguracion(Model $entidad, array $valores): void
+    {
+        $tipo = $this->tipoDeEntidad($entidad);
+
+        foreach ($valores as $clave => $valor) {
+            ConfiguracionEntidad::updateOrCreate(
+                [
+                    'entidad_tipo' => $tipo,
+                    'entidad_id' => (int) $entidad->getKey(),
+                    'clave' => $clave,
+                ],
+                ['valor' => $valor],
+            );
+        }
+
+        $entidad->unsetRelation('configuracionesEntidad');
+    }
+
+    /**
+     * Crea o actualiza la ficha de contacto/fiscal de una entidad en la tabla
+     * canónica (sustituye las antiguas columnas de perfil).
+     *
+     * @param  array<string, mixed>  $contacto
+     * @param  array<string, mixed>  $fiscal
+     */
+    protected function definirPerfil(Model $entidad, array $contacto = [], array $fiscal = []): void
+    {
+        $tipo = $this->tipoDeEntidad($entidad);
+
+        PerfilEntidadRegistro::updateOrCreate(
+            [
+                'entidad_tipo' => $tipo,
+                'entidad_id' => (int) $entidad->getKey(),
+            ],
+            [
+                'contacto' => array_merge([
+                    'email' => null,
+                    'telefono' => null,
+                    'direccion' => null,
+                    'estado' => null,
+                    'municipio' => null,
+                ], $contacto),
+                'fiscal' => array_merge([
+                    'rif' => null,
+                    'razon_social' => null,
+                    'direccion_fiscal' => null,
+                    'pais' => null,
+                    'regimen_fiscal' => null,
+                ], $fiscal),
+            ],
+        );
+
+        $entidad->unsetRelation('perfilEntidad');
+    }
+
+    protected function tipoDeEntidad(Model $entidad): string
+    {
+        return match (true) {
+            $entidad instanceof SuperMaster => 'super_master',
+            $entidad instanceof Master => 'master',
+            $entidad instanceof Banca => 'banca',
+            $entidad instanceof Grupo => 'grupo',
+            $entidad instanceof Agencia => 'agencia',
+            $entidad instanceof Taquilla => 'taquilla',
+            default => throw new InvalidArgumentException('Entidad no reconocida.'),
+        };
     }
 
     protected function masterIdParaSuper(): int

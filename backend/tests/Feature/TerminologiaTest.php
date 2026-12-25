@@ -186,9 +186,9 @@ class TerminologiaTest extends TestCase
 
         $banca = Banca::create([
             'name' => 'Banca Moneda', 'code' => 'BMON', 'active' => true,
-            'monedas_permitidas' => ['bs' => true, 'usd' => false],
             'master_id' => $this->masterIdParaSuper(),
         ]);
+        $this->definirConfiguracion($banca, ['monedas_permitidas' => ['bs' => true, 'usd' => false]]);
         $grupo = Grupo::create(['name' => 'Grupo Moneda', 'code' => 'GMON', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'Taquilla Moneda', 'code' => 'TMON', 'grupo_id' => $grupo->id, 'active' => true, 'mac_address' => 'AA:BB:CC:DD:EE:FF']);
 
@@ -215,9 +215,9 @@ class TerminologiaTest extends TestCase
     {
         $banca = Banca::create([
             'name' => 'Banca Ticket', 'code' => 'BTIC', 'active' => true,
-            'monedas_permitidas' => ['bs' => true, 'usd' => false],
             'master_id' => $this->masterIdParaSuper(),
         ]);
+        $this->definirConfiguracion($banca, ['monedas_permitidas' => ['bs' => true, 'usd' => false]]);
         $grupo = Grupo::create(['name' => 'Grupo Ticket', 'code' => 'GTIC', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'Taquilla Ticket', 'code' => 'TTIC', 'grupo_id' => $grupo->id, 'active' => true, 'mac_address' => 'AA:BB:CC:DD:EE:FF']);
 
@@ -241,7 +241,8 @@ class TerminologiaTest extends TestCase
     public function test_vigencia_taquilla_mensaje_taquilla()
     {
         $banca = Banca::create(['name' => 'Banca Vig', 'code' => 'BVIG', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
-        $grupo = Grupo::create(['name' => 'Grupo Vig', 'code' => 'GVIG', 'banca_id' => $banca->id, 'active' => true, 'vigencia_premios' => 5]);
+        $grupo = Grupo::create(['name' => 'Grupo Vig', 'code' => 'GVIG', 'banca_id' => $banca->id, 'active' => true]);
+        $this->definirConfiguracion($grupo, ['vigencia_premios' => 5]);
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
@@ -263,7 +264,8 @@ class TerminologiaTest extends TestCase
     public function test_tiempo_taquilla_mensaje_taquilla()
     {
         $banca = Banca::create(['name' => 'Banca Tmp', 'code' => 'BTMP', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
-        $grupo = Grupo::create(['name' => 'Grupo Tmp', 'code' => 'GTMP', 'banca_id' => $banca->id, 'active' => true, 'tiempo_eliminacion' => 5]);
+        $grupo = Grupo::create(['name' => 'Grupo Tmp', 'code' => 'GTMP', 'banca_id' => $banca->id, 'active' => true]);
+        $this->definirConfiguracion($grupo, ['tiempo_eliminacion' => 5]);
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')

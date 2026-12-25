@@ -71,10 +71,10 @@ final class R4MovimientosProbeTest extends TestCase
         $m1 = Master::where('super_master_id', $super->id)->firstOrFail();
         $m2 = $this->nodo('master', 'M2 probe', 'M2-PROBE', ['super_master_id' => $super->id]);
         $b1 = Banca::where('code', 'BT001')->firstOrFail();
-        $b1->update(['master_id' => $m1->id, 'tiempo_eliminacion' => null]);
+        $b1->update(['master_id' => $m1->id]);
         $b2 = $this->nodo('banca', 'B2 probe', 'B2-PROBE', ['master_id' => $m2->id]);
         $g1 = Grupo::where('code', 'GT001')->firstOrFail();
-        $g1->update(['banca_id' => $b1->id, 'tiempo_eliminacion' => null]);
+        $g1->update(['banca_id' => $b1->id]);
         $g2 = $this->nodo('grupo', 'G2 probe', 'G2-PROBE', ['banca_id' => $b2->id]);
         $g3 = $this->nodo('grupo', 'G3 probe', 'G3-PROBE', ['banca_id' => $b1->id]);
         $a1 = Agencia::where('code', 'LT001')->firstOrFail();
@@ -241,8 +241,7 @@ final class R4MovimientosProbeTest extends TestCase
         $this->tasa();
         JuegoLimite::where('juego_id', $j->id)->delete();
         // Banca destino sin override; master nuevo 5; grupo 30 debe rechazarse.
-        $a['g1']->update(['tiempo_eliminacion' => 30]);
-        $a['b2']->update(['tiempo_eliminacion' => null]);
+        $this->definirConfiguracion($a['g1'], ['tiempo_eliminacion' => 30]);
         ConfiguracionEntidad::create([
             'entidad_tipo' => 'master', 'entidad_id' => $a['m2']->id,
             'clave' => 'tiempo_eliminacion', 'valor' => 5,

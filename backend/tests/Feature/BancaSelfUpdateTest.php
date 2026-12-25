@@ -150,9 +150,13 @@ class BancaSelfUpdateTest extends TestCase
         $this->assertDatabaseHas('bancas', [
             'id' => $banca->id,
             'name' => 'Banca Renombrada',
-            'rif' => 'J-12345678-9',
-            'email' => 'banca@example.com',
         ]);
+        $this->assertDatabaseHas('perfiles_entidad', [
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+        ]);
+        $this->assertSame('J-12345678-9', $banca->fresh()->rif);
+        $this->assertSame('banca@example.com', $banca->fresh()->email);
     }
 
     public function test_banca_no_cambia_code_master_id_ni_active(): void

@@ -85,7 +85,7 @@ final class R4MovimientosTest extends TestCase
         ]);
 
         $banca = Banca::where('code', 'BT001')->firstOrFail();
-        $banca->update(['master_id' => $master->id, 'tiempo_eliminacion' => null]);
+        $banca->update(['master_id' => $master->id]);
         $banca2 = Banca::create([
             'name' => 'Banca Dos',
             'code' => 'BT002',
@@ -396,8 +396,8 @@ final class R4MovimientosTest extends TestCase
         $this->venta($arbol['taquilla'], $juego, 10);
 
         // Override propio del grupo: 30 minutos; la banca destino permite 5.
-        $arbol['grupo']->update(['tiempo_eliminacion' => 30]);
-        $arbol['banca2']->update(['tiempo_eliminacion' => 5]);
+        $this->definirConfiguracion($arbol['grupo'], ['tiempo_eliminacion' => 30]);
+        $this->definirConfiguracion($arbol['banca2'], ['tiempo_eliminacion' => 5]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/grupos/'.$arbol['grupo']->id, [

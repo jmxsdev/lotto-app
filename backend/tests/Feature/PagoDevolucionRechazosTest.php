@@ -88,8 +88,11 @@ class PagoDevolucionRechazosTest extends TestCase
             'code' => "T{$sufijo}",
             'grupo_id' => $grupo->id,
             'active' => true,
-            'tiempo_eliminacion' => $tiempoEliminacion,
         ]);
+
+        if ($tiempoEliminacion !== null) {
+            $this->definirConfiguracion($taquilla, ['tiempo_eliminacion' => $tiempoEliminacion]);
+        }
 
         return [$banca, $grupo, $taquilla];
     }

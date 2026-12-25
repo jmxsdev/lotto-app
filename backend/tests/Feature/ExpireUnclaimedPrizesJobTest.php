@@ -41,17 +41,17 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
         $banca = Banca::create([
             'master_id' => $this->masterAjenoId(),
             'name' => 'Banca ExpJD', 'code' => 'BEXJD',
-            'active' => true, 'vigencia_premios' => 60,
+            'active' => true,
         ]);
+        $this->definirConfiguracion($banca, ['vigencia_premios' => 60]);
         $grupo = Grupo::create([
             'name' => 'Grupo ExpJD', 'code' => 'GEXJD',
             'banca_id' => $banca->id, 'active' => true,
-            'vigencia_premios' => 30,
         ]);
+        $this->definirConfiguracion($grupo, ['vigencia_premios' => 30]);
         $taquilla = Taquilla::create([
             'name' => 'T-ExpJD', 'code' => 'TEXJD',
             'grupo_id' => $grupo->id, 'active' => true,
-            'vigencia_premios' => null, // hereda 30 del grupo
         ]);
 
         // Ticket ganador con 35 días de antigüedad (35 > 30 = grupo)
@@ -124,17 +124,17 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
         $banca = Banca::create([
             'master_id' => $this->masterAjenoId(),
             'name' => 'Banca DentroJD', 'code' => 'BDJD',
-            'active' => true, 'vigencia_premios' => 60,
+            'active' => true,
         ]);
+        $this->definirConfiguracion($banca, ['vigencia_premios' => 60]);
         $grupo = Grupo::create([
             'name' => 'Grupo DentroJD', 'code' => 'GDJD',
             'banca_id' => $banca->id, 'active' => true,
-            'vigencia_premios' => 30,
         ]);
+        $this->definirConfiguracion($grupo, ['vigencia_premios' => 30]);
         $taquilla = Taquilla::create([
             'name' => 'T-DentroJD', 'code' => 'TDJD',
             'grupo_id' => $grupo->id, 'active' => true,
-            'vigencia_premios' => null,
         ]);
 
         // Ticket con solo 10 días de antigüedad (10 < 30 de grupo)
@@ -178,17 +178,16 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
         $banca = Banca::create([
             'master_id' => $this->masterAjenoId(),
             'name' => 'Banca IdemJD', 'code' => 'BIJD',
-            'active' => true, 'vigencia_premios' => 15,
+            'active' => true,
         ]);
+        $this->definirConfiguracion($banca, ['vigencia_premios' => 15]);
         $grupo = Grupo::create([
             'name' => 'Grupo IdemJD', 'code' => 'GIJD',
             'banca_id' => $banca->id, 'active' => true,
-            'vigencia_premios' => null, // hereda 15 de banca
         ]);
         $taquilla = Taquilla::create([
             'name' => 'T-IdemJD', 'code' => 'TIJD',
             'grupo_id' => $grupo->id, 'active' => true,
-            'vigencia_premios' => null,
         ]);
 
         // Ticket que expirará en la primera ejecución (20 días > 15 vigencia)
@@ -241,17 +240,15 @@ class ExpireUnclaimedPrizesJobTest extends TestCase
         $banca = Banca::create([
             'master_id' => $this->masterAjenoId(),
             'name' => 'Banca NullJD', 'code' => 'BNJD',
-            'active' => true, 'vigencia_premios' => null,
+            'active' => true,
         ]);
         $grupo = Grupo::create([
             'name' => 'Grupo NullJD', 'code' => 'GNJD',
             'banca_id' => $banca->id, 'active' => true,
-            'vigencia_premios' => null,
         ]);
         $taquilla = Taquilla::create([
             'name' => 'T-NullJD', 'code' => 'TNJD',
             'grupo_id' => $grupo->id, 'active' => true,
-            'vigencia_premios' => null,
         ]);
 
         // Ticket muy antiguo (500 días), pero sin vigencia configurada en ningún nivel

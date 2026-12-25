@@ -2,11 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\Agencia;
-use App\Models\Banca;
-use App\Models\Grupo;
 use App\Models\PerfilEntidadRegistro;
-use App\Models\Taquilla;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -17,10 +13,9 @@ use Lotto\Kernel\Entidades\Domain\PerfilEntidad;
 use Lotto\Kernel\Entidades\Domain\ValidadorFicha;
 
 /**
- * Adaptador Eloquent de la ficha de contacto/fiscal.
+ * Adaptador Eloquent de la ficha de contacto/fiscal de una entidad.
  *
- * La tabla genérica es la fuente nueva; las columnas legacy de banca, grupo,
- * agencia y taquilla se leen como fallback y se sincronizan al guardar.
+ * La fuente única es `perfiles_entidad`.
  */
 final class PerfilEntidadService
 {
@@ -34,8 +29,8 @@ final class PerfilEntidadService
     public function obtener(string $tipo, Model $entidad): array
     {
         $registro = $this->registro($tipo, $entidad);
-        $contacto = $registro?->contacto ?? $this->legacyContacto($entidad);
-        $fiscal = $registro?->fiscal ?? $this->legacyFiscal($entidad);
+        $contacto = $registro?->contacto ?? [];
+        $fiscal = $registro?->fiscal ?? [];
 
         $perfil = new PerfilEntidad(
             nombre: (string) $entidad->getAttribute('name'),
@@ -85,11 +80,39 @@ final class PerfilEntidadService
                     'updated_by' => $actor->id,
                 ],
             );
-
-            $this->sincronizarLegacy($entidad, $perfil);
         });
 
         return $this->obtener($tipo, $entidad);
+    }
+
+    /**
+     * Actualiza solo los campos planos enviados, conservando el resto de la
+     * ficha ya guardada.
+     *
+     * @param  array<string, mixed>  $campos
+     */
+    public function guardarCampos(string $tipo, Model $entidad, array $campos, User $actor): void
+    {
+        if ($campos === []) {
+            return;
+        }
+
+        $actual = $this->obtener($tipo, $entidad)['perfil'];
+        $contacto = $actual['contacto'];
+        $fiscal = $actual['fiscal'];
+
+        foreach ($campos as $campo => $valor) {
+            match ($campo) {
+                'rif' => $fiscal['rif'] = $valor,
+                'email', 'telefono', 'direccion', 'estado', 'municipio' => $contacto[$campo] = $valor,
+                default => null,
+            };
+        }
+
+        $this->guardar($tipo, $entidad, [
+            'contacto' => $contacto,
+            'fiscal' => $fiscal,
+        ], $actor);
     }
 
     private function registro(string $tipo, Model $entidad): ?PerfilEntidadRegistro
@@ -98,61 +121,5 @@ final class PerfilEntidadService
             ->where('entidad_tipo', $tipo)
             ->where('entidad_id', (int) $entidad->getKey())
             ->first();
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function legacyContacto(Model $entidad): array
-    {
-        if (! $this->tieneColumnasLegacy($entidad)) {
-            return [];
-        }
-
-        return [
-            'email' => $entidad->getAttribute('email'),
-            'telefono' => $entidad->getAttribute('telefono'),
-            'direccion' => $entidad->getAttribute('direccion'),
-            'estado' => $entidad->getAttribute('estado'),
-            'municipio' => $entidad->getAttribute('municipio'),
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function legacyFiscal(Model $entidad): array
-    {
-        if (! $this->tieneColumnasLegacy($entidad)) {
-            return [];
-        }
-
-        return [
-            'rif' => $entidad->getAttribute('rif'),
-        ];
-    }
-
-    private function tieneColumnasLegacy(Model $entidad): bool
-    {
-        return $entidad instanceof Banca
-            || $entidad instanceof Grupo
-            || $entidad instanceof Agencia
-            || $entidad instanceof Taquilla;
-    }
-
-    private function sincronizarLegacy(Model $entidad, PerfilEntidad $perfil): void
-    {
-        if (! $this->tieneColumnasLegacy($entidad)) {
-            return;
-        }
-
-        $entidad->update([
-            'rif' => $perfil->fiscal->rif,
-            'email' => $perfil->contacto->email,
-            'telefono' => $perfil->contacto->telefono,
-            'direccion' => $perfil->contacto->direccion,
-            'estado' => $perfil->contacto->estado,
-            'municipio' => $perfil->contacto->municipio,
-        ]);
     }
 }

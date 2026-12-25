@@ -493,17 +493,23 @@ class ApuestaTest extends TestCase
             'master_id' => $this->masterAjenoId(),
             'name' => 'Banca Test Fase 2',
             'code' => 'BTF2'.uniqid(),
-            'monedas_permitidas' => $bancaMonedas,
             'active' => true,
         ]);
+
+        if ($bancaMonedas !== null) {
+            $this->definirConfiguracion($banca, ['monedas_permitidas' => $bancaMonedas]);
+        }
 
         $grupo = Grupo::create([
             'name' => 'Grupo Test Fase 2',
             'code' => 'GTF2'.uniqid(),
             'banca_id' => $banca->id,
-            'monedas_permitidas' => $grupoMonedas,
             'active' => true,
         ]);
+
+        if ($grupoMonedas !== null) {
+            $this->definirConfiguracion($grupo, ['monedas_permitidas' => $grupoMonedas]);
+        }
 
         return Taquilla::create([
             'name' => 'Taquilla Test Fase 2',

@@ -42,7 +42,7 @@ final class EntidadConfiguracionApiTest extends TestCase
             ]);
     }
 
-    public function test_banca_configura_su_tiempo_y_sincroniza_legacy(): void
+    public function test_banca_configura_su_tiempo_y_guarda_override(): void
     {
         $bancaUser = User::where('email', 'banca@lotto.com')->firstOrFail();
         $banca = Banca::where('code', 'BT001')->firstOrFail();
@@ -69,11 +69,11 @@ final class EntidadConfiguracionApiTest extends TestCase
         $this->assertSame(5, $banca->fresh()->tiempo_eliminacion);
     }
 
-    public function test_cascada_b_ajusta_override_legacy_de_la_banca(): void
+    public function test_cascada_ajusta_el_override_de_la_banca(): void
     {
         $master = User::where('email', 'master@lotto.com')->firstOrFail();
         $banca = Banca::where('code', 'BT001')->firstOrFail();
-        $banca->update(['vigencia_premios' => 30]);
+        $this->definirConfiguracion($banca, ['vigencia_premios' => 30]);
 
         $this->actingAs($master, 'sanctum')
             ->putJson('/api/v1/entidades/master/'.$master->operador->entidad->id.'/configuracion', [
@@ -85,7 +85,7 @@ final class EntidadConfiguracionApiTest extends TestCase
         $this->assertSame(20, (int) $banca->fresh()->vigencia_premios);
     }
 
-    public function test_edicion_legacy_actualiza_la_fila_nueva_y_la_lectura_efectiva(): void
+    public function test_edicion_de_banca_actualiza_la_configuracion_y_la_lectura_efectiva(): void
     {
         $bancaUser = User::where('email', 'banca@lotto.com')->firstOrFail();
         $banca = Banca::where('code', 'BT001')->firstOrFail();
@@ -153,7 +153,7 @@ final class EntidadConfiguracionApiTest extends TestCase
         ]);
     }
 
-    public function test_alta_de_banca_sincroniza_configuracion_y_la_lectura_efectiva(): void
+    public function test_alta_de_banca_persiste_configuracion_y_la_lectura_efectiva(): void
     {
         $master = User::where('email', 'master@lotto.com')->firstOrFail();
 

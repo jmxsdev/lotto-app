@@ -8,7 +8,9 @@ use App\Audit\AuditEventData;
 use App\Audit\AuditRecorder;
 use App\Audit\AuditScopeResolver;
 use App\Models\Apuesta;
+use App\Models\Taquilla;
 use App\Models\Ticket;
+use App\Services\ConfiguracionEntidadService;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,6 +19,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
 
 class ExpireUnclaimedPrizesJob implements ShouldQueue
 {
@@ -28,8 +31,8 @@ class ExpireUnclaimedPrizesJob implements ShouldQueue
      * Encuentra tickets con estado='ganador' cuya vigencia efectiva de premios
      * ha expirado y los marca como 'vencido'.
      *
-     * Vigencia efectiva: COALESCE(taquilla.vigencia_premios, grupo.vigencia_premios, banca.vigencia_premios)
-     * NULL = nunca expira — esos tickets son ignorados por el WHERE IS NOT NULL.
+     * La vigencia efectiva sale de `configuraciones_entidad` a lo largo de la
+     * cadena del árbol. NULL = nunca expira: esos tickets se ignoran.
      *
      * Idempotente: WHERE tickets.estado='ganador' garantiza que tickets ya vencidos
      * no se reprocesan.
@@ -58,31 +61,35 @@ class ExpireUnclaimedPrizesJob implements ShouldQueue
 
     private function execute(): void
     {
-        // Query unificada: resuelve la vigencia efectiva con COALESCE en SQL,
-        // luego compara la antigüedad del ticket en PHP para ser compatible con
-        // SQLite (testing) y MySQL (producción) sin depender de INTERVAL syntax.
         $candidatos = DB::table('tickets')
-            ->join('taquillas', 'tickets.taquilla_id', '=', 'taquillas.id')
-            ->join('grupos', 'taquillas.grupo_id', '=', 'grupos.id')
-            ->join('bancas', 'grupos.banca_id', '=', 'bancas.id')
-            ->where('tickets.estado', 'ganador')
-            ->whereRaw(
-                'COALESCE(taquillas.vigencia_premios, grupos.vigencia_premios, bancas.vigencia_premios) IS NOT NULL'
-            )
-            ->select(
-                'tickets.id',
-                'tickets.created_at',
-                DB::raw(
-                    'COALESCE(taquillas.vigencia_premios, grupos.vigencia_premios, bancas.vigencia_premios) as vigencia_efectiva'
-                )
-            )
+            ->where('estado', 'ganador')
+            ->select('id', 'created_at', 'taquilla_id')
             ->get();
 
+        $configuracion = app(ConfiguracionEntidadService::class);
+        $vigencias = [];
         $expirados = 0;
 
         foreach ($candidatos as $candidato) {
-            $vigencia = (int) $candidato->vigencia_efectiva;
-            $fechaLimite = now()->subDays($vigencia);
+            $taquillaId = (int) $candidato->taquilla_id;
+
+            if (! array_key_exists($taquillaId, $vigencias)) {
+                $taquilla = Taquilla::find($taquillaId);
+                $vigencias[$taquillaId] = $taquilla === null
+                    ? null
+                    : $configuracion->valorEfectivo(
+                        $taquilla,
+                        ParametroConfiguracion::VigenciaPremios,
+                    );
+            }
+
+            $vigencia = $vigencias[$taquillaId];
+
+            if ($vigencia === null) {
+                continue;
+            }
+
+            $fechaLimite = now()->subDays((int) $vigencia);
             $createdAt = Carbon::parse($candidato->created_at);
 
             // Solo expira si la fecha de creación es anterior al límite

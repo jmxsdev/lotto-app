@@ -16,6 +16,7 @@ use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
+use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -38,11 +39,20 @@ class GrupoController extends Controller
         'email', 'telefono', 'direccion', 'estado', 'municipio',
     ];
 
+    private const CAMPOS_CONFIGURACION = [
+        'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
+    ];
+
+    private const CAMPOS_PERFIL = [
+        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
+    ];
+
     public function __construct(
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
         private readonly ConfiguracionEntidadService $configuracion,
+        private readonly PerfilEntidadService $perfil,
         private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
     ) {}
@@ -61,7 +71,7 @@ class GrupoController extends Controller
             'No tienes permiso para ver grupos.'
         );
 
-        $grupos = $query->with('banca')->get();
+        $grupos = $query->with(['banca', 'perfilEntidad', 'configuracionesEntidad'])->get();
 
         return response()->json($grupos);
     }
@@ -111,25 +121,22 @@ class GrupoController extends Controller
                 'code' => $request->code,
                 'banca_id' => $request->banca_id,
                 'active' => $request->active ?? true,
-                'monedas_permitidas' => $request->monedas_permitidas ?? null,
-                'vigencia_premios' => $request->vigencia_premios ?? null,
-                'tiempo_eliminacion' => $request->tiempo_eliminacion ?? null,
                 'created_by' => $user->id,
-                'rif' => $request->rif,
-                'email' => $request->email,
-                'telefono' => $request->telefono,
-                'direccion' => $request->direccion,
-                'estado' => $request->estado,
-                'municipio' => $request->municipio,
             ]);
 
-            // La configuración inicial también se sincroniza y valida contra
-            // el padre efectivo; si supera el techo, la transacción revierte.
-            $this->configuracion->guardarLegacy('grupo', $grupo, array_filter([
+            // La configuración inicial se valida contra el padre efectivo; si
+            // supera el techo, la transacción revierte.
+            $this->configuracion->guardarOverrides('grupo', $grupo, array_filter([
                 'monedas_permitidas' => $request->input('monedas_permitidas'),
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
             ], static fn (mixed $valor): bool => $valor !== null), $user);
+
+            $camposPerfil = $this->camposDePerfil($request->all());
+
+            if (array_filter($camposPerfil, static fn (mixed $valor): bool => $valor !== null) !== []) {
+                $this->perfil->guardarCampos('grupo', $grupo, $camposPerfil, $user);
+            }
 
             // P1 best-effort: creation evidence never blocks the entity.
             $this->audit->record(AuditAction::GrupoCreated, (new AuditEventData(
@@ -179,7 +186,7 @@ class GrupoController extends Controller
         });
 
         return response()->json([
-            'grupo' => $grupo->load('banca'),
+            'grupo' => $grupo->load(['banca', 'perfilEntidad', 'configuracionesEntidad']),
             'user' => $userCreado->load('roles'),
         ], 201);
     }
@@ -194,7 +201,9 @@ class GrupoController extends Controller
         // Lectura acotada al alcance del rol (fuente única: AlcanceService, ENTIDADES).
         $this->authorizeGrupoAccess($user, $grupo);
 
-        return response()->json($grupo->load('banca', 'taquillas'));
+        return response()->json($grupo->load([
+            'banca', 'taquillas', 'perfilEntidad', 'configuracionesEntidad',
+        ]));
     }
 
     /**
@@ -232,6 +241,13 @@ class GrupoController extends Controller
         }
 
         $data = $request->only(['name', 'code', 'banca_id', 'active', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio']);
+
+        $valoresConfiguracion = array_intersect_key($data, array_flip(self::CAMPOS_CONFIGURACION));
+        $valoresPerfil = array_intersect_key($data, array_flip(self::CAMPOS_PERFIL));
+        $data = array_diff_key($data, array_flip([
+            ...self::CAMPOS_CONFIGURACION, ...self::CAMPOS_PERFIL,
+        ]));
+
         $before = $this->grupoSnapshot($grupo);
         $bancaIdBefore = $grupo->banca_id !== null ? (int) $grupo->banca_id : null;
         [$reason, $reasonText] = $this->auditReason($request);
@@ -247,31 +263,33 @@ class GrupoController extends Controller
             unset($data['banca_id']);
         }
 
-        DB::transaction(function () use ($grupo, $data, $before, $bancaIdBefore, $reason, $reasonText, $user, $moverBanca, $nuevaBancaId): void {
-            $auditedKeys = [];
-
+        DB::transaction(function () use ($grupo, $data, $valoresConfiguracion, $valoresPerfil, $before, $bancaIdBefore, $reason, $reasonText, $user, $moverBanca, $nuevaBancaId): void {
             if ($moverBanca) {
                 $this->movimientos->moverGrupo($grupo, $nuevaBancaId);
-                $auditedKeys = array_keys($grupo->getChanges());
             }
 
             if ($data !== []) {
                 $grupo->update($data);
-                $auditedKeys = array_merge($auditedKeys, array_keys($grupo->getChanges()));
             }
 
-            $this->configuracion->guardarLegacy('grupo', $grupo, array_intersect_key($data, array_flip([
-                'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
-            ])), $user);
+            if ($valoresConfiguracion !== []) {
+                $this->configuracion->guardarOverrides('grupo', $grupo, $valoresConfiguracion, $user);
+            }
 
-            $auditedKeys = array_values(array_unique(array_intersect(
-                $auditedKeys,
+            if ($valoresPerfil !== []) {
+                $this->perfil->guardarCampos('grupo', $grupo, $valoresPerfil, $user);
+            }
+
+            $grupo->unsetRelation('perfilEntidad');
+            $grupo->unsetRelation('configuracionesEntidad');
+
+            $after = $this->grupoSnapshot($grupo);
+            $auditedKeys = array_values(array_intersect(
+                $this->clavesCambiadas($before, $after),
                 self::GRUPO_AUDIT_FIELDS,
-            )));
+            ));
 
             if ($auditedKeys !== []) {
-                $after = $this->grupoSnapshot($grupo);
-
                 // Sin fila de auditoría no hay commit: la edición del grupo y
                 // su evidencia comparten transacción.
                 $this->audit->criticalPersisted(AuditAction::GrupoUpdated, (new AuditEventData(
@@ -298,7 +316,7 @@ class GrupoController extends Controller
             }
         });
 
-        return response()->json($grupo->load('banca'));
+        return response()->json($grupo->load(['banca', 'perfilEntidad', 'configuracionesEntidad']));
     }
 
     /**
@@ -417,6 +435,33 @@ class GrupoController extends Controller
     private function grupoSnapshot(Grupo $grupo): array
     {
         return $grupo->only(self::GRUPO_AUDIT_FIELDS);
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function camposDePerfil(array $datos): array
+    {
+        return array_intersect_key($datos, array_flip(self::CAMPOS_PERFIL));
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array<int, string>
+     */
+    private function clavesCambiadas(array $before, array $after): array
+    {
+        $cambios = [];
+
+        foreach ($before as $campo => $valor) {
+            if (! array_key_exists($campo, $after) || $after[$campo] !== $valor) {
+                $cambios[] = $campo;
+            }
+        }
+
+        return $cambios;
     }
 
     /**

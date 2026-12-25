@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ExponePerfilYConfiguracionDeEntidad;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,22 +11,25 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Banca extends Model
 {
-    use HasFactory, SoftDeletes;
+    use ExponePerfilYConfiguracionDeEntidad, HasFactory, SoftDeletes;
+
+    public const TIPO_ENTIDAD = 'banca';
 
     protected $fillable = [
-        'name', 'code', 'config', 'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion', 'active', 'created_by', 'master_id',
-        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
+        'name', 'code', 'config', 'active', 'created_by', 'master_id',
     ];
 
     protected $casts = [
         'config' => 'array',
-        'monedas_permitidas' => 'array',
-        'vigencia_premios' => 'integer',
-        'tiempo_eliminacion' => 'integer',
         'active' => 'boolean',
     ];
 
-    protected $hidden = ['laravel_through_key'];
+    protected $hidden = ['laravel_through_key', 'perfilEntidad', 'configuracionesEntidad'];
+
+    protected $appends = [
+        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
+        'monedas_permitidas', 'vigencia_premios', 'tiempo_eliminacion',
+    ];
 
     // Relaciones
     public function creator()

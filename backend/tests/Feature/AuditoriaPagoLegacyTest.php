@@ -67,21 +67,20 @@ class AuditoriaPagoLegacyTest extends TestCase
             'name' => 'Banca Audit Jobs',
             'code' => 'BAJ',
             'active' => true,
-            'vigencia_premios' => 60,
         ]);
+        $this->definirConfiguracion($banca, ['vigencia_premios' => 60]);
         $grupo = Grupo::create([
             'name' => 'Grupo Audit Jobs',
             'code' => 'GAJ',
             'banca_id' => $banca->id,
             'active' => true,
-            'vigencia_premios' => $vigencia,
         ]);
+        $this->definirConfiguracion($grupo, ['vigencia_premios' => $vigencia]);
         $taquilla = Taquilla::create([
             'name' => 'Taquilla Audit Jobs',
             'code' => 'TAJ',
             'grupo_id' => $grupo->id,
             'active' => true,
-            'vigencia_premios' => null,
         ]);
 
         return [$banca, $grupo, $taquilla];

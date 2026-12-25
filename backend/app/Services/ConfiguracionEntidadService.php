@@ -24,8 +24,9 @@ use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 /**
  * Adaptador Eloquent de la configuración heredada.
  *
- * La tabla genérica es la fuente nueva; las columnas legacy de banca/grupo/
- * taquilla se leen como fallback y se sincronizan al guardar.
+ * La fuente única es `configuraciones_entidad`: cada entidad declara sus
+ * propios overrides y el resolutor del kernel calcula el valor efectivo por
+ * la cadena del árbol.
  */
 final class ConfiguracionEntidadService
 {
@@ -41,6 +42,16 @@ final class ConfiguracionEntidadService
         private readonly CascadaConfiguracion $cascada,
         private readonly ParticipacionService $participaciones,
     ) {}
+
+    /**
+     * Valor efectivo de un parámetro para la entidad indicada.
+     */
+    public function valorEfectivo(Model $entidad, ParametroConfiguracion $parametro): mixed
+    {
+        return $this->resolutor
+            ->resolver($this->nodos($this->tipoDe($entidad), $entidad), $parametro)
+            ->valor;
+    }
 
     /**
      * @return array{entidad: array{tipo: string, id: int}, efectiva: array<string, mixed>, propios: array<string, mixed>}
@@ -103,6 +114,16 @@ final class ConfiguracionEntidadService
 
         DB::transaction(function () use ($tipo, $entidad, $valores, $actor): void {
             foreach ($valores as $clave => $valor) {
+                if ($valor === null) {
+                    ConfiguracionEntidad::query()
+                        ->where('entidad_tipo', $tipo)
+                        ->where('entidad_id', (int) $entidad->getKey())
+                        ->where('clave', $clave)
+                        ->delete();
+
+                    continue;
+                }
+
                 ConfiguracionEntidad::updateOrCreate(
                     [
                         'entidad_tipo' => $tipo,
@@ -117,13 +138,15 @@ final class ConfiguracionEntidadService
                 );
             }
 
-            $this->sincronizarLegacy($tipo, $entidad, $valores);
-
             foreach ($valores as $clave => $valor) {
                 $parametro = ParametroConfiguracion::tryFrom($clave);
 
                 if ($parametro !== null) {
-                    $this->aplicarCascada($tipo, $entidad, $parametro, $valor);
+                    $nuevoPadre = $this->resolutor
+                        ->resolver($this->nodos($tipo, $entidad), $parametro)
+                        ->valor;
+
+                    $this->aplicarCascada($tipo, $entidad, $parametro, $nuevoPadre);
                 }
             }
         });
@@ -132,16 +155,13 @@ final class ConfiguracionEntidadService
     }
 
     /**
-     * Sincroniza una escritura legacy (columnas directas de banca/grupo/
-     * taquilla) con la tabla nueva, validando contra el padre efectivo.
-     *
-     * Los controllers legacy ya actualizaron las columnas; este método
-     * completa la escritura: upsert en `configuraciones_entidad`, validación
-     * de techo/piso/subconjunto contra la cadena y cascada B a los hijos.
+     * Guarda los overrides de configuración que llegan por el alta o edición
+     * de una entidad: valida contra el padre efectivo, persiste en la tabla
+     * canónica y aplica la cascada a los descendientes.
      *
      * @param  array<string, mixed>  $valores
      */
-    public function guardarLegacy(string $tipo, Model $entidad, array $valores, User $actor): void
+    public function guardarOverrides(string $tipo, Model $entidad, array $valores, User $actor): void
     {
         $filtrados = [];
 
@@ -200,8 +220,6 @@ final class ConfiguracionEntidadService
                     ],
                 );
             }
-
-            $this->sincronizarLegacy($tipo, $entidad, $filtrados);
 
             foreach ($filtrados as $clave => $valor) {
                 $parametro = ParametroConfiguracion::from($clave);
@@ -431,7 +449,7 @@ final class ConfiguracionEntidadService
     }
 
     /**
-     * Cadena de una taquilla. Si no tiene agencia (dato legacy), se usa el
+     * Cadena de una taquilla. Si no tiene agencia, se usa el
      * grupo como padre directo para no perder la herencia de configuración.
      *
      * @return array<int, Model|null>
@@ -482,12 +500,6 @@ final class ConfiguracionEntidadService
             ->pluck('valor', 'clave')
             ->all();
 
-        foreach ($this->legacy($modelo) as $clave => $valor) {
-            if ($valor !== null && ! array_key_exists($clave, $valores)) {
-                $valores[$clave] = $valor;
-            }
-        }
-
         return $valores;
     }
 
@@ -522,35 +534,6 @@ final class ConfiguracionEntidadService
 
             if ($ajuste->ajustado) {
                 $fila->update(['valor' => $ajuste->valor]);
-            }
-        }
-
-        // Los overrides legacy (columnas de banca/grupo/taquilla) también
-        // deben respetar el nuevo techo/piso del padre. No se migran: se
-        // ajustan en su columna para que la lectura legacy no quede obsoleta.
-        foreach ($descendientes as $ref) {
-            $modelo = $this->participaciones->entidad($ref);
-
-            if ($modelo === null) {
-                continue;
-            }
-
-            $valorLegacy = $this->legacy($modelo)[$parametro->value] ?? null;
-
-            if ($valorLegacy === null) {
-                continue;
-            }
-
-            $ajuste = $this->cascada->ajustar($parametro, $nuevoPadre, [$valorLegacy])[0];
-
-            if ($ajuste->ajustado) {
-                $campo = match ($parametro) {
-                    ParametroConfiguracion::MonedasPermitidas => 'monedas_permitidas',
-                    ParametroConfiguracion::VigenciaPremios => 'vigencia_premios',
-                    ParametroConfiguracion::TiempoEliminacion => 'tiempo_eliminacion',
-                };
-
-                $modelo->update([$campo => $ajuste->valor]);
             }
         }
     }
@@ -593,65 +576,6 @@ final class ConfiguracionEntidadService
             ParametroConfiguracion::TiempoEliminacion->value => "El tiempo máximo {$de} ({$valor} minutos) no puede ser mayor que el del nivel superior ({$resultado->valorPadre} minutos). La jerarquía inferior solo puede acortar el plazo.",
             ParametroConfiguracion::MonedasPermitidas->value => "{$sujeto} no puede habilitar una moneda que el nivel superior ha deshabilitado. La jerarquía inferior solo puede restringir, no expandir.",
             default => $resultado->errores['valor'] ?? 'Valor inválido.',
-        };
-    }
-
-    /**
-     * @param  array<string, mixed>  $valores
-     */
-    private function sincronizarLegacy(string $tipo, Model $entidad, array $valores): void
-    {
-        $legacy = [];
-
-        foreach ($valores as $clave => $valor) {
-            $parametro = ParametroConfiguracion::tryFrom($clave);
-
-            if ($parametro === null) {
-                continue;
-            }
-
-            if ($parametro === ParametroConfiguracion::MonedasPermitidas
-                && in_array($tipo, ['banca', 'grupo'], true)) {
-                $legacy['monedas_permitidas'] = $valor;
-            }
-
-            if ($parametro === ParametroConfiguracion::VigenciaPremios
-                && in_array($tipo, ['banca', 'grupo', 'taquilla'], true)) {
-                $legacy['vigencia_premios'] = $valor;
-            }
-
-            if ($parametro === ParametroConfiguracion::TiempoEliminacion
-                && in_array($tipo, ['banca', 'grupo', 'taquilla'], true)) {
-                $legacy['tiempo_eliminacion'] = $valor;
-            }
-        }
-
-        if ($legacy !== []) {
-            $entidad->update($legacy);
-        }
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function legacy(Model $modelo): array
-    {
-        return match (true) {
-            $modelo instanceof Banca => [
-                ParametroConfiguracion::MonedasPermitidas->value => $modelo->monedas_permitidas,
-                ParametroConfiguracion::VigenciaPremios->value => $modelo->vigencia_premios,
-                ParametroConfiguracion::TiempoEliminacion->value => $modelo->tiempo_eliminacion,
-            ],
-            $modelo instanceof Grupo => [
-                ParametroConfiguracion::MonedasPermitidas->value => $modelo->monedas_permitidas,
-                ParametroConfiguracion::VigenciaPremios->value => $modelo->vigencia_premios,
-                ParametroConfiguracion::TiempoEliminacion->value => $modelo->tiempo_eliminacion,
-            ],
-            $modelo instanceof Taquilla => [
-                ParametroConfiguracion::VigenciaPremios->value => $modelo->vigencia_premios,
-                ParametroConfiguracion::TiempoEliminacion->value => $modelo->tiempo_eliminacion,
-            ],
-            default => [],
         };
     }
 

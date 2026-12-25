@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
+use App\Models\Taquilla;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\JuegoAnimalitosSeeder;
@@ -39,7 +40,7 @@ class InformacionFiscalTest extends TestCase
     private function datosFiscales(string $prefijo): array
     {
         return [
-            'rif' => "J-{$prefijo}1234567-8",
+            'rif' => 'J-12345678-1',
             'email' => "{$prefijo}@empresa.com",
             'telefono' => '+58-414-1234567',
             'direccion' => 'Av. Principal, Edif. Centro',
@@ -63,22 +64,24 @@ class InformacionFiscalTest extends TestCase
         $response->assertStatus(201);
 
         $bancaId = $response->json('banca.id');
-        $this->assertDatabaseHas('bancas', [
-            'id' => $bancaId,
-            'rif' => 'J-banca1234567-8',
-            'email' => 'banca@empresa.com',
-            'telefono' => '+58-414-1234567',
-            'direccion' => 'Av. Principal, Edif. Centro',
-            'estado' => 'Zulia',
-            'municipio' => 'Maracaibo',
+        $this->assertDatabaseHas('perfiles_entidad', [
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $bancaId,
         ]);
+        $perfil = Banca::findOrFail($bancaId);
+        $this->assertSame('J-12345678-1', $perfil->rif);
+        $this->assertSame('banca@empresa.com', $perfil->email);
+        $this->assertSame('+58-414-1234567', $perfil->telefono);
+        $this->assertSame('Av. Principal, Edif. Centro', $perfil->direccion);
+        $this->assertSame('Zulia', $perfil->estado);
+        $this->assertSame('Maracaibo', $perfil->municipio);
 
         // R5: los GET devuelven los campos fiscales
         $get = $this->actingAs($this->superUser(), 'sanctum')
             ->getJson('/api/v1/bancas/'.$bancaId);
 
         $get->assertStatus(200)
-            ->assertJsonPath('rif', 'J-banca1234567-8')
+            ->assertJsonPath('rif', 'J-12345678-1')
             ->assertJsonPath('email', 'banca@empresa.com')
             ->assertJsonPath('estado', 'Zulia');
     }
@@ -99,15 +102,17 @@ class InformacionFiscalTest extends TestCase
 
         $response->assertStatus(201);
 
-        $this->assertDatabaseHas('grupos', [
-            'code' => 'GFISC',
-            'rif' => 'J-grupo1234567-8',
-            'email' => 'grupo@empresa.com',
-            'telefono' => '+58-414-1234567',
-            'direccion' => 'Av. Principal, Edif. Centro',
-            'estado' => 'Zulia',
-            'municipio' => 'Maracaibo',
+        $grupo = Grupo::where('code', 'GFISC')->firstOrFail();
+        $this->assertDatabaseHas('perfiles_entidad', [
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
         ]);
+        $this->assertSame('J-12345678-1', $grupo->rif);
+        $this->assertSame('grupo@empresa.com', $grupo->email);
+        $this->assertSame('+58-414-1234567', $grupo->telefono);
+        $this->assertSame('Av. Principal, Edif. Centro', $grupo->direccion);
+        $this->assertSame('Zulia', $grupo->estado);
+        $this->assertSame('Maracaibo', $grupo->municipio);
     }
 
     public function test_fiscal_info_se_guarda_en_taquilla()
@@ -129,14 +134,16 @@ class InformacionFiscalTest extends TestCase
 
         $response->assertStatus(201);
 
-        $this->assertDatabaseHas('taquillas', [
-            'code' => 'TFISC',
-            'rif' => 'J-taquilla1234567-8',
-            'email' => 'taquilla@empresa.com',
-            'telefono' => '+58-414-1234567',
-            'direccion' => 'Av. Principal, Edif. Centro',
-            'estado' => 'Zulia',
-            'municipio' => 'Maracaibo',
+        $taquilla = Taquilla::where('code', 'TFISC')->firstOrFail();
+        $this->assertDatabaseHas('perfiles_entidad', [
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
         ]);
+        $this->assertSame('J-12345678-1', $taquilla->rif);
+        $this->assertSame('taquilla@empresa.com', $taquilla->email);
+        $this->assertSame('+58-414-1234567', $taquilla->telefono);
+        $this->assertSame('Av. Principal, Edif. Centro', $taquilla->direccion);
+        $this->assertSame('Zulia', $taquilla->estado);
+        $this->assertSame('Maracaibo', $taquilla->municipio);
     }
 }

@@ -83,7 +83,7 @@ final class DestinoBancaEnAlcanceTest extends TestCase
         $master = Master::query()->where('super_master_id', $super->id)->firstOrFail();
 
         $banca = Banca::where('code', 'BT001')->firstOrFail();
-        $banca->update(['master_id' => $master->id, 'tiempo_eliminacion' => null]);
+        $banca->update(['master_id' => $master->id]);
 
         $grupo = Grupo::where('code', 'GT001')->firstOrFail();
         $grupo->update(['banca_id' => $banca->id]);

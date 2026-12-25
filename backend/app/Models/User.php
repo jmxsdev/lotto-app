@@ -37,7 +37,6 @@ class User extends Authenticatable
         'email',
         'password',
         'active',
-        'clave_cierre',
     ];
 
     /**
@@ -48,7 +47,6 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
-        'clave_cierre',
     ];
 
     /**

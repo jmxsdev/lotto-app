@@ -55,16 +55,16 @@ class EliminacionApuestasTest extends TestCase
         $banca = Banca::create(['name' => 'Banca Elim', 'code' => 'BELIM', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
         $grupo = Grupo::create(['name' => 'Grupo Elim', 'code' => 'GELIM', 'banca_id' => $banca->id, 'active' => true]);
 
-        $taquillaData = [
+        $taquilla = Taquilla::create([
             'name' => 'Agencia Elim',
             'code' => 'TELIM',
             'grupo_id' => $grupo->id,
             'active' => true,
-        ];
+        ]);
+
         if ($tiempoEliminacion !== null) {
-            $taquillaData['tiempo_eliminacion'] = $tiempoEliminacion;
+            $this->definirConfiguracion($taquilla, ['tiempo_eliminacion' => $tiempoEliminacion]);
         }
-        $taquilla = Taquilla::create($taquillaData);
 
         $juego = Juego::where('slug', 'lotto-activo')->first();
 
@@ -108,13 +108,15 @@ class EliminacionApuestasTest extends TestCase
             ]);
 
         $response->assertStatus(201);
-        // NULL = hereda; el valor efectivo es el default del sistema (5)
-        $this->assertDatabaseHas('taquillas', [
-            'code' => 'TDFLT',
-            'tiempo_eliminacion' => null,
+        $taquilla = Taquilla::where('code', 'TDFLT')->first();
+
+        // Sin override: hereda; el valor efectivo es el default del sistema (5)
+        $this->assertDatabaseMissing('configuraciones_entidad', [
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquilla->id,
+            'clave' => 'tiempo_eliminacion',
         ]);
 
-        $taquilla = Taquilla::where('code', 'TDFLT')->first();
         $efectivo = app(ApuestaService::class)
             ->getEffectiveTiempoEliminacion($taquilla->id);
         $this->assertEquals(5, $efectivo);
@@ -122,8 +124,10 @@ class EliminacionApuestasTest extends TestCase
 
     public function test_tiempo_hereda_de_grupo_cuando_taquilla_no_configurada()
     {
-        $banca = Banca::create(['name' => 'Banca T', 'code' => 'BCT', 'active' => true, 'tiempo_eliminacion' => 15, 'master_id' => $this->masterIdParaSuper()]);
-        $grupo = Grupo::create(['name' => 'Grupo T', 'code' => 'GCT', 'banca_id' => $banca->id, 'active' => true, 'tiempo_eliminacion' => 10]);
+        $banca = Banca::create(['name' => 'Banca T', 'code' => 'BCT', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
+        $this->definirConfiguracion($banca, ['tiempo_eliminacion' => 15]);
+        $grupo = Grupo::create(['name' => 'Grupo T', 'code' => 'GCT', 'banca_id' => $banca->id, 'active' => true]);
+        $this->definirConfiguracion($grupo, ['tiempo_eliminacion' => 10]);
         $taquilla = Taquilla::create(['name' => 'Agencia T', 'code' => 'TCT', 'grupo_id' => $grupo->id, 'active' => true]);
 
         $service = app(ApuestaService::class);
@@ -132,7 +136,8 @@ class EliminacionApuestasTest extends TestCase
 
     public function test_tiempo_hereda_de_banca_cuando_grupo_y_taquilla_no_configurados()
     {
-        $banca = Banca::create(['name' => 'Banca B', 'code' => 'BCB', 'active' => true, 'tiempo_eliminacion' => 15, 'master_id' => $this->masterIdParaSuper()]);
+        $banca = Banca::create(['name' => 'Banca B', 'code' => 'BCB', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
+        $this->definirConfiguracion($banca, ['tiempo_eliminacion' => 15]);
         $grupo = Grupo::create(['name' => 'Grupo B', 'code' => 'GCB', 'banca_id' => $banca->id, 'active' => true]);
         $taquilla = Taquilla::create(['name' => 'Agencia B', 'code' => 'TCB', 'grupo_id' => $grupo->id, 'active' => true]);
 
@@ -142,7 +147,8 @@ class EliminacionApuestasTest extends TestCase
 
     public function test_grupo_no_puede_exceder_tiempo_de_la_banca()
     {
-        $banca = Banca::create(['name' => 'Banca R', 'code' => 'BCR', 'active' => true, 'tiempo_eliminacion' => 10, 'master_id' => $this->masterIdParaSuper()]);
+        $banca = Banca::create(['name' => 'Banca R', 'code' => 'BCR', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
+        $this->definirConfiguracion($banca, ['tiempo_eliminacion' => 10]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
             ->postJson('/api/v1/grupos', [
@@ -165,8 +171,10 @@ class EliminacionApuestasTest extends TestCase
 
     public function test_taquilla_no_puede_exceder_tiempo_del_grupo()
     {
-        $banca = Banca::create(['name' => 'Banca Q', 'code' => 'BCQ', 'active' => true, 'tiempo_eliminacion' => 20, 'master_id' => $this->masterIdParaSuper()]);
-        $grupo = Grupo::create(['name' => 'Grupo Q', 'code' => 'GCQ', 'banca_id' => $banca->id, 'active' => true, 'tiempo_eliminacion' => 10]);
+        $banca = Banca::create(['name' => 'Banca Q', 'code' => 'BCQ', 'active' => true, 'master_id' => $this->masterIdParaSuper()]);
+        $this->definirConfiguracion($banca, ['tiempo_eliminacion' => 20]);
+        $grupo = Grupo::create(['name' => 'Grupo Q', 'code' => 'GCQ', 'banca_id' => $banca->id, 'active' => true]);
+        $this->definirConfiguracion($grupo, ['tiempo_eliminacion' => 10]);
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')

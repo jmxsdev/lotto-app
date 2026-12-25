@@ -13,6 +13,7 @@ use App\Models\Grupo;
 use App\Models\User;
 use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
+use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use App\Support\Scope\UsuariosPorOperador;
 use Illuminate\Http\Request;
@@ -43,10 +44,15 @@ class AgenciaController extends Controller
         'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
     ];
 
+    private const CAMPOS_PERFIL = [
+        'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
+    ];
+
     public function __construct(
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
+        private readonly PerfilEntidadService $perfil,
         private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
     ) {}
@@ -67,7 +73,9 @@ class AgenciaController extends Controller
             'No tienes permiso para ver agencias.'
         );
 
-        return response()->json($query->with('grupo.banca')->orderBy('name')->get());
+        return response()->json(
+            $query->with(['grupo.banca', 'perfilEntidad'])->orderBy('name')->get(),
+        );
     }
 
     /**
@@ -105,13 +113,13 @@ class AgenciaController extends Controller
                 'grupo_id' => $validated['grupo_id'],
                 'active' => $validated['active'] ?? true,
                 'created_by' => $user->id,
-                'rif' => $validated['rif'] ?? null,
-                'email' => $validated['email'] ?? null,
-                'telefono' => $validated['telefono'] ?? null,
-                'direccion' => $validated['direccion'] ?? null,
-                'estado' => $validated['estado'] ?? null,
-                'municipio' => $validated['municipio'] ?? null,
             ]);
+
+            $camposPerfil = $this->camposDePerfil($validated);
+
+            if (array_filter($camposPerfil, static fn (mixed $valor): bool => $valor !== null) !== []) {
+                $this->perfil->guardarCampos('agencia', $agencia, $camposPerfil, $user);
+            }
 
             // P1 best-effort: creation evidence never blocks the entity.
             $this->audit->record(AuditAction::AgenciaCreated, (new AuditEventData(
@@ -125,7 +133,7 @@ class AgenciaController extends Controller
             return $agencia;
         });
 
-        return response()->json($agencia->load('grupo.banca'), 201);
+        return response()->json($agencia->load(['grupo.banca', 'perfilEntidad']), 201);
     }
 
     /**
@@ -135,7 +143,7 @@ class AgenciaController extends Controller
     {
         $this->authorizeAgenciaAccess($request->user(), $agencia);
 
-        return response()->json($agencia->load('grupo.banca'));
+        return response()->json($agencia->load(['grupo.banca', 'perfilEntidad']));
     }
 
     /**
@@ -170,18 +178,30 @@ class AgenciaController extends Controller
             ]);
 
             $data = Arr::except($validated, ['reason_code', 'reason_text']);
+            $valoresPerfil = $this->camposDePerfil($data);
+            $data = array_diff_key($data, array_flip(self::CAMPOS_PERFIL));
             $before = $this->agenciaSnapshot($agencia);
             [$reason, $reasonText] = $this->auditReason($request);
 
             // Sin fila de auditoría no hay commit: la autoedición de la
             // agencia y su evidencia comparten transacción.
-            DB::transaction(function () use ($agencia, $data, $before, $reason, $reasonText): void {
-                $agencia->update($data);
+            DB::transaction(function () use ($agencia, $data, $valoresPerfil, $before, $reason, $reasonText, $user): void {
+                if ($data !== []) {
+                    $agencia->update($data);
+                }
 
-                $this->recordAgenciaUpdated($agencia, $before, $reason, $reasonText);
+                if ($valoresPerfil !== []) {
+                    $this->perfil->guardarCampos('agencia', $agencia, $valoresPerfil, $user);
+                }
+
+                $agencia->unsetRelation('perfilEntidad');
+
+                $cambios = $this->clavesCambiadas($before, $this->agenciaSnapshot($agencia));
+
+                $this->recordAgenciaUpdated($agencia, $before, $reason, $reasonText, $cambios);
             });
 
-            return response()->json($agencia->load('grupo.banca'));
+            return response()->json($agencia->load(['grupo.banca', 'perfilEntidad']));
         }
 
         $this->authorizeGestion($user, $agencia);
@@ -206,6 +226,8 @@ class AgenciaController extends Controller
         }
 
         $data = Arr::except($validated, ['reason_code', 'reason_text']);
+        $valoresPerfil = $this->camposDePerfil($data);
+        $data = array_diff_key($data, array_flip(self::CAMPOS_PERFIL));
         $before = $this->agenciaSnapshot($agencia);
         $grupoIdBefore = $agencia->grupo_id !== null ? (int) $agencia->grupo_id : null;
         $bancaIdBefore = $this->scopeResolver->forModel($agencia)->bancaId;
@@ -222,18 +244,22 @@ class AgenciaController extends Controller
             unset($data['grupo_id']);
         }
 
-        DB::transaction(function () use ($agencia, $data, $before, $grupoIdBefore, $bancaIdBefore, $reason, $reasonText, $moverGrupo, $nuevoGrupoId): void {
-            $cambios = [];
-
+        DB::transaction(function () use ($agencia, $data, $valoresPerfil, $before, $grupoIdBefore, $bancaIdBefore, $reason, $reasonText, $user, $moverGrupo, $nuevoGrupoId): void {
             if ($moverGrupo) {
                 $this->movimientos->moverAgencia($agencia, $nuevoGrupoId);
-                $cambios = array_keys($agencia->getChanges());
             }
 
             if ($data !== []) {
                 $agencia->update($data);
-                $cambios = array_merge($cambios, array_keys($agencia->getChanges()));
             }
+
+            if ($valoresPerfil !== []) {
+                $this->perfil->guardarCampos('agencia', $agencia, $valoresPerfil, $user);
+            }
+
+            $agencia->unsetRelation('perfilEntidad');
+
+            $cambios = $this->clavesCambiadas($before, $this->agenciaSnapshot($agencia));
 
             // Sin fila de auditoría no hay commit: la edición de la agencia y
             // su evidencia comparten transacción.
@@ -260,7 +286,7 @@ class AgenciaController extends Controller
             }
         });
 
-        return response()->json($agencia->load('grupo.banca'));
+        return response()->json($agencia->load(['grupo.banca', 'perfilEntidad']));
     }
 
     /**
@@ -305,7 +331,7 @@ class AgenciaController extends Controller
             ))->withReason($reason, $reasonText));
         });
 
-        return response()->json($agencia->load('grupo.banca'));
+        return response()->json($agencia->load(['grupo.banca', 'perfilEntidad']));
     }
 
     /**
@@ -428,6 +454,33 @@ class AgenciaController extends Controller
     private function agenciaSnapshot(Agencia $agencia): array
     {
         return $agencia->only(self::AGENCIA_AUDIT_FIELDS);
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function camposDePerfil(array $datos): array
+    {
+        return array_intersect_key($datos, array_flip(self::CAMPOS_PERFIL));
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array<int, string>
+     */
+    private function clavesCambiadas(array $before, array $after): array
+    {
+        $cambios = [];
+
+        foreach ($before as $campo => $valor) {
+            if (! array_key_exists($campo, $after) || $after[$campo] !== $valor) {
+                $cambios[] = $campo;
+            }
+        }
+
+        return $cambios;
     }
 
     // --- Autorización ---

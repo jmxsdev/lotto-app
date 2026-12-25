@@ -131,8 +131,8 @@ class AuditoriaAgenciaTest extends TestCase
         [$banca, , $agencia] = $this->jerarquia([
             'name' => 'Nombre Original',
             'code' => 'AGUPD01',
-            'email' => 'original@test.com',
         ]);
+        $this->definirPerfil($agencia, ['email' => 'original@test.com']);
 
         $this->actingAs($actor, 'sanctum')
             ->putJson('/api/v1/agencias/'.$agencia->id, [

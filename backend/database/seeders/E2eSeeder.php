@@ -4,6 +4,8 @@ namespace Database\Seeders;
 
 use App\Models\Apuesta;
 use App\Models\CierreCaja;
+use App\Models\ClaveOperativa;
+use App\Models\ConfiguracionEntidad;
 use App\Models\DetalleApuesta;
 use App\Models\ExchangeRate;
 use App\Models\Grupo;
@@ -18,6 +20,7 @@ use App\Services\JuegoPluginManager;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
 
 /**
  * Seeder opt-in e idempotente de datos de prueba E2E (REQ-6).
@@ -34,8 +37,8 @@ use Illuminate\Support\Facades\Hash;
  *  - Taquilla E2E01 activa (MAC/fingerprint desde env, tiempo_eliminacion=1440
  *    para que la ventana F10 de anulación quede abierta bajo el reloj del
  *    harness; AD-8 del design).
- *  - Usuario e2e@lotto.com (role taquilla, active, clave_cierre).
- *  - clave_cierre de cierre en los candidatos que valida CierreService
+ *  - Usuario e2e@lotto.com (role taquilla, active).
+ *  - Clave operativa de cierre en los candidatos que valida CierreService
  *    (banca del grupo + super_master): el re-cierre exige Hash::check contra
  *    ellos, nunca contra el usuario taquilla.
  *  - Resultado de animalitos (juego lotto-activo) de ayer 19:00 America/Caracas
@@ -110,11 +113,19 @@ class E2eSeeder extends Seeder
                 'mac_address' => $mac,
                 'device_fingerprint' => $fingerprint,
                 'activation_code' => 'E2E01',
-                'tiempo_eliminacion' => 1440,
-                'vigencia_premios' => 30,
                 'active' => true,
                 'created_by' => $creadoPor,
             ]
+        );
+
+        ConfiguracionEntidad::updateOrCreate(
+            ['entidad_tipo' => 'taquilla', 'entidad_id' => (int) $taquilla->id, 'clave' => 'tiempo_eliminacion'],
+            ['valor' => 1440, 'created_by' => $creadoPor, 'updated_by' => $creadoPor],
+        );
+
+        ConfiguracionEntidad::updateOrCreate(
+            ['entidad_tipo' => 'taquilla', 'entidad_id' => (int) $taquilla->id, 'clave' => 'vigencia_premios'],
+            ['valor' => 30, 'created_by' => $creadoPor, 'updated_by' => $creadoPor],
         );
 
         // 2. Usuario E2E (role taquilla) que opera E2E01.
@@ -125,7 +136,6 @@ class E2eSeeder extends Seeder
                 'name' => 'E2E User',
                 'password' => Hash::make((string) env('SEEDER_PASSWORD', 'password')),
                 'active' => true,
-                'clave_cierre' => Hash::make($clave),
             ]
         );
         $user->syncRoles(['taquilla']);
@@ -138,9 +148,10 @@ class E2eSeeder extends Seeder
             ]
         );
 
-        // 3. clave_cierre en los candidatos que valida CierreService::validarClaveCierre
-        // (banca del grupo + super_master). Determinista para el harness: la clave
-        // E2E siempre funciona en re-cierre (spec 07).
+        // 3. Clave operativa de cierre en los candidatos que valida
+        // CierreService::validarClaveCierre (banca del grupo + super_master).
+        // Determinista para el harness: la clave E2E siempre funciona en
+        // re-cierre (spec 07).
         $candidatos = User::query()
             ->role('super_master')
             ->orWhere(fn ($q) => $q->role('banca')->whereHas('operador', fn ($o) => $o
@@ -148,7 +159,25 @@ class E2eSeeder extends Seeder
                 ->where('entidad_id', $grupo->banca_id)))
             ->get();
         foreach ($candidatos as $candidato) {
-            $candidato->update(['clave_cierre' => Hash::make($clave)]);
+            $operador = $candidato->operador;
+
+            if ($operador === null) {
+                continue;
+            }
+
+            ClaveOperativa::updateOrCreate(
+                [
+                    'entidad_tipo' => $operador->entidad_tipo,
+                    'entidad_id' => (int) $operador->entidad_id,
+                    'tipo' => TipoClave::CierreCaja->value,
+                ],
+                [
+                    'hash' => Hash::make($clave),
+                    'activa' => true,
+                    'created_by' => $candidato->id,
+                    'updated_by' => $candidato->id,
+                ],
+            );
         }
 
         // 4. Resultado animalitos de AYER 19:00 America/Caracas (la app corre

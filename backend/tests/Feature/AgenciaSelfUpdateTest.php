@@ -72,13 +72,18 @@ class AgenciaSelfUpdateTest extends TestCase
         $this->assertDatabaseHas('agencias', [
             'id' => $agencia->id,
             'name' => 'Local Renombrado',
-            'rif' => 'J-12345678-9',
-            'email' => 'local@example.com',
-            'telefono' => '0414-1234567',
-            'direccion' => 'Av. Principal, Local 1',
-            'estado' => 'Zulia',
-            'municipio' => 'Maracaibo',
         ]);
+        $this->assertDatabaseHas('perfiles_entidad', [
+            'entidad_tipo' => 'agencia',
+            'entidad_id' => $agencia->id,
+        ]);
+        $perfil = $agencia->fresh();
+        $this->assertSame('J-12345678-9', $perfil->rif);
+        $this->assertSame('local@example.com', $perfil->email);
+        $this->assertSame('0414-1234567', $perfil->telefono);
+        $this->assertSame('Av. Principal, Local 1', $perfil->direccion);
+        $this->assertSame('Zulia', $perfil->estado);
+        $this->assertSame('Maracaibo', $perfil->municipio);
     }
 
     public function test_agencia_no_cambia_code_403(): void

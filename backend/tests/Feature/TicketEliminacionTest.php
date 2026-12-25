@@ -41,7 +41,7 @@ class TicketEliminacionTest extends TestCase
     private function ticketDe(Taquilla $taquilla, ?int $ventana): Ticket
     {
         if ($ventana !== null) {
-            $taquilla->update(['tiempo_eliminacion' => $ventana]);
+            $this->definirConfiguracion($taquilla, ['tiempo_eliminacion' => $ventana]);
         }
         $ticket = Ticket::create([
             'taquilla_id' => $taquilla->id,

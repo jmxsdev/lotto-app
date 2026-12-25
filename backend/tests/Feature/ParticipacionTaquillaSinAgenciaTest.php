@@ -42,7 +42,7 @@ final class ParticipacionTaquillaSinAgenciaTest extends TestCase
         $this->assertSame('grupo', $padre->tipo);
         $this->assertSame((int) $grupo->id, $padre->id);
 
-        $grupo->update(['vigencia_premios' => 15]);
+        $this->definirConfiguracion($grupo, ['vigencia_premios' => 15]);
 
         $config = app(ConfiguracionEntidadService::class)->obtener('taquilla', $taquilla);
 

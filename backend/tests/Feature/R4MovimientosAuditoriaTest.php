@@ -85,7 +85,7 @@ final class R4MovimientosAuditoriaTest extends TestCase
         ]);
 
         $banca = Banca::where('code', 'BT001')->firstOrFail();
-        $banca->update(['master_id' => $master->id, 'tiempo_eliminacion' => null]);
+        $banca->update(['master_id' => $master->id]);
 
         $bancaHermana = Banca::create([
             'name' => 'Banca Hermana Vieja',
@@ -117,12 +117,7 @@ final class R4MovimientosAuditoriaTest extends TestCase
         ]);
 
         $grupo = Grupo::where('code', 'GT001')->firstOrFail();
-        $grupo->update([
-            'banca_id' => $banca->id,
-            'tiempo_eliminacion' => null,
-            'vigencia_premios' => null,
-            'monedas_permitidas' => null,
-        ]);
+        $grupo->update(['banca_id' => $banca->id]);
 
         $agencia = Agencia::where('code', 'LT001')->firstOrFail();
         $agencia->update(['grupo_id' => $grupo->id]);
@@ -132,8 +127,6 @@ final class R4MovimientosAuditoriaTest extends TestCase
             'grupo_id' => $grupo->id,
             'agencia_id' => $agencia->id,
             'active' => true,
-            'tiempo_eliminacion' => null,
-            'vigencia_premios' => null,
         ]);
 
         return compact(

@@ -216,7 +216,6 @@ class AuditoriaTaquillaTest extends TestCase
         $taquilla = $this->makeTaquilla($grupo, $agencia, [
             'name' => 'Nombre Original',
             'code' => 'TUPD01',
-            'email' => 'original@test.com',
         ]);
 
         $this->actingAs($actor, 'sanctum')

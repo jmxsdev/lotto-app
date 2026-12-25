@@ -22,12 +22,14 @@ use Carbon\CarbonPeriod;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 class ApuestaService
 {
     public function __construct(
         private readonly ContadorVentasService $contadores,
+        private readonly ConfiguracionEntidadService $configuracion,
         private readonly ParticipacionService $jerarquia = new ParticipacionService,
     ) {}
 
@@ -118,40 +120,26 @@ class ApuestaService
     }
 
     /**
-     * Resolver monedas efectivas para una taquilla.
-     * Join taquilla → grupo → banca y calcula la intersección.
-     * NULL en cualquier nivel = ambas monedas habilitadas (sin restricción).
+     * Resolver monedas efectivas para una taquilla según la cadena del árbol.
      *
      * @return array ['bs' => bool, 'usd' => bool]
      */
     public function getEffectiveMonedas(int $taquillaId): array
     {
-        $taquilla = Taquilla::with('grupo.banca')->find($taquillaId);
+        $taquilla = Taquilla::find($taquillaId);
 
         if (! $taquilla) {
             return ['bs' => true, 'usd' => true];
         }
 
-        $bancaMonedas = $taquilla->grupo?->banca?->monedas_permitidas;
-        $grupoMonedas = $taquilla->grupo?->monedas_permitidas;
-
-        return $this->intersectarMonedas($bancaMonedas, $grupoMonedas);
-    }
-
-    /**
-     * Calcular intersección de monedas entre dos niveles jerárquicos.
-     * NULL = ambas habilitadas.
-     */
-    private function intersectarMonedas(?array $parent, ?array $child): array
-    {
-        $parentBs = $parent['bs'] ?? true;   // NULL interpretado como true
-        $parentUsd = $parent['usd'] ?? true;
-        $childBs = $child['bs'] ?? true;
-        $childUsd = $child['usd'] ?? true;
+        $valor = $this->configuracion->valorEfectivo(
+            $taquilla,
+            ParametroConfiguracion::MonedasPermitidas,
+        );
 
         return [
-            'bs' => $parentBs && $childBs,
-            'usd' => $parentUsd && $childUsd,
+            'bs' => (bool) ($valor['bs'] ?? true),
+            'usd' => (bool) ($valor['usd'] ?? true),
         ];
     }
 
@@ -405,46 +393,44 @@ class ApuestaService
 
     /**
      * Resolver vigencia efectiva de premios para una taquilla.
-     * Cascada: taquilla.vigencia_premios → grupo.vigencia_premios → banca.vigencia_premios → null.
      *
      * @return int|null Días de vigencia. null = nunca expira.
      */
     public function getEffectiveVigencia(int $taquillaId): ?int
     {
-        $taquilla = Taquilla::with('grupo.banca')
-            ->find($taquillaId);
+        $taquilla = Taquilla::find($taquillaId);
 
         if (! $taquilla) {
             return null;
         }
 
-        // COALESCE: taquilla → grupo → banca
-        return $taquilla->vigencia_premios
-            ?? $taquilla->grupo?->vigencia_premios
-            ?? $taquilla->grupo?->banca?->vigencia_premios
-            ?? null;
+        $valor = $this->configuracion->valorEfectivo(
+            $taquilla,
+            ParametroConfiguracion::VigenciaPremios,
+        );
+
+        return $valor === null ? null : (int) $valor;
     }
 
     /**
      * Resolver la ventana de eliminación efectiva (en minutos) para una taquilla.
-     * Cascada: taquilla.tiempo_eliminacion → grupo.tiempo_eliminacion → banca.tiempo_eliminacion → 5.
      *
      * @return int Minutos de la ventana. Default del sistema: 5.
      */
     public function getEffectiveTiempoEliminacion(int $taquillaId): int
     {
-        $taquilla = Taquilla::with('grupo.banca')
-            ->find($taquillaId);
+        $taquilla = Taquilla::find($taquillaId);
 
         if (! $taquilla) {
             return 5;
         }
 
-        // COALESCE: taquilla → grupo → banca → default 5
-        return $taquilla->tiempo_eliminacion
-            ?? $taquilla->grupo?->tiempo_eliminacion
-            ?? $taquilla->grupo?->banca?->tiempo_eliminacion
-            ?? 5;
+        $valor = $this->configuracion->valorEfectivo(
+            $taquilla,
+            ParametroConfiguracion::TiempoEliminacion,
+        );
+
+        return $valor === null ? 5 : (int) $valor;
     }
 
     /**
