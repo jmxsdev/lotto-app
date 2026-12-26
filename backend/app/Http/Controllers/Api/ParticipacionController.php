@@ -27,9 +27,10 @@ use Lotto\Kernel\Participaciones\Domain\Porcentaje;
 /**
  * Participación de ganancias (D-13).
  *
- * Lectura por árbol y consulta de ganancias (ventas − premios pagados). No
- * persiste distribuciones: cada consulta recalcula. La asignación de
- * porcentajes se implementa en el slice de escritura.
+ * Lectura por árbol, asignación de porcentajes e historial. Las consultas
+ * no persisten distribuciones: cada una recalcula. `consulta` reparte la
+ * ganancia total del sistema según la participación asignada;
+ * `consultaGenerada` reparte solo la ganancia de las taquillas del subárbol.
  */
 final class ParticipacionController extends Controller
 {
@@ -70,6 +71,37 @@ final class ParticipacionController extends Controller
 
     public function consulta(Request $request): JsonResponse
     {
+        [$tipo, $id, $periodo, $juegoId, $moneda] = $this->consultaValidada($request);
+
+        $resultado = $this->consulta->consulta(
+            new EntidadRef($tipo, $id),
+            $periodo,
+            $juegoId,
+            $moneda,
+        );
+
+        return $this->respuestaConsulta($resultado, $tipo, $id, $periodo, $juegoId, $moneda, 'asignada');
+    }
+
+    public function consultaGenerada(Request $request): JsonResponse
+    {
+        [$tipo, $id, $periodo, $juegoId, $moneda] = $this->consultaValidada($request);
+
+        $resultado = $this->consulta->consultaGenerada(
+            new EntidadRef($tipo, $id),
+            $periodo,
+            $juegoId,
+            $moneda,
+        );
+
+        return $this->respuestaConsulta($resultado, $tipo, $id, $periodo, $juegoId, $moneda, 'generada');
+    }
+
+    /**
+     * @return array{0: string, 1: int, 2: Periodo, 3: int|null, 4: Moneda}
+     */
+    private function consultaValidada(Request $request): array
+    {
         $validated = $request->validate([
             'tipo' => 'required|in:super_master,master,banca,grupo,agencia,taquilla',
             'id' => 'required|integer|min:1',
@@ -92,21 +124,36 @@ final class ParticipacionController extends Controller
             new DateTimeImmutable((string) $validated['hasta'].' 23:59:59'),
         );
 
-        $resultado = $this->consulta->consulta(
-            new EntidadRef($tipo, $id),
+        return [
+            $tipo,
+            $id,
             $periodo,
             isset($validated['juego_id']) ? (int) $validated['juego_id'] : null,
             Moneda::from((string) $validated['moneda']),
-        );
+        ];
+    }
 
+    /**
+     * @param  array{resumen: array<string, int>, distribucion: array<int, array<string, mixed>>}  $resultado
+     */
+    private function respuestaConsulta(
+        array $resultado,
+        string $tipo,
+        int $id,
+        Periodo $periodo,
+        ?int $juegoId,
+        Moneda $moneda,
+        string $tipoConsulta,
+    ): JsonResponse {
         return response()->json([
             'entidad' => ['tipo' => $tipo, 'id' => $id],
+            'tipo_consulta' => $tipoConsulta,
             'periodo' => [
                 'desde' => $periodo->desde->format('Y-m-d'),
                 'hasta' => $periodo->hasta->format('Y-m-d'),
             ],
-            'juego_id' => isset($validated['juego_id']) ? (int) $validated['juego_id'] : null,
-            'moneda' => $validated['moneda'],
+            'juego_id' => $juegoId,
+            'moneda' => $moneda->value,
             'resumen' => $this->resumenFormateado($resultado['resumen']),
             'distribucion' => $resultado['distribucion'],
         ]);

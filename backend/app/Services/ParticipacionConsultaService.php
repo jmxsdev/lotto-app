@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Apuesta;
 use App\Models\Pago;
 use Lotto\Kernel\Limites\Domain\Moneda;
+use Lotto\Kernel\Participaciones\Domain\Distribucion;
 use Lotto\Kernel\Participaciones\Domain\DistribuidorGanancias;
 use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\Monto;
@@ -18,6 +19,14 @@ use Lotto\Kernel\Participaciones\Domain\Periodo;
  * El premio se atribuye al período del sorteo/apuesta (no a la fecha de pago),
  * por lo que un pago posterior actualiza el período original. No persiste
  * asientos: cada consulta recalcula.
+ *
+ * Hay dos lecturas distintas:
+ * - `consulta()`: participación asignada. Reparte la ganancia total del
+ *   sistema desde el `super_master` y proyecta la tajada del subárbol
+ *   consultado, con los porcentajes relativos de cada padre.
+ * - `consultaGenerada()`: reporte de la ganancia generada solo por las
+ *   taquillas del subárbol consultado, repartida internamente con esos
+ *   mismos porcentajes relativos.
  */
 final class ParticipacionConsultaService
 {
@@ -27,7 +36,7 @@ final class ParticipacionConsultaService
     ) {}
 
     /**
-     * Resumen económico del período.
+     * Resumen económico del sistema en el período.
      *
      * `premios_*` es el monto PAGADO (lo único visible en la consulta).
      * `premios_totales_*` incluye todos los premios ganados, pagados o no;
@@ -45,12 +54,118 @@ final class ParticipacionConsultaService
      */
     public function resumen(Periodo $periodo, ?int $juegoId, Moneda $moneda): array
     {
+        return $this->resumenEnAlcance($periodo, $juegoId, $moneda, null);
+    }
+
+    /**
+     * Consulta asignada: tajada de la ganancia total del sistema.
+     *
+     * El árbol se distribuye siempre desde el `super_master` ancestro de la
+     * entidad consultada y el resultado se proyecta a ese subárbol, así una
+     * rama recibe lo mismo la consultes desde arriba o directamente.
+     *
+     * @return array{resumen: array<string, int>, distribucion: array<int, array<string, mixed>>}
+     */
+    public function consulta(
+        EntidadRef $raiz,
+        Periodo $periodo,
+        ?int $juegoId,
+        Moneda $moneda,
+    ): array {
+        $resumen = $this->resumen($periodo, $juegoId, $moneda);
+
+        if ($resumen['ganancia_centavos'] <= 0) {
+            return ['resumen' => $resumen, 'distribucion' => []];
+        }
+
+        $superMaster = $this->superMasterDe($raiz);
+
+        if ($superMaster === null) {
+            return ['resumen' => $resumen, 'distribucion' => []];
+        }
+
+        $arbol = $this->participaciones->arbol($superMaster, $juegoId, $periodo->fin());
+
+        $distribucion = $this->distribuidor->distribuir(
+            new Monto($resumen['ganancia_centavos'], $moneda),
+            $arbol,
+        );
+
+        $claves = [$raiz->clave() => true];
+
+        foreach ($this->participaciones->descendientes($raiz) as $descendiente) {
+            $claves[$descendiente->clave()] = true;
+        }
+
+        return [
+            'resumen' => $resumen,
+            'distribucion' => $this->formatearDistribucion($distribucion, $claves),
+        ];
+    }
+
+    /**
+     * Consulta generada: ganancia de las taquillas del subárbol.
+     *
+     * A diferencia de `consulta()`, el resumen se limita a las apuestas de
+     * las taquillas descendientes de la raíz y el monto repartido es esa
+     * ganancia local, sin aplicar el porcentaje efectivo de la raíz sobre
+     * el total del sistema.
+     *
+     * @return array{resumen: array<string, int>, distribucion: array<int, array<string, mixed>>}
+     */
+    public function consultaGenerada(
+        EntidadRef $raiz,
+        Periodo $periodo,
+        ?int $juegoId,
+        Moneda $moneda,
+    ): array {
+        $resumen = $this->resumenEnAlcance(
+            $periodo,
+            $juegoId,
+            $moneda,
+            $this->taquillaIdsDe($raiz),
+        );
+
+        if ($resumen['ganancia_centavos'] <= 0) {
+            return ['resumen' => $resumen, 'distribucion' => []];
+        }
+
+        $arbol = $this->participaciones->arbol($raiz, $juegoId, $periodo->fin());
+
+        $distribucion = $this->distribuidor->distribuir(
+            new Monto($resumen['ganancia_centavos'], $moneda),
+            $arbol,
+        );
+
+        return [
+            'resumen' => $resumen,
+            'distribucion' => $this->formatearDistribucion($distribucion, null),
+        ];
+    }
+
+    /**
+     * @param  array<int, int>|null  $taquillaIds  null = todo el sistema
+     * @return array{
+     *     ventas_centavos: int,
+     *     premios_centavos: int,
+     *     premios_totales_centavos: int,
+     *     premios_vencidos_centavos: int,
+     *     ganancia_centavos: int
+     * }
+     */
+    private function resumenEnAlcance(
+        Periodo $periodo,
+        ?int $juegoId,
+        Moneda $moneda,
+        ?array $taquillaIds,
+    ): array {
         $columna = $moneda === Moneda::Bs ? 'amount_bs' : 'amount_usd';
         $columnaPremio = $moneda === Moneda::Bs ? 'premio_ganado' : 'premio_ganado_usd';
 
         $base = Apuesta::query()
             ->where('estado', '!=', 'anulada')
             ->when($juegoId !== null, fn ($query) => $query->where('juego_id', $juegoId))
+            ->when($taquillaIds !== null, fn ($query) => $query->whereIn('taquilla_id', $taquillaIds))
             ->whereRaw('COALESCE(sorteo_hora, fecha_hora) BETWEEN ? AND ?', [
                 $periodo->desde,
                 $periodo->hasta,
@@ -63,6 +178,7 @@ final class ParticipacionConsultaService
             ->where('pagos.tipo', 'egreso')
             ->where('apuestas.estado', '!=', 'anulada')
             ->when($juegoId !== null, fn ($query) => $query->where('apuestas.juego_id', $juegoId))
+            ->when($taquillaIds !== null, fn ($query) => $query->whereIn('apuestas.taquilla_id', $taquillaIds))
             ->whereRaw('COALESCE(apuestas.sorteo_hora, apuestas.fecha_hora) BETWEEN ? AND ?', [
                 $periodo->desde,
                 $periodo->hasta,
@@ -94,35 +210,54 @@ final class ParticipacionConsultaService
         ];
     }
 
+    private function superMasterDe(EntidadRef $entidad): ?EntidadRef
+    {
+        if ($entidad->tipo === 'super_master') {
+            return $entidad;
+        }
+
+        foreach ($this->participaciones->ancestros($entidad) as $ancestro) {
+            if ($ancestro->tipo === 'super_master') {
+                return $ancestro;
+            }
+        }
+
+        return null;
+    }
+
     /**
-     * @return array{resumen: array<string, int>, distribucion: array<int, array<string, mixed>>}
+     * @return array<int, int>
      */
-    public function consulta(
-        EntidadRef $raiz,
-        Periodo $periodo,
-        ?int $juegoId,
-        Moneda $moneda,
-    ): array {
-        $resumen = $this->resumen($periodo, $juegoId, $moneda);
-
-        if ($resumen['ganancia_centavos'] <= 0) {
-            return ['resumen' => $resumen, 'distribucion' => []];
+    private function taquillaIdsDe(EntidadRef $raiz): array
+    {
+        if ($raiz->tipo === 'taquilla') {
+            return [$raiz->id];
         }
 
-        $arbol = $this->participaciones->arbol($raiz, $juegoId, $periodo->fin());
+        $ids = [];
 
-        if ($arbol->asignado->esCero()) {
-            return ['resumen' => $resumen, 'distribucion' => []];
+        foreach ($this->participaciones->descendientes($raiz) as $descendiente) {
+            if ($descendiente->tipo === 'taquilla') {
+                $ids[] = $descendiente->id;
+            }
         }
 
-        $distribucion = $this->distribuidor->distribuir(
-            new Monto($resumen['ganancia_centavos'], $moneda),
-            $arbol,
-        );
+        return $ids;
+    }
 
+    /**
+     * @param  array<string, true>|null  $clavesPermitidas  null = todas
+     * @return array<int, array<string, mixed>>
+     */
+    private function formatearDistribucion(Distribucion $distribucion, ?array $clavesPermitidas): array
+    {
         $filas = [];
 
         foreach ($distribucion->asignaciones as $asignacion) {
+            if ($clavesPermitidas !== null && ! isset($clavesPermitidas[$asignacion->entidad->clave()])) {
+                continue;
+            }
+
             $modelo = $this->participaciones->entidad($asignacion->entidad);
 
             $filas[] = [
@@ -137,6 +272,6 @@ final class ParticipacionConsultaService
             ];
         }
 
-        return ['resumen' => $resumen, 'distribucion' => $filas];
+        return $filas;
     }
 }

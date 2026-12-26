@@ -136,6 +136,8 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
             ->middleware('permission:view_reports');
         Route::get('/participaciones/consulta', [ParticipacionController::class, 'consulta'])
             ->middleware('permission:view_reports');
+        Route::get('/participaciones/consulta-generada', [ParticipacionController::class, 'consultaGenerada'])
+            ->middleware('permission:view_reports');
         Route::put('/participaciones/{hijo_tipo}/{hijo_id}', [ParticipacionController::class, 'update'])
             ->middleware('permission:edit_users');
 

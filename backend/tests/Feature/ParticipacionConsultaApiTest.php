@@ -20,8 +20,11 @@ use Tests\TestCase;
 /**
  * D-13 — consulta de participación por juego.
  *
- * Gasto = premios pagados; el premio se atribuye al período del sorteo de la
- * apuesta, no a la fecha de pago. La distribución no se persiste.
+ * Los porcentajes son relativos al padre: la cadena 10% -> 40% -> 50% -> 50%
+ * -> 50% deja a la taquilla con 0,5% efectivo del total. El gasto usa premios
+ * devengados, atribuidos al período del sorteo de la apuesta. La consulta
+ * asignada reparte la ganancia total del sistema; la generada reparte solo
+ * la ganancia del subárbol consultado. Ninguna persiste distribuciones.
  */
 final class ParticipacionConsultaApiTest extends TestCase
 {
@@ -69,10 +72,10 @@ final class ParticipacionConsultaApiTest extends TestCase
         $taquilla->update(['agencia_id' => $agencia->id, 'active' => true]);
 
         $this->asignar('super_master', $superId, 'master', (int) $master->id, 1_000);
-        $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 400);
-        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $grupo->id, 200);
-        $this->asignar('grupo', (int) $grupo->id, 'agencia', (int) $agencia->id, 100);
-        $this->asignar('agencia', (int) $agencia->id, 'taquilla', (int) $taquilla->id, 50);
+        $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 4_000);
+        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $grupo->id, 5_000);
+        $this->asignar('grupo', (int) $grupo->id, 'agencia', (int) $agencia->id, 5_000);
+        $this->asignar('agencia', (int) $agencia->id, 'taquilla', (int) $taquilla->id, 5_000);
 
         $juegoId = $this->juegoId();
 
@@ -146,10 +149,10 @@ final class ParticipacionConsultaApiTest extends TestCase
         $taquilla->update(['agencia_id' => $agencia->id, 'active' => true]);
 
         $this->asignar('super_master', $superId, 'master', (int) $master->id, 1_000);
-        $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 400);
-        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $grupo->id, 200);
-        $this->asignar('grupo', (int) $grupo->id, 'agencia', (int) $agencia->id, 100);
-        $this->asignar('agencia', (int) $agencia->id, 'taquilla', (int) $taquilla->id, 50);
+        $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 4_000);
+        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $grupo->id, 5_000);
+        $this->asignar('grupo', (int) $grupo->id, 'agencia', (int) $agencia->id, 5_000);
+        $this->asignar('agencia', (int) $agencia->id, 'taquilla', (int) $taquilla->id, 5_000);
 
         $juegoId = $this->juegoId();
 
@@ -243,5 +246,103 @@ final class ParticipacionConsultaApiTest extends TestCase
             ->assertJsonPath('resumen.premios', '0.00')
             ->assertJsonPath('resumen.ganancia', '600.00')
             ->assertJsonPath('distribucion', []);
+    }
+
+    public function test_consulta_asignada_desde_banca_reparte_solo_su_tajada_del_total(): void
+    {
+        [$super, $banca] = $this->escenarioConGananciaSeiscientos();
+        $juegoId = $this->juegoId();
+
+        $response = $this->actingAs($super, 'sanctum')->getJson(
+            '/api/v1/participaciones/consulta?'
+            .'tipo=banca&id='.$banca->id
+            .'&desde=2026-01-01&hasta=2026-01-31'
+            .'&moneda=bs&juego_id='.$juegoId,
+        );
+
+        $response->assertOk()
+            ->assertJsonPath('tipo_consulta', 'asignada')
+            ->assertJsonPath('resumen.ganancia', '600.00');
+
+        $filas = collect($response->json('distribucion'));
+
+        $this->assertEqualsCanonicalizing(
+            ['banca', 'grupo', 'agencia', 'taquilla'],
+            $filas->pluck('entidad.tipo')->unique()->values()->all(),
+        );
+        $this->assertSame(24.0, (float) $filas->sum(fn (array $fila): float => (float) $fila['monto']));
+        $this->assertSame(12.0, (float) $filas->firstWhere('entidad.tipo', 'banca')['monto']);
+        $this->assertSame(3.0, (float) $filas->firstWhere('entidad.tipo', 'taquilla')['monto']);
+    }
+
+    public function test_consulta_generada_reparte_la_ganancia_del_subarbol(): void
+    {
+        [$super, $banca] = $this->escenarioConGananciaSeiscientos();
+        $juegoId = $this->juegoId();
+
+        $response = $this->actingAs($super, 'sanctum')->getJson(
+            '/api/v1/participaciones/consulta-generada?'
+            .'tipo=banca&id='.$banca->id
+            .'&desde=2026-01-01&hasta=2026-01-31'
+            .'&moneda=bs&juego_id='.$juegoId,
+        );
+
+        $response->assertOk()
+            ->assertJsonPath('tipo_consulta', 'generada')
+            ->assertJsonPath('resumen.ventas', '1000.00')
+            ->assertJsonPath('resumen.ganancia', '600.00');
+
+        $filas = collect($response->json('distribucion'));
+
+        $this->assertSame(600.0, (float) $filas->sum(fn (array $fila): float => (float) $fila['monto']));
+        $this->assertSame(300.0, (float) $filas->firstWhere('entidad.tipo', 'banca')['monto']);
+        $this->assertSame(75.0, (float) $filas->firstWhere('entidad.tipo', 'taquilla')['monto']);
+    }
+
+    /**
+     * Cadena sembrada con porcentajes relativos y una venta de enero por
+     * 1.000 con premio devengado de 400: ganancia total y del subárbol = 600.
+     *
+     * @return array{0: User, 1: Banca}
+     */
+    private function escenarioConGananciaSeiscientos(): array
+    {
+        $super = $this->superUser();
+        $superId = (int) $super->operador->entidad->id;
+        $master = Master::where('super_master_id', $superId)->firstOrFail();
+        $banca = Banca::where('code', 'BT001')->firstOrFail();
+        $grupo = Grupo::where('code', 'GT001')->firstOrFail();
+        $agencia = Agencia::where('code', 'LT001')->firstOrFail();
+        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
+        $taquilla->update(['agencia_id' => $agencia->id, 'active' => true]);
+
+        $this->asignar('super_master', $superId, 'master', (int) $master->id, 1_000);
+        $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 4_000);
+        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $grupo->id, 5_000);
+        $this->asignar('grupo', (int) $grupo->id, 'agencia', (int) $agencia->id, 5_000);
+        $this->asignar('agencia', (int) $agencia->id, 'taquilla', (int) $taquilla->id, 5_000);
+
+        $apuesta = Apuesta::create([
+            'taquilla_id' => $taquilla->id,
+            'juego_id' => $this->juegoId(),
+            'combinacion' => ['animal' => 'Perro'],
+            'amount_bs' => 1_000,
+            'amount_usd' => 0,
+            'exchange_rate_applied' => 36.50,
+            'total_bs_equivalent' => 1_000,
+            'estado' => 'pendiente',
+            'fecha_hora' => '2026-01-15 10:00:00',
+            'sorteo_hora' => '2026-01-15 13:00:00',
+        ]);
+
+        DetalleApuesta::create([
+            'apuesta_id' => $apuesta->id,
+            'combinacion' => ['animal' => 'Perro'],
+            'monto' => 1_000,
+            'premio_ganado' => 400,
+            'premio_ganado_usd' => null,
+        ]);
+
+        return [$super, $banca];
     }
 }
