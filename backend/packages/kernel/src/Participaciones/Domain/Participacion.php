@@ -9,6 +9,7 @@ use DateTimeImmutable;
  *
  * `juegoId = null` es la participación global (total del sistema); un id es la
  * participación de ese juego. La fila por juego reemplaza a la global.
+ * El porcentaje es relativo a la participación del padre.
  */
 final readonly class Participacion
 {

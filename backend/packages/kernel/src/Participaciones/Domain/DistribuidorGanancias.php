@@ -3,7 +3,11 @@
 namespace Lotto\Kernel\Participaciones\Domain;
 
 /**
- * Reparte una ganancia por el árbol de participación.
+ * Reparte un monto por el árbol de participación.
+ *
+ * El monto recibido ya es la parte asignada a la raíz. Cada porcentaje de
+ * hijo se aplica sobre el monto que recibió su padre: un hijo con 5% de un
+ * padre que recibió 100.000 recibe 5.000, no 5% del total.
  *
  * El resultado es el monto RETENIDO por cada entidad: lo que le queda después
  * de repartir a sus hijos activos. Un hijo inactivo no recibe; su porcentaje
@@ -34,7 +38,7 @@ final class DistribuidorGanancias
      */
     private function repartirNodo(Monto $montoNodo, NodoParticipacion $nodo, array &$asignaciones): void
     {
-        if ($montoNodo->centavos === 0 || $nodo->asignado->bps === 0) {
+        if ($montoNodo->centavos === 0) {
             $asignaciones[] = new AsignacionMonto(
                 $nodo->entidad,
                 new Monto(0, $montoNodo->moneda),
@@ -67,8 +71,9 @@ final class DistribuidorGanancias
         }
 
         // Los hijos inactivos no reciben: su porcentaje queda en el padre
-        // (escrow), por eso el retenido se calcula contra los activos.
-        $retenidoBps = $nodo->asignado->bps - $sumaHijosActivos;
+        // (escrow), por eso el retenido se calcula contra los activos. La
+        // base de cada nivel es siempre el 100% de lo que recibió el padre.
+        $retenidoBps = Porcentaje::TOTAL_BPS - $sumaHijosActivos;
 
         if ($retenidoBps > 0) {
             $buckets[] = [
@@ -78,7 +83,7 @@ final class DistribuidorGanancias
             ];
         }
 
-        $reparto = $this->repartirCentavos($montoNodo->centavos, $nodo->asignado->bps, $buckets);
+        $reparto = $this->repartirCentavos($montoNodo->centavos, Porcentaje::TOTAL_BPS, $buckets);
 
         $retenidoNodo = 0;
 

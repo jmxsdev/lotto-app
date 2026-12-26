@@ -6,10 +6,16 @@ use Lotto\Kernel\Jerarquia\Domain\Decision;
 
 /**
  * Reglas puras de suma cero para el árbol de participación.
+ *
+ * Cada porcentaje de hijo es relativo a la participación del padre: la suma
+ * de los hijos directos de un nodo no puede superar el 100% de esa
+ * participación. Los porcentajes bajo un nodo sin participación efectiva
+ * quedan latentes: se validan igual, pero no reciben monto hasta que un
+ * ancestro recupere participación.
  */
 final class PoliticaParticipacion
 {
-    public function retenido(Porcentaje $asignado, Porcentaje ...$hijos): Porcentaje
+    public function retenido(Porcentaje ...$hijos): Porcentaje
     {
         $suma = 0;
 
@@ -17,20 +23,19 @@ final class PoliticaParticipacion
             $suma += $hijo->bps;
         }
 
-        if ($suma > $asignado->bps) {
-            throw new \InvalidArgumentException('La suma de los hijos supera el porcentaje asignado.');
+        if ($suma > Porcentaje::TOTAL_BPS) {
+            throw new \InvalidArgumentException('La suma de los hijos supera el 100% de la participación del padre.');
         }
 
-        return Porcentaje::desdeBps($asignado->bps - $suma);
+        return Porcentaje::desdeBps(Porcentaje::TOTAL_BPS - $suma);
     }
 
-    public function disponible(Porcentaje $asignado, Porcentaje ...$hijos): Porcentaje
+    public function disponible(Porcentaje ...$hijos): Porcentaje
     {
-        return $this->retenido($asignado, ...$hijos);
+        return $this->retenido(...$hijos);
     }
 
     public function validarAsignacion(
-        Porcentaje $asignado,
         Porcentaje $nuevoHijo,
         Porcentaje ...$otrosHijos,
     ): Decision {
@@ -40,8 +45,8 @@ final class PoliticaParticipacion
             $suma += $hijo->bps;
         }
 
-        if ($suma > $asignado->bps) {
-            return Decision::denegado('La suma de los hijos supera el porcentaje asignado al padre.');
+        if ($suma > Porcentaje::TOTAL_BPS) {
+            return Decision::denegado('La suma de los hijos supera el 100% de la participación del padre.');
         }
 
         return Decision::permitido();
@@ -53,14 +58,10 @@ final class PoliticaParticipacion
 
         foreach ($nodo->hijos as $hijo) {
             $suma += $hijo->asignado->bps;
-
-            if ($hijo->asignado->esMayorQue($nodo->asignado)) {
-                return Decision::denegado('Un hijo no puede superar el porcentaje del padre.');
-            }
         }
 
-        if ($suma > $nodo->asignado->bps) {
-            return Decision::denegado('La suma de los hijos supera el porcentaje del padre.');
+        if ($suma > Porcentaje::TOTAL_BPS) {
+            return Decision::denegado('La suma de los hijos supera el 100% de la participación del padre.');
         }
 
         foreach ($nodo->hijos as $hijo) {
