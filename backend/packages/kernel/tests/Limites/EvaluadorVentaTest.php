@@ -53,16 +53,6 @@ final class EvaluadorVentaTest extends TestCase
         $this->assertStringContainsString('moneda', $resultado->motivo);
     }
 
-    public function test_contador_registra_sin_reiniciar(): void
-    {
-        $contador = new ContadorVentas(Moneda::Bs, 2_000);
-        $contador = $contador->registrar(3_000);
-        $contador = $contador->registrar(1_000);
-
-        $this->assertSame(6_000, $contador->acumuladoCentavos);
-        $this->assertSame(4_000, $contador->restante(new LimiteVentas(Moneda::Bs, 10_000)));
-    }
-
     public function test_restante_nunca_es_negativo(): void
     {
         $contador = new ContadorVentas(Moneda::Bs, 12_000);

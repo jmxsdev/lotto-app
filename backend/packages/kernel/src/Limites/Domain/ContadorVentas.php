@@ -5,8 +5,8 @@ namespace Lotto\Kernel\Limites\Domain;
 /**
  * Acumulado de ventas de una entidad/juego/moneda.
  *
- * Es un valor inmutable: el adaptador atómico crea una instancia nueva al
- * registrar una venta.
+ * Es un valor inmutable de lectura para evaluar el margen disponible contra
+ * un límite; el adaptador atómico persiste el acumulado.
  */
 final readonly class ContadorVentas
 {
@@ -26,14 +26,5 @@ final readonly class ContadorVentas
         }
 
         return max(0, $limite->maximoCentavos - $this->acumuladoCentavos);
-    }
-
-    public function registrar(int $montoCentavos): self
-    {
-        if ($montoCentavos <= 0) {
-            throw new \InvalidArgumentException('El monto debe ser positivo.');
-        }
-
-        return new self($this->moneda, $this->acumuladoCentavos + $montoCentavos);
     }
 }
