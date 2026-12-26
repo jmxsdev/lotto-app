@@ -18,7 +18,11 @@ use Tests\TestCase;
  *
  * - Solo el padre directo puede asignar.
  * - El cambio exige motivo y deja evidencia `participacion.updated`.
- * - No se puede bajar a un hijo por debajo de lo que ya reparte a sus hijos.
+ * - Cada porcentaje es relativo al padre: la suma de hijos directos no
+ *   supera el 100% de la participación del padre. Bajar a un hijo no
+ *   reescribe los porcentajes de sus nietos; solo escala su monto.
+ * - Bajo un padre sin participación efectiva se pueden guardar porcentajes
+ *   latentes: no reciben monto hasta que un ancestro recupere participación.
  */
 final class ParticipacionAsignacionApiTest extends TestCase
 {
@@ -120,7 +124,7 @@ final class ParticipacionAsignacionApiTest extends TestCase
             ->assertStatus(403);
     }
 
-    public function test_no_puede_bajar_por_debajo_de_lo_repartido_a_sus_hijos(): void
+    public function test_bajar_al_hijo_no_reescribe_los_porcentajes_de_sus_hijos(): void
     {
         $banca = $this->banca();
         $grupo = $this->grupo();
@@ -136,7 +140,64 @@ final class ParticipacionAsignacionApiTest extends TestCase
                 'porcentaje' => 5,
                 'reason_code' => 'business_decision',
             ])
-            ->assertStatus(422);
+            ->assertOk()
+            ->assertJsonPath('asignado', '100.00');
+
+        $this->assertSame(500, (int) Participacion::query()
+            ->where('padre_tipo', 'banca')
+            ->where('padre_id', $banca->id)
+            ->where('hijo_tipo', 'grupo')
+            ->where('hijo_id', $grupo->id)
+            ->whereNull('vigente_hasta')
+            ->value('porcentaje_bps'));
+        $this->assertSame(1_000, (int) Participacion::query()
+            ->where('padre_tipo', 'grupo')
+            ->where('padre_id', $grupo->id)
+            ->where('hijo_tipo', 'agencia')
+            ->where('hijo_id', $agencia->id)
+            ->whereNull('vigente_hasta')
+            ->value('porcentaje_bps'));
+    }
+
+    public function test_suma_de_hijos_relativos_no_supera_el_cien_porciento_del_padre(): void
+    {
+        $banca = $this->banca();
+        $grupo = $this->grupo();
+        $master = Master::findOrFail($banca->master_id);
+        $otroGrupo = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
+
+        $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 10_000);
+        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $grupo->id, 8_000);
+
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->putJson('/api/v1/participaciones/grupo/'.$otroGrupo->id, [
+                'porcentaje' => 30,
+                'reason_code' => 'business_decision',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'La suma de los hijos supera el 100% de la participación del padre.');
+    }
+
+    public function test_permite_asignacion_latente_bajo_un_padre_sin_participacion(): void
+    {
+        $banca = $this->banca();
+        $masterUser = User::where('email', 'master@lotto.com')->firstOrFail();
+
+        // Sin fila super_master -> master: la participación efectiva del
+        // master es 0, pero puede guardar la configuración de la banca.
+        $this->actingAs($masterUser, 'sanctum')
+            ->putJson('/api/v1/participaciones/banca/'.$banca->id, [
+                'porcentaje' => 30,
+                'reason_code' => 'business_decision',
+            ])
+            ->assertOk()
+            ->assertJsonPath('asignado', '0.00');
+
+        $this->assertSame(3_000, (int) Participacion::query()
+            ->where('hijo_tipo', 'banca')
+            ->where('hijo_id', $banca->id)
+            ->whereNull('vigente_hasta')
+            ->value('porcentaje_bps'));
     }
 
     public function test_la_participacion_de_un_super_master_no_se_asigna_desde_otro_arbol(): void

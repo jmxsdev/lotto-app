@@ -21,8 +21,11 @@ use Lotto\Kernel\Participaciones\Domain\Porcentaje;
  * Resuelve el árbol de participación por la cadena actual.
  *
  * La fila por juego reemplaza a la global; si no hay fila para el juego, se
- * usa la global. La raíz puede ser el super_master (total del sistema = 100%)
- * o una entidad con su porcentaje asignado (subárbol).
+ * usa la global. Cada porcentaje guardado es relativo a la participación del
+ * padre: si el super_master tiene 100%, un master al 10% tiene 10% del total
+ * y una banca al 5% de ese master tiene 0,5% efectivo del total. La raíz
+ * puede ser el super_master (total del sistema = 100%) o una entidad con su
+ * porcentaje asignado (subárbol).
  */
 final class ParticipacionService
 {
@@ -42,9 +45,12 @@ final class ParticipacionService
     /**
      * Asigna el porcentaje de un hijo directo.
      *
-     * El padre debe ser el padre actual del hijo; la suma de hijos no puede
-     * superar el porcentaje asignado al padre. Escribe historial: cierra la
-     * fila vigente e inserta la nueva.
+     * El padre debe ser el padre actual del hijo; la suma de los hijos
+     * directos no puede superar el 100% de la participación del padre. El
+     * porcentaje puede guardarse aunque el padre no tenga participación
+     * efectiva todavía: queda latente y recibe monto cuando un ancestro
+     * recupere participación. Escribe historial: cierra la fila vigente e
+     * inserta la nueva.
      *
      * @throws \InvalidArgumentException
      */
@@ -76,7 +82,6 @@ final class ParticipacionService
 
         $ahora = new DateTimeImmutable('now');
         $mapa = $this->mapaPorcentajes($juegoId, $ahora);
-        $asignadoPadre = $this->asignadoDe($padre, $mapa);
 
         $otros = [];
 
@@ -86,28 +91,16 @@ final class ParticipacionService
             }
         }
 
-        $decision = $this->politica->validarAsignacion($asignadoPadre, $porcentaje, ...$otros);
+        $decision = $this->politica->validarAsignacion($porcentaje, ...$otros);
 
         if ($decision->esDenegado()) {
             throw new \InvalidArgumentException($decision->motivo() ?? 'Asignación inválida.');
         }
 
-        // Un hijo no puede quedar por debajo de lo que ya reparte a sus
-        // propios hijos (los nietos no se reescriben automáticamente).
-        $modeloHijo = $this->entidad($hijo);
-        $sumaNietosBps = 0;
-
-        if ($modeloHijo !== null) {
-            foreach ($this->hijosDe($hijo, $modeloHijo) as [$nietoRef]) {
-                $sumaNietosBps += $this->porcentajeDe($mapa, $hijo, $nietoRef)->bps;
-            }
-        }
-
-        if ($porcentaje->bps < $sumaNietosBps) {
-            throw new \InvalidArgumentException(
-                'El porcentaje no puede ser menor que la suma ya asignada a sus hijos directos.'
-            );
-        }
+        // Bajar o subir el porcentaje de un hijo no reescribe los porcentajes
+        // de sus propios hijos: como son relativos, el monto de todo el
+        // subárbol se escala al cambiar el ancestro. Si el padre no tiene
+        // participación efectiva, la configuración queda latente.
 
         DB::transaction(function () use ($padre, $hijo, $juegoId, $porcentaje, $actorId, $ahora): void {
             Participacion::query()
@@ -163,7 +156,6 @@ final class ParticipacionService
             'asignado' => $nodo->asignado,
             'retenido' => $nodo->retenido($this->politica),
             'disponible' => $this->politica->disponible(
-                $nodo->asignado,
                 ...array_map(static fn (NodoParticipacion $h): Porcentaje => $h->asignado, $nodo->hijos),
             ),
             'hijos' => $hijos,
