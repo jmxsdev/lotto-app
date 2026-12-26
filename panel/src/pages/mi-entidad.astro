@@ -266,25 +266,29 @@ import AdminLayout from '../layouts/AdminLayout.astro';
           cargarJuegos(),
         ]);
         const hijos = estado.hijos || [];
+        const hijosLatentes = Number(estado.asignado) === 0
+          && hijos.some((hijo) => Number(hijo.porcentaje) > 0);
         const opcionesJuego = juegos
           .map((juego) => `<option value="${juego.id}" ${String(juego.id) === juegoParticipacion ? 'selected' : ''}>${juego.name}</option>`)
           .join('');
 
         content.innerHTML = `
           <div class="grid">
-            <div class="card"><h3>Asignado por el padre</h3><p>${estado.asignado}%</p></div>
-            <div class="card"><h3>Retenido</h3><p>${estado.retenido}%</p></div>
-            <div class="card"><h3>Disponible para hijos</h3><p>${estado.disponible}%</p></div>
+            <div class="card"><h3>Asignado por el padre</h3><p>${estado.asignado}%</p><p class="muted">% sobre la participación de tu padre</p></div>
+            <div class="card"><h3>Sin asignar a hijos</h3><p>${estado.retenido}%</p><p class="muted">% de tu participación que retenés</p></div>
+            <div class="card"><h3>Disponible para hijos</h3><p>${estado.disponible}%</p><p class="muted">Lo que todavía podés asignar</p></div>
           </div>
+          ${hijosLatentes ? '<p class="notice">Tenés hijos con porcentaje configurado, pero tu participación asignada es 0%: quedan latentes y no reciben monto hasta que un ancestro recupere participación.</p>' : ''}
 
           <div class="card">
             <h3>Consulta de ganancias</h3>
-            <p class="muted">La ganancia descuenta todos los premios del período, pagados o no; el monto de premios visible es solo lo pagado. No se persiste: se recalcula en cada consulta y el premio se atribuye al sorteo de la apuesta.</p>
+            <p class="muted">La ganancia descuenta todos los premios del período, pagados o no; el monto de premios visible es solo lo pagado. No se persiste: se recalcula en cada consulta y el premio se atribuye al sorteo de la apuesta. La vista asignada reparte la ganancia total del sistema; la generada solo cuenta ventas y premios de las taquillas de tu subárbol.</p>
             <div class="grid">
               <div class="field"><label>Desde</label><input type="date" id="consulta-desde" value="${inicioMesIso()}"></div>
               <div class="field"><label>Hasta</label><input type="date" id="consulta-hasta" value="${hoyIso()}"></div>
               <div class="field"><label>Juego</label><select id="consulta-juego"><option value="">Total del sistema</option>${opcionesJuego}</select></div>
               <div class="field"><label>Moneda</label><select id="consulta-moneda"><option value="bs">BS</option><option value="usd">USD</option></select></div>
+              <div class="field"><label>Tipo de consulta</label><select id="consulta-tipo"><option value="asignada">Asignada: tajada de la ganancia total</option><option value="generada">Generada por mi subárbol</option></select></div>
             </div>
             <div class="actions"><button class="btn btn-primary" id="btn-consulta">Consultar</button></div>
             <div id="consulta-resultado"></div>
@@ -292,7 +296,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
 
           <div class="card">
             <h3>Hijos directos</h3>
-            <p class="muted">Solo el padre directo puede asignar. La suma de los hijos no puede superar tu porcentaje y el cambio exige un motivo.</p>
+            <p class="muted">Solo el padre directo puede asignar. Cada porcentaje se aplica sobre tu participación: un 5% de una banca que recibió 100.000 son 5.000. La suma de los hijos no puede superar el 100% de tu participación y el cambio exige un motivo.</p>
             <div class="field"><label>Árbol de participación</label>
               <select id="participacion-juego">
                 <option value="">Total del sistema (global)</option>
@@ -300,7 +304,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
               </select>
             </div>
             ${hijos.length === 0 ? '<p class="muted">Sin hijos directos.</p>' : `
-              <div class="table-wrap"><table><thead><tr><th>Entidad</th><th>Tipo</th><th>% asignado</th><th>Estado</th><th></th></tr></thead><tbody>
+              <div class="table-wrap"><table><thead><tr><th>Entidad</th><th>Tipo</th><th>% sobre vos</th><th>Estado</th><th></th></tr></thead><tbody>
                 ${hijos.map((hijo) => `<tr>
                   <td>${hijo.nombre || ''} <span class="muted">${hijo.codigo || ''}</span></td>
                   <td>${hijo.entidad.tipo}</td>
@@ -359,6 +363,7 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       const hasta = document.getElementById('consulta-hasta').value;
       const juego = document.getElementById('consulta-juego').value;
       const moneda = document.getElementById('consulta-moneda').value;
+      const tipoConsulta = document.getElementById('consulta-tipo')?.value || 'asignada';
 
       if (!desde || !hasta) {
         resultado.innerHTML = '<p class="error">Indica desde y hasta.</p>';
@@ -376,19 +381,22 @@ import AdminLayout from '../layouts/AdminLayout.astro';
       if (juego) params.set('juego_id', juego);
 
       try {
-        const data = await apiFetch('GET', `/participaciones/consulta?${params.toString()}`);
+        const endpoint = tipoConsulta === 'generada' ? '/participaciones/consulta-generada' : '/participaciones/consulta';
+        const data = await apiFetch('GET', `${endpoint}?${params.toString()}`);
         const resumen = data.resumen || {};
         const filas = data.distribucion || [];
+        const esGenerada = data.tipo_consulta === 'generada';
 
         resultado.innerHTML = `
           <div class="grid" style="margin-top:14px">
-            <div class="card"><h3>Ventas</h3><p>${resumen.ventas}</p></div>
+            <div class="card"><h3>${esGenerada ? 'Ventas de mi subárbol' : 'Ventas del sistema'}</h3><p>${resumen.ventas}</p></div>
             <div class="card"><h3>Premios pagados</h3><p>${resumen.premios}</p></div>
-            <div class="card"><h3>Ganancia</h3><p>${resumen.ganancia}</p></div>
+            <div class="card"><h3>${esGenerada ? 'Ganancia generada' : 'Ganancia total'}</h3><p>${resumen.ganancia}</p></div>
           </div>
+          <p class="muted">${esGenerada ? 'Esta ganancia sale solo de las taquillas de tu subárbol.' : 'El resumen es del sistema completo; la distribución muestra únicamente tu tajada asignada.'}</p>
           <h3 style="margin-top:12px">Distribución</h3>
           ${filas.length === 0 ? '<p class="muted">Sin ganancia positiva o sin árbol de participación para el período.</p>' : `
-            <div class="table-wrap"><table><thead><tr><th>Entidad</th><th>Tipo</th><th>%</th><th>Monto</th><th>Estado</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>Entidad</th><th>Tipo</th><th>% sobre el padre</th><th>Monto</th><th>Estado</th></tr></thead><tbody>
               ${filas.map((fila) => `<tr>
                 <td>${fila.nombre || ''} <span class="muted">${fila.codigo || ''}</span></td>
                 <td>${fila.entidad.tipo}</td>

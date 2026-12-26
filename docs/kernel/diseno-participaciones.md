@@ -568,3 +568,45 @@ ventas(período, juego) − premios_pagados(período, juego) = ganancia
   vencido no se exponen en la respuesta del panel.
 - El monto vencido se conserva en `detalle_apuestas.premio_ganado(_usd)` y se
   registra en la auditoría `ticket.expired` (`premios_bs`, `premios_usd`).
+
+### L. Corrección 2026-12-26 — porcentajes relativos al padre
+
+**Reemplaza** las fórmulas absolutas de las secciones históricas
+(`suma(hijos) <= asignado(padre)` y `retenido = asignado - suma(hijos)`).
+
+Cada `porcentaje_bps` guardado para un hijo es **relativo a la participación
+del padre**, no puntos porcentuales del total del sistema:
+
+```text
+super_master: efectivo 100% = 1.000.000
+Master M1:    10% sobre super_master = 100.000
+Banca B1:      5% sobre Master M1 = 5.000 (0,5% efectivo del total)
+
+Master M1 retiene 95.000 y el super_master retiene 900.000.
+```
+
+Reglas vigentes:
+
+- La suma de los hijos directos de un nodo no puede superar el **100% de la
+  participación de ese nodo** (`10000 bps`).
+- El retenido relativo de un nodo es `10000 − suma(porcentajes de hijos)`.
+- Bajar el porcentaje de un hijo escala el monto de todo su subárbol; no
+  reescribe los porcentajes relativos de sus descendientes.
+- Los porcentajes bajo un nodo con participación efectiva 0 quedan
+  **latentes**: se guardan y se validan, pero no reciben monto hasta que un
+  ancestro recupere participación.
+- Un hijo inactivo no recibe monto; su parte queda retenida por el padre.
+- La fila por juego reemplaza a la global y el snapshot se resuelve al
+  cierre del período, como ya estaba definido.
+
+Hay dos consultas distintas:
+
+- **Asignada** (`GET /participaciones/consulta`): reparte la ganancia total
+  del sistema desde el `super_master` y proyecta la tajada del subárbol
+  consultado. Consultar desde el super, un master o una banca es consistente.
+- **Generada** (`GET /participaciones/consulta-generada`): reparte solo la
+  ganancia de las taquillas del subárbol consultado. Es un reporte de
+  resultado local, no la asignación de participación del sistema.
+
+Como esta etapa se construye sobre una base limpia, no hay migración de
+filas entre la semántica absoluta anterior y esta semántica relativa.
