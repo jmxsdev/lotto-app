@@ -176,7 +176,7 @@ class AuditoriaPagosTest extends TestCase
         // Scope derivado de la taquilla de la apuesta.
         $this->assertSame((int) $banca->id, $event->banca_id);
         $this->assertSame((int) $grupo->id, $event->grupo_id);
-        $this->assertNull($event->agencia_id);
+        $this->assertSame((int) $taquilla->agencia_id, (int) $event->agencia_id);
         $this->assertSame((int) $taquilla->id, $event->taquilla_id);
 
         // Create-style event: no before, safe after.

@@ -196,7 +196,7 @@ class AuditoriaAnulacionesTest extends TestCase
         // Scope derivado de la taquilla del ticket.
         $this->assertSame((int) $banca->id, $ticketEvent->banca_id);
         $this->assertSame((int) $grupo->id, $ticketEvent->grupo_id);
-        $this->assertNull($ticketEvent->agencia_id);
+        $this->assertSame((int) $taquilla->agencia_id, (int) $ticketEvent->agencia_id);
         $this->assertSame((int) $taquilla->id, $ticketEvent->taquilla_id);
 
         // Motivo y before/after seguros.

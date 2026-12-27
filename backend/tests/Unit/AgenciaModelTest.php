@@ -9,7 +9,9 @@ use App\Models\Taquilla;
 use App\Models\User;
 use App\Support\Scope\UsuariosPorOperador;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AgenciaModelTest extends TestCase
@@ -50,16 +52,25 @@ class AgenciaModelTest extends TestCase
         $this->assertTrue($grupo->agencias->contains($agencia));
     }
 
-    public function test_eliminar_agencia_pone_null_agencia_id_en_taquillas_y_usuarios()
+    public function test_borrar_agencia_con_taquillas_es_rechazado_por_la_fk()
     {
-        [, , $agencia, $taquilla, $user] = $this->crearAgenciaConDescendientes();
+        // Toda taquilla tiene local: borrar físicamente una agencia que aún
+        // tiene taquillas lo rechaza la FK (restrictOnDelete). El camino
+        // legítimo es el destroy de la API, que primero pasa las taquillas
+        // a soft-delete conservando su agencia_id.
+        [, , $agencia, $taquilla] = $this->crearAgenciaConDescendientes();
 
-        $agencia->forceDelete();
+        try {
+            // Transacción anidada (savepoint): el rechazo de la FK no
+            // deja la transacción de RefreshDatabase en estado abortado.
+            DB::transaction(fn () => $agencia->forceDelete());
+            $this->fail('La base permitió borrar una agencia con taquillas.');
+        } catch (QueryException) {
+            $this->addToAssertionCount(1);
+        }
 
-        $taquilla->refresh();
-        $user->refresh();
-        $this->assertNull($taquilla->agencia_id);
-        $this->assertNull($user->agencia_id);
+        $this->assertDatabaseHas('agencias', ['id' => $agencia->id]);
+        $this->assertSame($agencia->id, $taquilla->fresh()->agencia_id);
     }
 
     public function test_master_banca_ids_devuelve_solo_bancas_del_master()

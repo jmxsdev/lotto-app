@@ -104,7 +104,7 @@ class AuditoriaCierreTest extends TestCase
 
         $this->assertSame((int) $grupo->banca_id, $event->banca_id);
         $this->assertSame((int) $grupo->id, $event->grupo_id);
-        $this->assertNull($event->agencia_id);
+        $this->assertSame((int) $taquilla->agencia_id, (int) $event->agencia_id);
         $this->assertSame((int) $taquilla->id, $event->taquilla_id);
     }
 

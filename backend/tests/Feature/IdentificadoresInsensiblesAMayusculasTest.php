@@ -303,6 +303,7 @@ class IdentificadoresInsensiblesAMayusculasTest extends TestCase
                 'name' => 'Taquilla de prueba',
                 'code' => 'TAQUILLA'.Str::upper(Str::random(8)),
                 'grupo_id' => $this->idDe('grupos'),
+                'agencia_id' => $this->idDe('agencias'),
                 'activation_code' => 'ACT'.Str::upper(Str::random(10)),
                 'device_fingerprint' => 'huella-'.Str::lower(Str::random(10)),
             ],

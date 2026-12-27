@@ -23,7 +23,9 @@ final class MigrateTaquillaClavesTest extends TestCase
     public function test_mueve_la_clave_de_taquilla_al_ancestro_mas_cercano_sin_clave(): void
     {
         $taquilla = Taquilla::where('code', 'DEMO01')->firstOrFail();
-        $grupo = $taquilla->grupo;
+        // DEMO01 siempre tiene local: el ancestro más cercano sin clave es
+        // su agencia LT001.
+        $agencia = $taquilla->agencia;
 
         $claveTaquilla = ClaveOperativa::create([
             'entidad_tipo' => 'taquilla',
@@ -38,21 +40,31 @@ final class MigrateTaquillaClavesTest extends TestCase
 
         $this->assertFalse((bool) $claveTaquilla->fresh()->activa);
 
-        $claveGrupo = ClaveOperativa::query()
-            ->where('entidad_tipo', 'grupo')
-            ->where('entidad_id', $grupo->id)
+        $claveAgencia = ClaveOperativa::query()
+            ->where('entidad_tipo', 'agencia')
+            ->where('entidad_id', $agencia->id)
             ->where('tipo', 'cierre_caja')
             ->first();
 
-        $this->assertNotNull($claveGrupo);
-        $this->assertTrue((bool) $claveGrupo->activa);
-        $this->assertSame($claveTaquilla->hash, $claveGrupo->hash);
+        $this->assertNotNull($claveAgencia);
+        $this->assertTrue((bool) $claveAgencia->activa);
+        $this->assertSame($claveTaquilla->hash, $claveAgencia->hash);
     }
 
     public function test_si_el_ancestro_ya_tiene_clave_solo_desactiva_la_de_taquilla(): void
     {
         $taquilla = Taquilla::where('code', 'DEMO01')->firstOrFail();
         $grupo = $taquilla->grupo;
+
+        // La agencia (ancestro inmediato) ya tiene clave activa, igual que
+        // el grupo: no hay destino libre y solo se desactiva la de taquilla.
+        ClaveOperativa::create([
+            'entidad_tipo' => 'agencia',
+            'entidad_id' => $taquilla->agencia_id,
+            'tipo' => 'cierre_caja',
+            'hash' => Hash::make('8888'),
+            'activa' => true,
+        ]);
 
         $claveGrupo = ClaveOperativa::create([
             'entidad_tipo' => 'grupo',
