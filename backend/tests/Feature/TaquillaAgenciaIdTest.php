@@ -40,8 +40,8 @@ class TaquillaAgenciaIdTest extends TestCase
     }
 
     /**
-     * Jerarquía aislada: banca → grupo → local con 1 taquilla sin local
-     * asignado y otro local ajeno (misma banca, otro grupo).
+     * Jerarquía aislada: banca → grupo → local con 1 taquilla (nace con
+     * ese local) y otro local ajeno (misma banca, otro grupo).
      *
      * @return array{0: Banca, 1: Agencia, 2: Taquilla, 3: Agencia, 4: User}
      */
@@ -59,7 +59,6 @@ class TaquillaAgenciaIdTest extends TestCase
         $local = Agencia::factory()->create(['grupo_id' => $grupo->id, 'active' => true]);
         $taquilla = Taquilla::factory()->create([
             'grupo_id' => $grupo->id,
-            'agencia_id' => null,
             'active' => true,
         ]);
 

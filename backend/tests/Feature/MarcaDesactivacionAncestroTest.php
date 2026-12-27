@@ -42,12 +42,12 @@ final class MarcaDesactivacionAncestroTest extends TestCase
 
     /**
      * Árbol banca → grupo → agencia → taquilla (con local), más una taquilla
-     * sin local en el mismo grupo cuando se pide.
+     * de otro local del mismo grupo cuando se pide.
      *
      * @param  array<string, array<string, mixed>>  $overrides
-     * @return array{banca: Banca, grupo: Grupo, agencia: Agencia, taquilla: Taquilla, taquillaSinLocal: ?Taquilla}
+     * @return array{banca: Banca, grupo: Grupo, agencia: Agencia, taquilla: Taquilla, taquillaOtroLocal: ?Taquilla}
      */
-    private function crearArbol(array $overrides = [], bool $conTaquillaSinLocal = false): array
+    private function crearArbol(array $overrides = [], bool $conOtraAgencia = false): array
     {
         $master = $this->master();
 
@@ -72,20 +72,26 @@ final class MarcaDesactivacionAncestroTest extends TestCase
             'active' => true,
         ], $overrides['taquilla'] ?? []));
 
-        $taquillaSinLocal = $conTaquillaSinLocal
-            ? Taquilla::factory()->create([
+        $taquillaOtroLocal = null;
+
+        if ($conOtraAgencia) {
+            $otraAgencia = Agencia::factory()->create([
                 'grupo_id' => $grupo->id,
-                'agencia_id' => null,
                 'active' => true,
-            ])
-            : null;
+            ]);
+            $taquillaOtroLocal = Taquilla::factory()->create([
+                'grupo_id' => $grupo->id,
+                'agencia_id' => $otraAgencia->id,
+                'active' => true,
+            ]);
+        }
 
         return [
             'banca' => $banca,
             'grupo' => $grupo,
             'agencia' => $agencia,
             'taquilla' => $taquilla,
-            'taquillaSinLocal' => $taquillaSinLocal,
+            'taquillaOtroLocal' => $taquillaOtroLocal,
         ];
     }
 
@@ -282,7 +288,7 @@ final class MarcaDesactivacionAncestroTest extends TestCase
             'grupo' => $grupo,
             'agencia' => $agencia,
             'taquilla' => $taquilla,
-            'taquillaSinLocal' => $taquillaSinLocal,
+            'taquillaOtroLocal' => $taquillaOtroLocal,
         ] = $this->crearArbol([], true);
 
         $this->alternar("/api/v1/agencias/{$agencia->id}/toggle")
@@ -290,12 +296,12 @@ final class MarcaDesactivacionAncestroTest extends TestCase
             ->assertJsonPath('active', false);
 
         $this->assertMarca('taquillas', $taquilla->id, 'agencia', $agencia->id);
-        $this->assertSinMarca('taquillas', $taquillaSinLocal->id);
+        $this->assertSinMarca('taquillas', $taquillaOtroLocal->id);
         $this->assertSinMarca('grupos', $grupo->id);
 
         $this->assertDatabaseHas('taquillas', ['id' => $taquilla->id, 'active' => true]);
         $this->assertEstadoEfectivo($taquilla, false, 'agencia');
-        $this->assertEstadoEfectivo($taquillaSinLocal, true, null);
+        $this->assertEstadoEfectivo($taquillaOtroLocal, true, null);
 
         $this->alternar("/api/v1/agencias/{$agencia->id}/toggle")
             ->assertStatus(200)

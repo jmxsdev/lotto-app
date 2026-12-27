@@ -195,12 +195,15 @@ class GestionEntidadesApiTest extends TestCase
 
         $emails = $this->emails($response);
 
-        // Usuarios vinculados al local LT001: el usuario agencia y el nuevo taquilla
+        // Usuarios vinculados al local LT001: el usuario agencia, el nuevo
+        // taquilla, y los usuarios de las taquillas sembradas del local
+        // (TT001 y DEMO01 ya nacen con LT001 asignado).
         $this->assertContains('agencia@lotto.com', $emails);
+        $this->assertContains('taquilla@lotto.com', $emails);
+        $this->assertContains('demo@lotto.com', $emails);
 
-        // Fuera del local: ni el super, ni la taquilla sembrada (sin agencia)
+        // Fuera del local: el super
         $this->assertNotContains('super@lotto.com', $emails);
-        $this->assertNotContains('taquilla@lotto.com', $emails);
     }
 
     // ==================================================

@@ -247,8 +247,8 @@ class RoleAuthorizationTest extends TestCase
             'agencia_id' => $local->id,
             'active' => true,
         ]);
-        // Taquilla sin agencia (o de otro local): fuera del alcance
-        $taquillaSinLocal = Taquilla::factory()->create(['active' => true]);
+        // Taquilla de otro local: fuera del alcance
+        $taquillaOtroLocal = Taquilla::factory()->create(['active' => true]);
 
         $response = $this->actingAs($agencia, 'sanctum')
             ->getJson('/api/v1/taquillas');
@@ -257,7 +257,7 @@ class RoleAuthorizationTest extends TestCase
 
         $ids = collect($response->json())->pluck('id')->all();
         $this->assertContains($taquillaPropia->id, $ids);
-        $this->assertNotContains($taquillaSinLocal->id, $ids);
+        $this->assertNotContains($taquillaOtroLocal->id, $ids);
     }
 
     public function test_agencia_no_accede_a_bancas_ni_grupos()

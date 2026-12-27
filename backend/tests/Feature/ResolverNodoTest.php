@@ -75,17 +75,9 @@ final class ResolverNodoTest extends TestCase
         );
     }
 
-    public function test_taquilla_sin_agencia_no_tiene_nodo(): void
-    {
-        $this->assertNull($this->resolver->paraUsuario($this->user('taquilla@lotto.com')));
-    }
-
     public function test_taquilla_con_agencia_resuelve_su_cadena(): void
     {
-        $agencia = Agencia::where('code', 'LT001')->firstOrFail();
-        $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
-        $taquilla->update(['agencia_id' => $agencia->id]);
-
+        // La taquilla sembrada TT001 ya nace con su local LT001 asignado.
         $nodo = $this->para('taquilla@lotto.com');
 
         $this->assertSame(Nivel::Taquilla, $nodo->nivel());
@@ -123,7 +115,7 @@ final class ResolverNodoTest extends TestCase
         $this->assertNull($this->resolver->paraEntidad($agencia));
     }
 
-    public function test_limite_con_taquilla_sin_cadena_cae_al_grupo(): void
+    public function test_limite_con_taquilla_resuelve_su_cadena_completa(): void
     {
         $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
         $juego = Juego::create([
@@ -143,7 +135,7 @@ final class ResolverNodoTest extends TestCase
         $nodo = $this->resolver->paraRecurso($limite);
 
         $this->assertNotNull($nodo);
-        $this->assertSame(Nivel::Grupo, $nodo->nivel());
+        $this->assertSame(Nivel::Taquilla, $nodo->nivel());
     }
 
     public function test_padre_para_rol_desde_bindings(): void
@@ -179,16 +171,9 @@ final class ResolverNodoTest extends TestCase
         $this->assertNull($this->resolver->padreParaRol(Rol::Banca, [], $user));
     }
 
-    public function test_padre_para_rol_taquilla_sin_agencia_es_null(): void
+    public function test_padre_para_rol_taquilla_es_su_agencia(): void
     {
         $taquilla = Taquilla::where('code', 'TT001')->firstOrFail();
-
-        $this->assertNull(
-            $this->resolver->padreParaRol(Rol::Taquilla, ['taquilla_id' => $taquilla->id]),
-        );
-
-        $agencia = Agencia::where('code', 'LT001')->firstOrFail();
-        $taquilla->update(['agencia_id' => $agencia->id]);
 
         $padre = $this->resolver->padreParaRol(Rol::Taquilla, ['taquilla_id' => $taquilla->id]);
 

@@ -107,8 +107,10 @@ final class AmbitoDeUsuarioTest extends TestCase
         $this->assertSame($taquilla->id, $ambito->taquillaId());
     }
 
-    public function test_operador_de_taquilla_sin_local_resuelve_hasta_grupo(): void
+    public function test_operador_de_taquilla_sin_local_explicito_resuelve_su_local(): void
     {
+        // Sin agencia explícita, la factory asigna el local del grupo: el
+        // ámbito siempre llega hasta la agencia.
         $banca = Banca::factory()->create();
         $grupo = Grupo::factory()->create(['banca_id' => $banca->id]);
         $taquilla = Taquilla::factory()->create(['grupo_id' => $grupo->id]);
@@ -118,7 +120,7 @@ final class AmbitoDeUsuarioTest extends TestCase
 
         $this->assertSame($banca->id, $ambito->bancaId());
         $this->assertSame($grupo->id, $ambito->grupoId());
-        $this->assertNull($ambito->agenciaId());
+        $this->assertSame($taquilla->agencia_id, $ambito->agenciaId());
         $this->assertSame($taquilla->id, $ambito->taquillaId());
     }
 
