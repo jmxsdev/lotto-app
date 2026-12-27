@@ -567,7 +567,7 @@ final class AlcanceService
      * ¿El usuario target cuelga del subárbol del actor según la política pura?
      *
      * Devuelve null cuando el target no se puede representar como nodo (cadena
-     * incompleta, por ejemplo una taquilla sin agencia) o el actor no se puede
+     * incompleta, por ejemplo una banca sin master) o el actor no se puede
      * resolver. En ese caso el caller usa el fallback legacy del strangler.
      */
     public function usuarioEnSubarbol(User $actor, User $target): ?bool

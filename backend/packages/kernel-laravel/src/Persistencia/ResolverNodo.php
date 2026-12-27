@@ -25,8 +25,9 @@ use Lotto\Kernel\Jerarquia\Domain\NodoJerarquico;
  * `NodoJerarquico` con su cadena de ancestros.
  *
  * Devuelve null cuando la entidad no tiene la cadena completa (por ejemplo,
- * una banca sin master o una taquilla sin agencia) o cuando el usuario no
- * tiene operador activo: sin operador no hay nodo.
+ * una banca sin master) o cuando el usuario no tiene operador activo: sin
+ * operador no hay nodo. Toda taquilla tiene agencia, así que su cadena
+ * siempre pasa por el local.
  */
 final class ResolverNodo
 {
@@ -71,9 +72,8 @@ final class ResolverNodo
     {
         $modelo = $limite->entidad;
 
-        // Si la entidad del límite no tiene cadena completa (p. ej. una
-        // taquilla legacy sin agencia), se cae al ancestro más cercano que sí
-        // pueda representarse como nodo.
+        // Si la entidad del límite no tiene cadena completa, se cae al
+        // ancestro más cercano que sí pueda representarse como nodo.
         for ($i = 0; $i < 6 && $modelo !== null; $i++) {
             $nodo = $this->paraEntidad($modelo);
 
@@ -82,7 +82,7 @@ final class ResolverNodo
             }
 
             $modelo = match (true) {
-                $modelo instanceof Taquilla => $modelo->agencia ?? $modelo->grupo,
+                $modelo instanceof Taquilla => $modelo->agencia,
                 $modelo instanceof Agencia => $modelo->grupo,
                 $modelo instanceof Grupo => $modelo->banca,
                 $modelo instanceof Banca => $modelo->master,

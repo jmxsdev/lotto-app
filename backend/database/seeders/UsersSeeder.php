@@ -93,11 +93,22 @@ class UsersSeeder extends Seeder
         $grupoUser->assignRole('grupo');
         $this->vincularOperador($grupoUser, 'grupo', $grupo->id);
 
+        // Agencia (local físico) del Grupo Test: toda taquilla sembrada
+        // cuelga de este local.
+        $agencia = Agencia::create([
+            'name' => 'Local Test',
+            'code' => 'LT001',
+            'grupo_id' => $grupo->id,
+            'active' => true,
+            'created_by' => $super->id,
+        ]);
+
         // Taquilla normal (requiere activación manual)
         $taquilla = Taquilla::create([
             'name' => 'Taquilla Test',
             'code' => 'TT001',
             'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
             'activation_code' => 'ABCDE',
             'active' => false,
             'created_by' => $super->id,
@@ -117,6 +128,7 @@ class UsersSeeder extends Seeder
             'name' => 'Taquilla Demo',
             'code' => 'DEMO01',
             'grupo_id' => $grupo->id,
+            'agencia_id' => $agencia->id,
             'activation_code' => 'DEMO01',
             'mac_address' => '00:1A:2B:3C:4D:5E',
             'device_fingerprint' => 'demo-device-001',
@@ -133,14 +145,7 @@ class UsersSeeder extends Seeder
         $demoUser->assignRole('taquilla');
         $this->vincularOperador($demoUser, 'taquilla', $demoTaquilla->id);
 
-        // Agencia (local físico) del Grupo Test + usuario agencia demo
-        $agencia = Agencia::create([
-            'name' => 'Local Test',
-            'code' => 'LT001',
-            'grupo_id' => $grupo->id,
-            'active' => true,
-            'created_by' => $super->id,
-        ]);
+        // Usuario agencia demo del local sembrado arriba.
         $agenciaUser = User::create([
             'created_by' => $grupoUser->id,
             'name' => 'Agencia User',

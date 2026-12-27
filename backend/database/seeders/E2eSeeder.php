@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Agencia;
 use App\Models\Apuesta;
 use App\Models\CierreCaja;
 use App\Models\ClaveOperativa;
@@ -105,11 +106,22 @@ class E2eSeeder extends Seeder
 
         // 1. Taquilla E2E activa (idempotente). tiempo_eliminacion=1440 (24 h)
         // mantiene abierta la ventana de anulación F10 para el spec 05.
+        $agencia = Agencia::firstOrCreate(
+            ['grupo_id' => $grupo->id],
+            [
+                'name' => 'Local Test',
+                'code' => 'LT001',
+                'active' => true,
+                'created_by' => $creadoPor,
+            ],
+        );
+
         $taquilla = Taquilla::updateOrCreate(
             ['code' => 'E2E01'],
             [
                 'name' => 'Taquilla E2E',
                 'grupo_id' => $grupo->id,
+                'agencia_id' => $agencia->id,
                 'mac_address' => $mac,
                 'device_fingerprint' => $fingerprint,
                 'activation_code' => 'E2E01',

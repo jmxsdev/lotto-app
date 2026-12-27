@@ -32,6 +32,29 @@ class Taquilla extends Model
 
     protected $hidden = ['perfilEntidad', 'configuracionesEntidad'];
 
+    /**
+     * Invariante de negocio: toda taquilla nace con un local (agencia)
+     * coherente con su grupo. Si el alta no trae agencia_id, se le asigna
+     * (o crea) el local del grupo; la columna además es NOT NULL en la
+     * base, así que ni por fuera del modelo puede existir una taquilla
+     * sin local.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Taquilla $taquilla): void {
+            if ($taquilla->agencia_id === null && $taquilla->grupo_id !== null) {
+                $taquilla->agencia_id = Agencia::firstOrCreate(
+                    ['grupo_id' => $taquilla->grupo_id],
+                    [
+                        'name' => 'Local',
+                        'code' => 'AG-'.strtoupper(uniqid()),
+                        'active' => true,
+                    ],
+                )->id;
+            }
+        });
+    }
+
     protected $appends = [
         'rif', 'email', 'telefono', 'direccion', 'estado', 'municipio',
         'vigencia_premios', 'tiempo_eliminacion',

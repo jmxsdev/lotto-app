@@ -230,8 +230,8 @@ final class ClaveOperativaService
     /**
      * Cadena de ancestros de una taquilla, del más cercano al más lejano.
      *
-     * Reutiliza `ParticipacionService::padreDe`, que ya resuelve la taquilla
-     * legacy sin agencia usando el grupo como padre directo.
+     * Reutiliza `ParticipacionService::padreDe`: la cadena sube de la
+     * taquilla a su agencia y de ahí al resto de ancestros.
      *
      * @return list<EntidadRef>
      */

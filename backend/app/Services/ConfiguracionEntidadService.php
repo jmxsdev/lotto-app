@@ -449,29 +449,20 @@ final class ConfiguracionEntidadService
     }
 
     /**
-     * Cadena de una taquilla. Si no tiene agencia, se usa el
-     * grupo como padre directo para no perder la herencia de configuración.
+     * Cadena de una taquilla vía su agencia (siempre presente): la herencia
+     * de configuración sube taquilla → agencia → grupo → banca → master →
+     * super_master.
      *
      * @return array<int, Model|null>
      */
     private function cadenaTaquilla(Taquilla $taquilla): array
     {
-        if ($taquilla->agencia !== null) {
-            return [
-                $taquilla->agencia->grupo?->banca?->master?->superMaster,
-                $taquilla->agencia->grupo?->banca?->master,
-                $taquilla->agencia->grupo?->banca,
-                $taquilla->agencia->grupo,
-                $taquilla->agencia,
-                $taquilla,
-            ];
-        }
-
         return [
-            $taquilla->grupo?->banca?->master?->superMaster,
-            $taquilla->grupo?->banca?->master,
-            $taquilla->grupo?->banca,
-            $taquilla->grupo,
+            $taquilla->agencia?->grupo?->banca?->master?->superMaster,
+            $taquilla->agencia?->grupo?->banca?->master,
+            $taquilla->agencia?->grupo?->banca,
+            $taquilla->agencia?->grupo,
+            $taquilla->agencia,
             $taquilla,
         ];
     }

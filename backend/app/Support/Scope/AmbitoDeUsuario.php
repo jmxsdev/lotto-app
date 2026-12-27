@@ -63,7 +63,7 @@ final class AmbitoDeUsuario
 
     private static function desdeTaquilla(Taquilla $taquilla): self
     {
-        $grupo = $taquilla->grupo ?? $taquilla->agencia?->grupo;
+        $grupo = $taquilla->agencia?->grupo ?? $taquilla->grupo;
 
         return new self(
             self::entero($grupo?->banca_id),

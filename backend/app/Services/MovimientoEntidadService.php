@@ -340,10 +340,6 @@ final class MovimientoEntidadService
             return new EntidadRef('agencia', (int) $entidad->getAttribute('agencia_id'));
         }
 
-        if ($tipo === 'taquilla' && $entidad->getAttribute('grupo_id') !== null) {
-            return new EntidadRef('grupo', (int) $entidad->getAttribute('grupo_id'));
-        }
-
         $campo = match ($tipo) {
             'banca' => 'master_id',
             'grupo' => 'banca_id',
@@ -418,9 +414,9 @@ final class MovimientoEntidadService
             return null;
         }
 
-        return $taquilla->agencia_id !== null
-            ? $this->bancaDeGrupo(Agencia::find($taquilla->agencia_id)?->grupo_id)
-            : $this->bancaDeGrupo($taquilla->grupo_id);
+        return $this->bancaDeGrupo(
+            Agencia::find($taquilla->agencia_id)?->grupo_id ?? $taquilla->grupo_id,
+        );
     }
 
     private function bancaActual(Model $entidad): ?int
@@ -429,9 +425,9 @@ final class MovimientoEntidadService
             $entidad instanceof Banca => (int) $entidad->getKey(),
             $entidad instanceof Grupo => $entidad->banca_id !== null ? (int) $entidad->banca_id : null,
             $entidad instanceof Agencia => $this->bancaDeGrupo($entidad->grupo_id),
-            $entidad instanceof Taquilla => $entidad->agencia_id !== null
-                ? $this->bancaDeGrupo(Agencia::find($entidad->agencia_id)?->grupo_id)
-                : $this->bancaDeGrupo($entidad->grupo_id),
+            $entidad instanceof Taquilla => $this->bancaDeGrupo(
+                Agencia::find($entidad->agencia_id)?->grupo_id ?? $entidad->grupo_id,
+            ),
             default => null,
         };
     }
@@ -462,6 +458,8 @@ final class MovimientoEntidadService
             ? $cambios['agencia_id']
             : $taquilla->agencia_id;
 
+        // La agencia destino manda: su grupo es el grupo destino de la
+        // taquilla (el movimiento valida esa coherencia antes de copiar).
         if ($agenciaId !== null) {
             return $this->bancaDeGrupo(Agencia::find($agenciaId)?->grupo_id);
         }

@@ -1058,8 +1058,8 @@ class ApuestaService
             ->join('bancas', 'grupos.banca_id', '=', 'bancas.id')
             ->where('apuestas.estado', '!=', 'anulada');
 
-        // Nivel agencia: agrupar por LOCAL (tabla agencias); las máquinas sin
-        // local asignado (agencia_id null) quedan fuera de este nivel
+        // Nivel agencia: agrupar por LOCAL (tabla agencias); toda taquilla
+        // tiene agencia, así que el join nunca deja máquinas fuera
         if ($nivel === 'agencia') {
             $base->join('agencias', 'taquillas.agencia_id', '=', 'agencias.id');
         }
