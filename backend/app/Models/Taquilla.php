@@ -46,7 +46,7 @@ class Taquilla extends Model
                 $taquilla->agencia_id = Agencia::firstOrCreate(
                     ['grupo_id' => $taquilla->grupo_id],
                     [
-                        'name' => 'Local',
+                        'name' => 'Local asignado automáticamente',
                         'code' => 'AG-'.strtoupper(uniqid()),
                         'active' => true,
                     ],

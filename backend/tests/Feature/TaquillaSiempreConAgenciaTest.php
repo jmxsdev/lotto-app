@@ -41,7 +41,9 @@ class TaquillaSiempreConAgenciaTest extends TestCase
         ]);
 
         $this->assertNotNull($taquilla->agencia_id);
-        $this->assertSame($grupo->id, Agencia::findOrFail($taquilla->agencia_id)->grupo_id);
+        $agenciaAsignada = Agencia::findOrFail($taquilla->agencia_id);
+        $this->assertSame($grupo->id, $agenciaAsignada->grupo_id);
+        $this->assertSame('Local asignado automáticamente', $agenciaAsignada->name);
     }
 
     public function test_la_base_rechaza_una_taquilla_sin_local(): void
