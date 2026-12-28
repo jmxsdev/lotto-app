@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\NodoParticipacion;
+use Lotto\Kernel\Participaciones\Domain\Participacion as ParticipacionDominio;
 use Lotto\Kernel\Participaciones\Domain\PoliticaParticipacion;
 use Lotto\Kernel\Participaciones\Domain\Porcentaje;
 
@@ -157,7 +158,10 @@ final class ParticipacionService
     }
 
     /**
-     * @return array<string, Participacion>
+     * Mapa de participaciones vigentes como objetos de dominio, por clave
+     * padre|hijo. La fila por juego reemplaza a la global.
+     *
+     * @return array<string, ParticipacionDominio>
      */
     private function mapaPorcentajes(?int $juegoId, DateTimeImmutable $fecha): array
     {
@@ -180,20 +184,40 @@ final class ParticipacionService
         $porJuego = [];
 
         foreach ($filas as $fila) {
-            $clave = $this->claveFila($fila->padre_tipo, (int) $fila->padre_id, $fila->hijo_tipo, (int) $fila->hijo_id);
+            $dominio = $this->dominioDe($fila);
+            $clave = $this->claveFila($dominio->padre->tipo, $dominio->padre->id, $dominio->hijo->tipo, $dominio->hijo->id);
 
-            if ($fila->juego_id === null) {
-                $global[$clave] = $fila;
+            if ($dominio->juegoId === null) {
+                $global[$clave] = $dominio;
             } else {
-                $porJuego[$clave] = $fila;
+                $porJuego[$clave] = $dominio;
             }
         }
 
         return $porJuego + $global;
     }
 
+    private function dominioDe(Participacion $fila): ParticipacionDominio
+    {
+        return new ParticipacionDominio(
+            padre: new EntidadRef($fila->padre_tipo, (int) $fila->padre_id),
+            hijo: new EntidadRef($fila->hijo_tipo, (int) $fila->hijo_id),
+            juegoId: $fila->juego_id === null ? null : (int) $fila->juego_id,
+            porcentaje: Porcentaje::desdeBps((int) $fila->porcentaje_bps),
+            vigenteDesde: $this->fechaDe($fila->vigente_desde),
+            vigenteHasta: $fila->vigente_hasta !== null ? $this->fechaDe($fila->vigente_hasta) : null,
+        );
+    }
+
+    private function fechaDe(mixed $valor): DateTimeImmutable
+    {
+        return $valor instanceof \DateTimeInterface
+            ? new DateTimeImmutable($valor->format('Y-m-d H:i:s'))
+            : new DateTimeImmutable((string) $valor);
+    }
+
     /**
-     * @param  array<string, Participacion>  $mapa
+     * @param  array<string, ParticipacionDominio>  $mapa
      */
     private function nodo(EntidadRef $entidad, Porcentaje $asignado, array $mapa, ?int $juegoId): NodoParticipacion
     {
@@ -223,19 +247,19 @@ final class ParticipacionService
     }
 
     /**
-     * @param  array<string, Participacion>  $mapa
+     * @param  array<string, ParticipacionDominio>  $mapa
      */
     private function porcentajeDe(array $mapa, EntidadRef $padre, EntidadRef $hijo): Porcentaje
     {
         $fila = $mapa[$this->claveFila($padre->tipo, $padre->id, $hijo->tipo, $hijo->id)] ?? null;
 
         return $fila !== null
-            ? Porcentaje::desdeBps((int) $fila->porcentaje_bps)
+            ? $fila->porcentaje
             : Porcentaje::cero();
     }
 
     /**
-     * @param  array<string, Participacion>  $mapa
+     * @param  array<string, ParticipacionDominio>  $mapa
      */
     private function asignadoDe(EntidadRef $entidad, array $mapa): Porcentaje
     {

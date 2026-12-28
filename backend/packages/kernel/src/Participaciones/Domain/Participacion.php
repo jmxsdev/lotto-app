@@ -15,6 +15,7 @@ use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 final readonly class Participacion
 {
     public function __construct(
+        public EntidadRef $padre,
         public EntidadRef $hijo,
         public ?int $juegoId,
         public Porcentaje $porcentaje,
