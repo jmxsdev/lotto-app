@@ -148,13 +148,14 @@ final class AlcanceRecursosContractTest extends TestCase
             $this->assertFalse($this->alcance->puedeOperarTaquilla($actor, $ajena));
         }
 
-        // Variante agencia→grupo: el local hermano opera la taquilla del grupo.
-        $this->assertTrue($this->alcance->puedeOperarTaquilla($this->agenciaHermana, $propia));
+        // Sin variante agencia→grupo: el local hermano (mismo grupo) NO
+        // opera la taquilla; la agencia es un nodo más de la jerarquía.
+        $this->assertFalse($this->alcance->puedeOperarTaquilla($this->agenciaHermana, $propia));
         $this->assertFalse($this->alcance->puedeOperarTaquilla($this->agenciaHermana, $ajena));
         $this->assertFalse($this->alcance->puedeOperarTaquilla($this->sinRol, $propia));
     }
 
-    public function test_limite_de_banca_se_hereda_a_agencia_pero_no_a_grupo(): void
+    public function test_limite_de_ancestro_no_se_ve_desde_abajo(): void
     {
         $banca = $this->propio['limiteBanca'];
         $grupo = $this->propio['limiteGrupo'];
@@ -162,7 +163,9 @@ final class AlcanceRecursosContractTest extends TestCase
         $this->assertTrue($this->alcance->alcanceDeEntidad($this->super, 'limite', $banca));
         $this->assertTrue($this->alcance->alcanceDeEntidad($this->master, 'limite', $banca));
         $this->assertTrue($this->alcance->alcanceDeEntidad($this->banca, 'limite', $banca));
-        $this->assertTrue($this->alcance->alcanceDeEntidad($this->agencia, 'limite', $banca));
+        // La herencia de límites aplica a la evaluación, no a la visibilidad:
+        // desde la agencia no se ven las filas de la banca ni del grupo.
+        $this->assertFalse($this->alcance->alcanceDeEntidad($this->agencia, 'limite', $banca));
         $this->assertFalse($this->alcance->alcanceDeEntidad($this->grupo, 'limite', $banca));
         $this->assertFalse($this->alcance->alcanceDeEntidad($this->taquilla, 'limite', $banca));
 
@@ -170,7 +173,7 @@ final class AlcanceRecursosContractTest extends TestCase
         $this->assertTrue($this->alcance->alcanceDeEntidad($this->master, 'limite', $grupo));
         $this->assertTrue($this->alcance->alcanceDeEntidad($this->banca, 'limite', $grupo));
         $this->assertTrue($this->alcance->alcanceDeEntidad($this->grupo, 'limite', $grupo));
-        $this->assertTrue($this->alcance->alcanceDeEntidad($this->agencia, 'limite', $grupo));
+        $this->assertFalse($this->alcance->alcanceDeEntidad($this->agencia, 'limite', $grupo));
         $this->assertFalse($this->alcance->alcanceDeEntidad($this->taquilla, 'limite', $grupo));
 
         foreach ($this->actores() as $actor) {
