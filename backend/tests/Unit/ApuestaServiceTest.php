@@ -377,9 +377,7 @@ class ApuestaServiceTest extends TestCase
         $service = app(ApuestaService::class);
         $limite = $service->getEffectiveLimit($taquilla->id, $juego->id, 'bs');
 
-        $this->assertNotNull($limite);
-        $this->assertEquals(50, $limite->limite_maximo);
-        $this->assertEquals($taquilla->id, $limite->taquilla_id);
+        $this->assertEquals(50, $limite['limite_maximo']);
     }
 
     public function test_get_effective_limit_fallback_to_banca()
@@ -418,10 +416,56 @@ class ApuestaServiceTest extends TestCase
         $service = app(ApuestaService::class);
         $limite = $service->getEffectiveLimit($taquilla->id, $juego->id, 'bs');
 
-        $this->assertNotNull($limite);
-        $this->assertEquals(5000, $limite->limite_maximo);
-        $this->assertNull($limite->grupo_id);
-        $this->assertNull($limite->taquilla_id);
+        $this->assertEquals(5000, $limite['limite_maximo']);
+    }
+
+    public function test_get_effective_limit_resuelve_por_campo(): void
+    {
+        $banca = Banca::create([
+            'master_id' => $this->masterAjenoId(),
+            'name' => 'Test Banca Por Campo',
+            'code' => 'TBPC1',
+            'active' => true,
+        ]);
+        $grupo = Grupo::create([
+            'name' => 'Test Grupo Por Campo',
+            'code' => 'TGPC1',
+            'banca_id' => $banca->id,
+            'active' => true,
+        ]);
+        $taquilla = Taquilla::create([
+            'name' => 'Test Taquilla Por Campo',
+            'code' => 'TTPC1',
+            'grupo_id' => $grupo->id,
+            'active' => true,
+        ]);
+
+        $juego = Juego::where('slug', 'lotto-activo')->first();
+
+        // Banca: min 3600, max 5000. Grupo: solo min 100 (max null).
+        // La herencia es por campo: el max efectivo viene de la banca
+        // aunque la fila del grupo (más cercana) no tenga max.
+        JuegoLimite::create([
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
+            'moneda' => 'bs',
+            'limite_minimo' => 3600,
+            'limite_maximo' => 5000,
+        ]);
+        JuegoLimite::create([
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'grupo',
+            'entidad_id' => $grupo->id,
+            'moneda' => 'bs',
+            'limite_minimo' => 100,
+        ]);
+
+        $service = app(ApuestaService::class);
+        $limite = $service->getEffectiveLimit($taquilla->id, $juego->id, 'bs');
+
+        $this->assertSame(100.0, (float) $limite['limite_minimo']);
+        $this->assertSame(5000.0, (float) $limite['limite_maximo']);
     }
 
     public function test_vigencia_taquilla_prevalece_sobre_grupo_y_banca()

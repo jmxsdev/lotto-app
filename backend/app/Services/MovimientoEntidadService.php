@@ -10,6 +10,10 @@ use App\Models\Master;
 use App\Models\Taquilla;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Lotto\Kernel\Configuracion\Domain\ConfiguracionNodo;
+use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
+use Lotto\Kernel\Configuracion\Domain\ResolutorConfiguracion;
+use Lotto\Kernel\Identidad\Domain\Nivel;
 use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
@@ -44,6 +48,7 @@ final class MovimientoEntidadService
         private readonly ArbolEntidadesService $jerarquia,
         private readonly ConfiguracionEntidadService $configuracion,
         private readonly RecontadorContadoresService $recontador,
+        private readonly ResolutorConfiguracion $resolutor = new ResolutorConfiguracion,
     ) {}
 
     /**
@@ -523,6 +528,7 @@ final class MovimientoEntidadService
         $ref = new EntidadRef($tipo, (int) $entidad->getKey());
         $entidades = array_merge([$ref], $this->jerarquia->descendientes($ref));
 
+        // Filas de límite de los ancestros nuevos, por juego|moneda y ancestro.
         $limitesNuevos = [];
 
         foreach ($nuevos as $ancestro) {
@@ -533,10 +539,7 @@ final class MovimientoEntidadService
 
             foreach ($filasAncestro as $limiteAncestro) {
                 $clave = $limiteAncestro->juego_id.'|'.$limiteAncestro->moneda;
-                $limitesNuevos[$clave][] = [
-                    'ancestro' => $ancestro,
-                    'limite' => $limiteAncestro,
-                ];
+                $limitesNuevos[$clave][$ancestro->clave()] = $limiteAncestro;
             }
         }
 
@@ -563,75 +566,92 @@ final class MovimientoEntidadService
             ->get();
 
         $destino = $ancestrosNuevos[0] ?? null;
+        $parametros = [
+            'limite_maximo' => ParametroConfiguracion::LimiteMaximo,
+            'limite_minimo' => ParametroConfiguracion::LimiteMinimo,
+            'limite_tiempo' => ParametroConfiguracion::LimiteTiempo,
+        ];
 
         foreach ($filasSubarbol as $fila) {
             $clave = $fila->juego_id.'|'.$fila->moneda;
+            $porAncestro = $limitesNuevos[$clave] ?? [];
 
-            foreach ($limitesNuevos[$clave] ?? [] as $entrada) {
-                $this->rechazarLimiteSubarbolSiExcede(
-                    $tipo,
-                    $entidad,
-                    $destino,
-                    $fila,
-                    $entrada['ancestro'],
-                    $entrada['limite'],
-                );
+            if ($porAncestro === []) {
+                continue;
+            }
+
+            $nivelFila = Nivel::tryFrom($fila->entidad_tipo);
+
+            if ($nivelFila === null) {
+                continue;
+            }
+
+            // Cadena nueva raíz → destino + nodo candidato de la fila: el
+            // kernel resuelve el valor efectivo por campo (Techo/Piso) y
+            // valida el override del subárbol contra ese efectivo.
+            $cadena = [];
+
+            foreach (array_reverse($nuevos) as $ancestro) {
+                $nivelAncestro = Nivel::tryFrom($ancestro->tipo);
+                $filaAncestro = $porAncestro[$ancestro->clave()] ?? null;
+
+                if ($nivelAncestro === null || $filaAncestro === null) {
+                    continue;
+                }
+
+                $cadena[] = new ConfiguracionNodo($nivelAncestro, $this->valoresLimite($filaAncestro));
+            }
+
+            $cadena[] = new ConfiguracionNodo($nivelFila, $this->valoresLimite($fila));
+
+            foreach ($parametros as $campo => $parametro) {
+                if ($fila->{$campo} === null) {
+                    continue;
+                }
+
+                $resultado = $this->resolutor->validarOverride($cadena, $parametro, $fila->{$campo});
+
+                if ($resultado->esPermitido()) {
+                    continue;
+                }
+
+                // Ancestro responsable: el primero desde el destino hacia la
+                // raíz (orden de $nuevos) con valor no nulo en ese campo; su
+                // valor es el efectivo que resolvió el kernel.
+                foreach ($nuevos as $ancestro) {
+                    $filaAncestro = $porAncestro[$ancestro->clave()] ?? null;
+
+                    if ($filaAncestro !== null && $filaAncestro->{$campo} !== null) {
+                        $this->rechazarPorLimiteSubarbol(
+                            $tipo,
+                            $entidad,
+                            $destino,
+                            $fila,
+                            $campo,
+                            $fila->{$campo},
+                            $ancestro,
+                            $filaAncestro->{$campo},
+                        );
+                    }
+                }
             }
         }
     }
 
-    private function rechazarLimiteSubarbolSiExcede(
-        string $tipo,
-        Model $entidad,
-        ?EntidadRef $destino,
-        JuegoLimite $fila,
-        EntidadRef $ancestro,
-        JuegoLimite $limiteAncestro,
-    ): void {
-        if ($fila->limite_maximo !== null
-            && $limiteAncestro->limite_maximo !== null
-            && (float) $fila->limite_maximo > (float) $limiteAncestro->limite_maximo) {
-            $this->rechazarPorLimiteSubarbol(
-                $tipo,
-                $entidad,
-                $destino,
-                $fila,
-                'limite_maximo',
-                $fila->limite_maximo,
-                $ancestro,
-                $limiteAncestro->limite_maximo,
-            );
+    /**
+     * @return array<string, mixed> Solo los campos no nulos de la fila.
+     */
+    private function valoresLimite(JuegoLimite $fila): array
+    {
+        $valores = [];
+
+        foreach (['limite_minimo', 'limite_maximo', 'limite_tiempo'] as $campo) {
+            if ($fila->{$campo} !== null) {
+                $valores[$campo] = $fila->{$campo};
+            }
         }
 
-        if ($fila->limite_minimo !== null
-            && $limiteAncestro->limite_minimo !== null
-            && (float) $fila->limite_minimo < (float) $limiteAncestro->limite_minimo) {
-            $this->rechazarPorLimiteSubarbol(
-                $tipo,
-                $entidad,
-                $destino,
-                $fila,
-                'limite_minimo',
-                $fila->limite_minimo,
-                $ancestro,
-                $limiteAncestro->limite_minimo,
-            );
-        }
-
-        if ($fila->limite_tiempo !== null
-            && $limiteAncestro->limite_tiempo !== null
-            && (int) $fila->limite_tiempo > (int) $limiteAncestro->limite_tiempo) {
-            $this->rechazarPorLimiteSubarbol(
-                $tipo,
-                $entidad,
-                $destino,
-                $fila,
-                'limite_tiempo',
-                $fila->limite_tiempo,
-                $ancestro,
-                $limiteAncestro->limite_tiempo,
-            );
-        }
+        return $valores;
     }
 
     private function rechazarPorLimiteSubarbol(

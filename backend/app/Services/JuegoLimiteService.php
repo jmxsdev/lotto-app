@@ -6,6 +6,11 @@ use App\Models\Juego;
 use App\Models\JuegoLimite;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Lotto\Kernel\Configuracion\Domain\CascadaConfiguracion;
+use Lotto\Kernel\Configuracion\Domain\ConfiguracionNodo;
+use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
+use Lotto\Kernel\Configuracion\Domain\ResolutorConfiguracion;
 use Lotto\Kernel\Identidad\Domain\Nivel;
 use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Lotto\Kernel\Juegos\Domain\TipoJuego;
@@ -29,9 +34,29 @@ class JuegoLimiteService
 {
     private const CAMPOS = ['limite_minimo', 'limite_maximo', 'limite_tiempo'];
 
+    /** @var array<string, ParametroConfiguracion> */
+    private const PARAMETROS = [
+        'limite_minimo' => ParametroConfiguracion::LimiteMinimo,
+        'limite_maximo' => ParametroConfiguracion::LimiteMaximo,
+        'limite_tiempo' => ParametroConfiguracion::LimiteTiempo,
+    ];
+
     public function __construct(
         private readonly ArbolEntidadesService $arbol = new ArbolEntidadesService,
+        private readonly ResolutorConfiguracion $resolutor = new ResolutorConfiguracion,
+        private readonly CascadaConfiguracion $cascada = new CascadaConfiguracion,
     ) {}
+
+    /**
+     * Rechazo de validación con la forma estándar de Laravel (422) y el
+     * texto histórico de cada regla, bajo la clave del campo afectado.
+     *
+     * @throws ValidationException
+     */
+    private function rechazar(string $clave, string $mensaje): never
+    {
+        throw ValidationException::withMessages([$clave => $mensaje]);
+    }
 
     /**
      * Validar los ítems de límites recibidos (lanza ValidationException → 422).
@@ -58,11 +83,11 @@ class JuegoLimiteService
 
         foreach ($items as $item) {
             if (isset($item['entidad_tipo']) xor isset($item['entidad_id'])) {
-                abort(422, 'Los campos entidad_tipo y entidad_id deben enviarse juntos.');
+                $this->rechazar('entidad_tipo', 'Los campos entidad_tipo y entidad_id deben enviarse juntos.');
             }
 
             if (isset($item['entidad_tipo']) && ! in_array($item['entidad_tipo'], JuegoLimite::TIPOS, true)) {
-                abort(422, "El tipo de entidad {$item['entidad_tipo']} no es válido.");
+                $this->rechazar('entidad_tipo', "El tipo de entidad {$item['entidad_tipo']} no es válido.");
             }
 
             $this->validarClavesEsquema($item);
@@ -81,12 +106,12 @@ class JuegoLimiteService
     public function persistirParaEntidad(array $items, string $tipo, int $entidadId): array
     {
         if (! in_array($tipo, JuegoLimite::TIPOS, true)) {
-            abort(422, "El tipo de entidad {$tipo} no es válido.");
+            $this->rechazar('entidad_tipo', "El tipo de entidad {$tipo} no es válido.");
         }
 
         foreach ($items as $item) {
             if (isset($item['banca_id']) || isset($item['grupo_id']) || isset($item['taquilla_id']) || isset($item['entidad_tipo']) || isset($item['entidad_id'])) {
-                abort(422, 'Al crear con límites, los ítems no deben incluir la entidad.');
+                $this->rechazar('limites', 'Al crear con límites, los ítems no deben incluir la entidad.');
             }
         }
 
@@ -147,7 +172,7 @@ class JuegoLimiteService
         }
 
         if (empty($presentes)) {
-            abort(422, 'Cada ítem de límite debe incluir al menos un campo configurable.');
+            $this->rechazar('limites', 'Cada ítem de límite debe incluir al menos un campo configurable.');
         }
 
         // Validar jerarquía (hijo ≤ padre) antes de escribir
@@ -200,8 +225,12 @@ class JuegoLimiteService
                 continue;
             }
 
+            if ($tipo->esquema->campo($clave)?->esParticipacion()) {
+                $this->rechazar($clave, "El campo de límite {$clave} se configura en participaciones, no como límite de juego.");
+            }
+
             if (! in_array($clave, $permitidas, true)) {
-                abort(422, "El campo de límite {$clave} no está soportado por el tipo de juego {$tipo->codigo}.");
+                $this->rechazar($clave, "El campo de límite {$clave} no está soportado por el tipo de juego {$tipo->codigo}.");
             }
         }
     }
@@ -258,22 +287,12 @@ class JuegoLimiteService
         foreach ($hijos as $hijo) {
             $cambios = [];
 
-            if ($padre->limite_maximo !== null
-                && $hijo->limite_maximo !== null
-                && (float) $hijo->limite_maximo > (float) $padre->limite_maximo) {
-                $cambios['limite_maximo'] = $padre->limite_maximo;
-            }
+            foreach (self::PARAMETROS as $campo => $parametro) {
+                $ajuste = $this->cascada->ajustar($parametro, $padre->{$campo}, [$hijo->{$campo}])[0];
 
-            if ($padre->limite_minimo !== null
-                && $hijo->limite_minimo !== null
-                && (float) $hijo->limite_minimo < (float) $padre->limite_minimo) {
-                $cambios['limite_minimo'] = $padre->limite_minimo;
-            }
-
-            if ($padre->limite_tiempo !== null
-                && $hijo->limite_tiempo !== null
-                && (int) $hijo->limite_tiempo > (int) $padre->limite_tiempo) {
-                $cambios['limite_tiempo'] = $padre->limite_tiempo;
+                if ($ajuste->ajustado) {
+                    $cambios[$campo] = $ajuste->valor;
+                }
             }
 
             if ($cambios !== []) {
@@ -285,8 +304,10 @@ class JuegoLimiteService
     /**
      * Validar que un límite hijo no sea más permisivo que el límite
      * efectivo de su cadena de ancestros. Cada campo se valida de forma
-     * independiente contra el ancestro más cercano que tenga un valor no
-     * nulo para ese campo.
+     * independiente contra el valor efectivo de la cadena (Techo/Piso del
+     * kernel de Configuración): el ancestro más cercano con valor para ese
+     * campo manda, sin importar que un ancestro intermedio tenga el campo
+     * en null.
      */
     public function validarRestrictividad(
         string $tipo,
@@ -297,26 +318,33 @@ class JuegoLimiteService
         $limiteMaximo,
         $limiteTiempo = null,
     ): void {
-        $efectivos = $this->limitesEfectivosAncestros($tipo, $entidadId, $juegoId, $moneda);
+        $ref = new EntidadRef($tipo, $entidadId);
+        $cadena = $this->nodosLimites(array_reverse($this->arbol->ancestros($ref)), $juegoId, $moneda);
 
-        // validar limite_maximo: hijo ≤ padre
-        if ($limiteMaximo !== null && $efectivos['limite_maximo'] !== null) {
-            if ($limiteMaximo > $efectivos['limite_maximo']) {
-                abort(422, "El límite máximo ({$limiteMaximo}) no puede ser mayor que el límite del nivel superior ({$efectivos['limite_maximo']}).");
-            }
+        $nivel = Nivel::tryFrom($tipo);
+
+        if ($nivel !== null) {
+            $cadena[] = new ConfiguracionNodo($nivel);
         }
 
-        // validar limite_minimo: hijo ≥ padre
-        if ($limiteMinimo !== null && $efectivos['limite_minimo'] !== null) {
-            if ($limiteMinimo < $efectivos['limite_minimo']) {
-                abort(422, "El límite mínimo ({$limiteMinimo}) no puede ser menor que el límite del nivel superior ({$efectivos['limite_minimo']}).");
-            }
-        }
+        $campos = [
+            'limite_maximo' => [$limiteMaximo, ParametroConfiguracion::LimiteMaximo,
+                static fn (mixed $valor, mixed $padre): string => "El límite máximo ({$valor}) no puede ser mayor que el límite del nivel superior ({$padre})."],
+            'limite_minimo' => [$limiteMinimo, ParametroConfiguracion::LimiteMinimo,
+                static fn (mixed $valor, mixed $padre): string => "El límite mínimo ({$valor}) no puede ser menor que el límite del nivel superior ({$padre})."],
+            'limite_tiempo' => [$limiteTiempo, ParametroConfiguracion::LimiteTiempo,
+                static fn (mixed $valor, mixed $padre): string => "El límite de tiempo ({$valor}) no puede ser mayor que el límite del nivel superior ({$padre})."],
+        ];
 
-        // validar limite_tiempo: hijo ≤ padre
-        if ($limiteTiempo !== null && $efectivos['limite_tiempo'] !== null) {
-            if ((int) $limiteTiempo > (int) $efectivos['limite_tiempo']) {
-                abort(422, "El límite de tiempo ({$limiteTiempo}) no puede ser mayor que el límite del nivel superior ({$efectivos['limite_tiempo']}).");
+        foreach ($campos as $campo => [$valor, $parametro, $mensaje]) {
+            if ($valor === null) {
+                continue;
+            }
+
+            $resultado = $this->resolutor->validarOverride($cadena, $parametro, $valor);
+
+            if (! $resultado->esPermitido()) {
+                $this->rechazar($campo, $mensaje($valor, $resultado->valorPadre));
             }
         }
     }
@@ -350,47 +378,93 @@ class JuegoLimiteService
     }
 
     /**
-     * Valores efectivos por campo tomados del ancestro más cercano que
-     * tenga un valor no nulo para cada campo, recorriendo toda la cadena.
+     * Valores efectivos de una entidad para un juego/moneda, resueltos por
+     * campo con el kernel de Configuración (Techo/Piso) sobre la cadena
+     * completa raíz → entidad. Es la única lectura de límites efectivos:
+     * la usan la venta y las validaciones de este servicio.
      *
-     * @return array{limite_maximo: mixed, limite_minimo: mixed, limite_tiempo: mixed}
+     * @return array{limite_minimo: mixed, limite_maximo: mixed, limite_tiempo: mixed}
      */
-    private function limitesEfectivosAncestros(
+    public function limitesEfectivos(
         string $tipo,
         int $entidadId,
         int $juegoId,
         string $moneda,
     ): array {
-        $efectivos = [
-            'limite_maximo' => null,
-            'limite_minimo' => null,
-            'limite_tiempo' => null,
+        $nodos = $this->nodosLimites(
+            $this->arbol->cadenaDeRefs(new EntidadRef($tipo, $entidadId)),
+            $juegoId,
+            $moneda,
+        );
+
+        return $this->resolverEfectivos($nodos);
+    }
+
+    /**
+     * @param  ConfiguracionNodo[]  $nodos
+     * @return array{limite_minimo: mixed, limite_maximo: mixed, limite_tiempo: mixed}
+     */
+    private function resolverEfectivos(array $nodos): array
+    {
+        return [
+            'limite_minimo' => $this->resolutor->resolver($nodos, ParametroConfiguracion::LimiteMinimo)->valor,
+            'limite_maximo' => $this->resolutor->resolver($nodos, ParametroConfiguracion::LimiteMaximo)->valor,
+            'limite_tiempo' => $this->resolutor->resolver($nodos, ParametroConfiguracion::LimiteTiempo)->valor,
         ];
+    }
 
-        foreach ($this->arbol->ancestros(new EntidadRef($tipo, $entidadId)) as $ancestro) {
-            $limite = JuegoLimite::query()
-                ->where('juego_id', $juegoId)
-                ->where('entidad_tipo', $ancestro->tipo)
-                ->where('entidad_id', $ancestro->id)
-                ->where('moneda', $moneda)
-                ->first();
+    /**
+     * Arma los nodos de configuración de una cadena (raíz → fin) para un
+     * juego/moneda, con una sola consulta. Cada nodo declara solo los
+     * campos no nulos de su fila: un null explícito no bloquea la herencia
+     * del ancestro para ese campo.
+     *
+     * @param  EntidadRef[]  $refs
+     * @return ConfiguracionNodo[]
+     */
+    private function nodosLimites(array $refs, int $juegoId, string $moneda): array
+    {
+        if ($refs === []) {
+            return [];
+        }
 
-            if ($limite === null) {
+        $filas = JuegoLimite::query()
+            ->where('juego_id', $juegoId)
+            ->where('moneda', $moneda)
+            ->where(function ($query) use ($refs): void {
+                foreach ($refs as $ref) {
+                    $query->orWhere(function ($sub) use ($ref): void {
+                        $sub->where('entidad_tipo', $ref->tipo)->where('entidad_id', $ref->id);
+                    });
+                }
+            })
+            ->get()
+            ->keyBy(static fn (JuegoLimite $fila): string => $fila->entidad_tipo.':'.$fila->entidad_id);
+
+        $nodos = [];
+
+        foreach ($refs as $ref) {
+            $nivel = Nivel::tryFrom($ref->tipo);
+
+            if ($nivel === null) {
                 continue;
             }
 
-            foreach (array_keys($efectivos) as $campo) {
-                if ($efectivos[$campo] === null && $limite->{$campo} !== null) {
-                    $efectivos[$campo] = $limite->{$campo};
+            $valores = [];
+            $fila = $filas->get($ref->clave());
+
+            if ($fila !== null) {
+                foreach (self::CAMPOS as $campo) {
+                    if ($fila->{$campo} !== null) {
+                        $valores[$campo] = $fila->{$campo};
+                    }
                 }
             }
 
-            if (! in_array(null, $efectivos, true)) {
-                break;
-            }
+            $nodos[] = new ConfiguracionNodo($nivel, $valores);
         }
 
-        return $efectivos;
+        return $nodos;
     }
 
     /**
@@ -417,15 +491,15 @@ class JuegoLimiteService
             $tipo = 'banca';
             $entidadId = (int) $item['banca_id'];
         } else {
-            abort(422, 'Cada ítem de límite debe indicar la entidad objetivo.');
+            $this->rechazar('entidad_id', 'Cada ítem de límite debe indicar la entidad objetivo.');
         }
 
         if (! in_array($tipo, JuegoLimite::TIPOS, true) || $entidadId <= 0) {
-            abort(422, 'La entidad objetivo del límite no es válida.');
+            $this->rechazar('entidad_id', 'La entidad objetivo del límite no es válida.');
         }
 
         if ($this->arbol->entidad(new EntidadRef($tipo, $entidadId)) === null) {
-            abort(422, "La entidad {$tipo} indicada no existe.");
+            $this->rechazar('entidad_id', "La entidad {$tipo} indicada no existe.");
         }
 
         return [$tipo, $entidadId];

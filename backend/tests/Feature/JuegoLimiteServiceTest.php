@@ -8,7 +8,7 @@ use App\Models\JuegoLimite;
 use App\Services\JuegoLimiteService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -84,6 +84,24 @@ class JuegoLimiteServiceTest extends TestCase
         $this->assertSame(30, (int) $limite->limite_tiempo);
     }
 
+    public function test_campo_de_participacion_se_rechaza_como_limite(): void
+    {
+        $juego = Juego::where('slug', 'lotto-activo')->firstOrFail();
+
+        try {
+            $this->servicio()->validarClavesEsquema([
+                'juego_id' => $juego->id,
+                'porcentaje_participacion' => 5,
+            ]);
+            $this->fail('El campo de participación debe rechazarse como límite.');
+        } catch (ValidationException $e) {
+            $this->assertSame(
+                'El campo de límite porcentaje_participacion se configura en participaciones, no como límite de juego.',
+                $e->errors()['porcentaje_participacion'][0],
+            );
+        }
+    }
+
     public function test_aplicar_item_solo_con_fraccion_lanza_422()
     {
         $banca = $this->bancaSeeded();
@@ -98,8 +116,11 @@ class JuegoLimiteServiceTest extends TestCase
                 'fraccion' => true,
             ], null, $resultados);
             $this->fail('Un ítem solo con fraccion debe rechazarse con 422.');
-        } catch (HttpException $e) {
-            $this->assertSame(422, $e->getStatusCode());
+        } catch (ValidationException $e) {
+            $this->assertSame(
+                'Cada ítem de límite debe incluir al menos un campo configurable.',
+                $e->errors()['limites'][0],
+            );
         }
 
         $this->assertDatabaseMissing('juego_limites', [
@@ -120,8 +141,11 @@ class JuegoLimiteServiceTest extends TestCase
                 'moneda' => 'bs',
             ], null, $resultados);
             $this->fail('Un ítem sin campos configurables debe rechazarse con 422.');
-        } catch (HttpException $e) {
-            $this->assertSame(422, $e->getStatusCode());
+        } catch (ValidationException $e) {
+            $this->assertSame(
+                'Cada ítem de límite debe incluir al menos un campo configurable.',
+                $e->errors()['limites'][0],
+            );
         }
     }
 
