@@ -2,6 +2,8 @@
 
 namespace Lotto\Kernel\Participaciones\Domain;
 
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
+
 /**
  * Nodo del árbol de participación en un momento dado.
  *

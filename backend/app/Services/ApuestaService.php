@@ -23,7 +23,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 class ApuestaService
 {

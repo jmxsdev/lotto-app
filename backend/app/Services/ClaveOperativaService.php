@@ -17,7 +17,7 @@ use Lotto\Kernel\ClaveOperativa\Domain\FormatoClave;
 use Lotto\Kernel\ClaveOperativa\Domain\PoliticaIntentos;
 use Lotto\Kernel\ClaveOperativa\Domain\ResolutorClaveEfectiva;
 use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use RuntimeException;
 use Throwable;
 

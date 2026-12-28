@@ -31,7 +31,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Lotto\Kernel\Identidad\Domain\Rol;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 class JuegoController extends Controller
 {

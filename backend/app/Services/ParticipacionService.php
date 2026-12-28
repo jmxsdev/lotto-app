@@ -12,7 +12,7 @@ use App\Models\Taquilla;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\NodoParticipacion;
 use Lotto\Kernel\Participaciones\Domain\PoliticaParticipacion;
 use Lotto\Kernel\Participaciones\Domain\Porcentaje;

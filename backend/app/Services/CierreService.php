@@ -30,7 +30,7 @@ use Lotto\Kernel\Cierre\Domain\RollupCierres;
 use Lotto\Kernel\Cierre\Domain\TotalesCierre;
 use Lotto\Kernel\Cierre\Domain\VentanaDiaCalendario;
 use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 class CierreService
 {

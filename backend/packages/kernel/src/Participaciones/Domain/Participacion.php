@@ -3,6 +3,7 @@
 namespace Lotto\Kernel\Participaciones\Domain;
 
 use DateTimeImmutable;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
  * Asignación histórica de un padre a un hijo.

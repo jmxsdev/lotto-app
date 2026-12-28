@@ -2,6 +2,8 @@
 
 namespace Lotto\Kernel\Participaciones\Domain;
 
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
+
 /**
  * Monto retenido por una entidad tras distribuir la ganancia.
  *

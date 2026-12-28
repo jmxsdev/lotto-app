@@ -19,7 +19,7 @@ use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
 use Lotto\Kernel\Configuracion\Domain\ResolutorConfiguracion;
 use Lotto\Kernel\Configuracion\Domain\ResultadoConfiguracion;
 use Lotto\Kernel\Identidad\Domain\Nivel;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
  * Adaptador Eloquent de la configuración heredada.

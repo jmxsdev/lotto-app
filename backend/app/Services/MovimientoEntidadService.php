@@ -10,7 +10,7 @@ use App\Models\Master;
 use App\Models\Taquilla;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
  * Movimientos de entidad entre árboles (banca → master, grupo → banca,

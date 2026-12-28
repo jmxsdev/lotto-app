@@ -1,11 +1,16 @@
 <?php
 
-namespace Lotto\Kernel\Participaciones\Domain;
+namespace Lotto\Kernel\Jerarquia\Domain;
 
 use InvalidArgumentException;
+use Lotto\Kernel\Identidad\Domain\Nivel;
 
 /**
  * Referencia a una entidad del árbol, sin depender del modelo Eloquent.
+ *
+ * Vive en Jerarquía porque es identidad y navegación de nodo, no un
+ * concepto de reparto: lo consumen Participaciones, Clave Operativa y
+ * los adaptadores de la app.
  */
 final readonly class EntidadRef
 {
@@ -26,5 +31,13 @@ final readonly class EntidadRef
     public function igualA(self $otra): bool
     {
         return $this->tipo === $otra->tipo && $this->id === $otra->id;
+    }
+
+    /**
+     * Nivel jerárquico del nodo, o null si el tipo no es un nivel conocido.
+     */
+    public function nivel(): ?Nivel
+    {
+        return Nivel::tryFrom($this->tipo);
     }
 }

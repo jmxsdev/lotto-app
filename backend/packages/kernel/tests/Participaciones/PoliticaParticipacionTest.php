@@ -2,7 +2,7 @@
 
 namespace Lotto\Kernel\Tests\Participaciones;
 
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\NodoParticipacion;
 use Lotto\Kernel\Participaciones\Domain\PoliticaParticipacion;
 use Lotto\Kernel\Participaciones\Domain\Porcentaje;

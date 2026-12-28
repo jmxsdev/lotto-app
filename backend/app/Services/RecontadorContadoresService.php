@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\ContadorVenta;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
  * Recuento de los contadores de ventas desde las apuestas no anuladas.

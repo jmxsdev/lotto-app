@@ -2,9 +2,9 @@
 
 namespace Lotto\Kernel\Tests\Participaciones;
 
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Lotto\Kernel\Limites\Domain\Moneda;
 use Lotto\Kernel\Participaciones\Domain\DistribuidorGanancias;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\Monto;
 use Lotto\Kernel\Participaciones\Domain\NodoParticipacion;
 use Lotto\Kernel\Participaciones\Domain\Porcentaje;

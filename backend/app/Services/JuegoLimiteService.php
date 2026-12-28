@@ -7,8 +7,8 @@ use App\Models\JuegoLimite;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Lotto\Kernel\Identidad\Domain\Nivel;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Lotto\Kernel\Juegos\Domain\TipoJuego;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 
 /**
  * Lógica compartida de persistencia de límites (juego × entidad × moneda)

@@ -3,7 +3,7 @@
 namespace Lotto\Kernel\Tests\ClaveOperativa;
 
 use Lotto\Kernel\ClaveOperativa\Domain\ResolutorClaveEfectiva;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use PHPUnit\Framework\TestCase;
 
 final class ResolutorClaveEfectivaTest extends TestCase
