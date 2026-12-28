@@ -298,8 +298,8 @@ class JuegoController extends Controller
 
     /**
      * Listar límites de un juego, filtrados por jerarquía del usuario
-     * y opcionalmente por banca, grupo o taquilla.
-     * GET /api/limites/{juego}?banca_id=&grupo_id=&taquilla_id=
+     * y opcionalmente por una entidad (entidad_tipo + entidad_id).
+     * GET /api/limites/{juego}?entidad_tipo=&entidad_id=
      */
     public function limites(Request $request, Juego $juego)
     {
@@ -310,12 +310,13 @@ class JuegoController extends Controller
         }
 
         $filtros = $request->validate([
-            'banca_id' => 'nullable|integer|exists:bancas,id',
-            'grupo_id' => 'nullable|integer|exists:grupos,id',
-            'taquilla_id' => 'nullable|integer|exists:taquillas,id',
             'entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
             'entidad_id' => 'nullable|integer|min:1',
         ]);
+
+        if (array_intersect(['banca_id', 'grupo_id', 'taquilla_id'], array_keys($request->query()))) {
+            abort(422, 'Los filtros banca_id, grupo_id y taquilla_id ya no se aceptan: use entidad_tipo y entidad_id.');
+        }
 
         if (isset($filtros['entidad_tipo']) xor isset($filtros['entidad_id'])) {
             abort(422, 'Los filtros entidad_tipo y entidad_id deben enviarse juntos.');
@@ -340,26 +341,14 @@ class JuegoController extends Controller
                 ->where('entidad_id', (int) $filtros['entidad_id']);
         }
 
-        if (isset($filtros['banca_id'])) {
-            $this->filtrarLimitesPorEntidad($query, 'banca', (int) $filtros['banca_id']);
-        }
-
-        if (isset($filtros['grupo_id'])) {
-            $this->filtrarLimitesPorEntidad($query, 'grupo', (int) $filtros['grupo_id']);
-        }
-
-        if (isset($filtros['taquilla_id'])) {
-            $this->filtrarLimitesPorEntidad($query, 'taquilla', (int) $filtros['taquilla_id']);
-        }
-
         $limites = $query->get();
 
         return response()->json($limites);
     }
 
     /**
-     * Matriz completa de límites de una entidad (banca, grupo o taquilla).
-     * GET /api/limites?banca_id=|grupo_id=|taquilla_id=
+     * Matriz completa de límites de una entidad.
+     * GET /api/limites?entidad_tipo=&entidad_id=
      *
      * Devuelve todos los juegos activos y sus límites en UNA sola respuesta,
      * indexados por "juego_id:moneda", sin consultas por juego. Para las
@@ -382,23 +371,18 @@ class JuegoController extends Controller
         }
 
         $filtros = $request->validate([
-            'banca_id' => 'nullable|integer|exists:bancas,id',
-            'grupo_id' => 'nullable|integer|exists:grupos,id',
-            'taquilla_id' => 'nullable|integer|exists:taquillas,id',
             'entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
             'entidad_id' => 'nullable|integer|min:1',
             'scope' => 'nullable|in:masters,bancas,grupos,agencias,taquillas',
         ]);
 
+        if (array_intersect(['banca_id', 'grupo_id', 'taquilla_id'], array_keys($request->query()))) {
+            abort(422, 'Los filtros banca_id, grupo_id y taquilla_id ya no se aceptan: use entidad_tipo y entidad_id.');
+        }
+
         $scope = $filtros['scope'] ?? null;
 
         // XOR: modo scope (un tipo) vs modo entidad (una entidad)
-        $entidadLegacy = array_filter([
-            'banca_id' => $filtros['banca_id'] ?? null,
-            'grupo_id' => $filtros['grupo_id'] ?? null,
-            'taquilla_id' => $filtros['taquilla_id'] ?? null,
-        ], fn ($valor) => $valor !== null);
-
         $entidadGenerica = null;
         if (isset($filtros['entidad_tipo']) || isset($filtros['entidad_id'])) {
             if (! isset($filtros['entidad_tipo'], $filtros['entidad_id'])) {
@@ -413,13 +397,11 @@ class JuegoController extends Controller
 
         if ($scope !== null) {
             // Modo scope con raíz opcional (mini-alcance de pestañas):
-            // scope=grupos&banca_id=X | scope=taquillas&banca_id=X | scope=taquillas&grupo_id=Y
+            // scope=grupos&entidad_tipo=banca&entidad_id=X |
+            // scope=taquillas&entidad_tipo=grupo&entidad_id=Y
             $raiz = null;
-            if ($entidadGenerica !== null) {
-                abort(422, 'El modo scope no admite filtros de entidad genérica.');
-            }
 
-            if (count($entidadLegacy) === 1) {
+            if ($entidadGenerica !== null) {
                 if ($scope === 'bancas') {
                     abort(422, 'El alcance de bancas no admite filtro de entidad raíz.');
                 }
@@ -428,29 +410,17 @@ class JuegoController extends Controller
                     abort(422, 'El alcance de masters no admite filtro de entidad raíz.');
                 }
 
-                $raiz = [
-                    'tipo' => str_replace('_id', '', (string) array_key_first($entidadLegacy)),
-                    'id' => (int) reset($entidadLegacy),
-                ];
-            } elseif (count($entidadLegacy) > 1) {
-                abort(422, 'Solo puede combinar scope con un único filtro de entidad raíz.');
+                $raiz = $entidadGenerica;
             }
 
             return $this->listarLimitesPorScope($user, $scope, $raiz);
         }
 
-        if ($entidadGenerica !== null && $entidadLegacy !== []) {
-            abort(422, 'Debe indicar la entidad de una sola forma: genérica o legacy.');
-        }
-
         if ($entidadGenerica !== null) {
             $tipo = $entidadGenerica['tipo'];
             $entidadId = $entidadGenerica['id'];
-        } elseif (count($entidadLegacy) === 1) {
-            $tipo = str_replace('_id', '', (string) array_key_first($entidadLegacy));
-            $entidadId = (int) $entidadLegacy[array_key_first($entidadLegacy)];
         } else {
-            abort(422, 'Debe indicar exactamente una entidad (banca_id, grupo_id, taquilla_id o entidad_tipo/entidad_id).');
+            abort(422, 'Debe indicar exactamente una entidad con entidad_tipo y entidad_id.');
         }
 
         $juegos = Juego::where('active', true)
@@ -545,9 +515,6 @@ class JuegoController extends Controller
         }
 
         $request->validate([
-            'banca_id' => 'nullable|exists:bancas,id',
-            'grupo_id' => 'nullable|exists:grupos,id',
-            'taquilla_id' => 'nullable|exists:taquillas,id',
             'entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
             'entidad_id' => 'nullable|integer|min:1',
             'juego_id' => 'nullable|integer',
@@ -573,8 +540,6 @@ class JuegoController extends Controller
         if ($this->modeloEntidad($tipo, $entidadId) === null) {
             abort(422, 'La entidad indicada no existe.');
         }
-
-        $this->assertCadenaLegacyConsistente($request);
 
         // Verificar alcance de escritura ANTES de validar restrictividad:
         // un actor fuera de alcance recibe 403 y nunca 422 con datos del
@@ -679,9 +644,6 @@ class JuegoController extends Controller
             'limites.*.juego_id' => 'required|exists:juegos,id',
             'limites.*.entidad_tipo' => ['nullable', Rule::in(JuegoLimite::TIPOS)],
             'limites.*.entidad_id' => 'nullable|integer|min:1',
-            'limites.*.banca_id' => 'nullable|exists:bancas,id',
-            'limites.*.grupo_id' => 'nullable|exists:grupos,id',
-            'limites.*.taquilla_id' => 'nullable|exists:taquillas,id',
             'limites.*.moneda' => ['required', Rule::in(['bs', 'usd'])],
             'limites.*.limite_minimo' => 'nullable|numeric|min:0',
             'limites.*.limite_maximo' => 'nullable|numeric|min:0',
@@ -1021,46 +983,28 @@ class JuegoController extends Controller
     }
 
     /**
-     * Resolver la entidad objetivo de un payload: genérica o legacy.
+     * Resolver la entidad objetivo de un payload: el par genérico
+     * entidad_tipo + entidad_id es la única forma aceptada.
      *
      * @return array{0: string, 1: int}
      */
     private function resolverEntidadObjetivo(array $data): array
     {
-        $tieneGenerica = ! empty($data['entidad_tipo']) || ! empty($data['entidad_id']);
-        $tieneLegacy = ! empty($data['banca_id']) || ! empty($data['grupo_id']) || ! empty($data['taquilla_id']);
-
-        if ($tieneGenerica && $tieneLegacy) {
-            abort(422, 'Debe indicar la entidad de una sola forma: genérica o legacy.');
+        if (isset($data['banca_id']) || isset($data['grupo_id']) || isset($data['taquilla_id'])) {
+            abort(422, 'Debe indicar la entidad con entidad_tipo y entidad_id; las claves banca_id, grupo_id y taquilla_id ya no se aceptan.');
         }
 
-        if ($tieneGenerica) {
-            if (empty($data['entidad_tipo']) || empty($data['entidad_id'])) {
-                abort(422, 'Los campos entidad_tipo y entidad_id deben enviarse juntos.');
-            }
-
-            $tipo = (string) $data['entidad_tipo'];
-
-            if (! in_array($tipo, JuegoLimite::TIPOS, true)) {
-                abort(422, 'El tipo de entidad no es válido.');
-            }
-
-            return [$tipo, (int) $data['entidad_id']];
+        if (empty($data['entidad_tipo']) || empty($data['entidad_id'])) {
+            abort(422, 'Debe indicar la entidad objetivo del límite con entidad_tipo y entidad_id.');
         }
 
-        if (! empty($data['taquilla_id'])) {
-            return ['taquilla', (int) $data['taquilla_id']];
+        $tipo = (string) $data['entidad_tipo'];
+
+        if (! in_array($tipo, JuegoLimite::TIPOS, true)) {
+            abort(422, 'El tipo de entidad no es válido.');
         }
 
-        if (! empty($data['grupo_id'])) {
-            return ['grupo', (int) $data['grupo_id']];
-        }
-
-        if (! empty($data['banca_id'])) {
-            return ['banca', (int) $data['banca_id']];
-        }
-
-        abort(422, 'Debe indicar la entidad objetivo del límite.');
+        return [$tipo, (int) $data['entidad_id']];
     }
 
     /**
@@ -1073,98 +1017,6 @@ class JuegoController extends Controller
         if ($modelo === null || ! $this->alcance->puedeGestionar($user, $tipo, $modelo)) {
             abort(403, 'No tienes acceso a esta entidad.');
         }
-    }
-
-    /**
-     * Si el payload usa columnas legacy, verificar que la cadena
-     * banca → grupo → taquilla sea coherente.
-     */
-    private function assertCadenaLegacyConsistente(Request $request): void
-    {
-        if ($request->filled('entidad_tipo') || $request->filled('entidad_id')) {
-            return;
-        }
-
-        $bancaId = $request->filled('banca_id') ? (int) $request->banca_id : null;
-        $grupoId = $request->filled('grupo_id') ? (int) $request->grupo_id : null;
-        $taquillaId = $request->filled('taquilla_id') ? (int) $request->taquilla_id : null;
-
-        if ($bancaId !== null && $grupoId !== null) {
-            $grupoPropio = Grupo::whereKey($grupoId)->where('banca_id', $bancaId)->exists();
-
-            if (! $grupoPropio) {
-                abort(403, 'No tienes acceso a este grupo.');
-            }
-        }
-
-        if ($taquillaId !== null) {
-            $taquillaPropia = Taquilla::whereKey($taquillaId)
-                ->when($bancaId !== null, fn ($q) => $q->whereHas('grupo', fn ($g) => $g->where('banca_id', $bancaId)))
-                ->when($grupoId !== null, fn ($q) => $q->where('grupo_id', $grupoId))
-                ->exists();
-
-            if (! $taquillaPropia) {
-                abort(403, 'No tienes acceso a esta taquilla.');
-            }
-        }
-    }
-
-    /**
-     * Filtrar límites por una entidad legacy y su subárbol (compatibilidad).
-     */
-    private function filtrarLimitesPorEntidad($query, string $tipo, int $id): void
-    {
-        if ($tipo === 'taquilla') {
-            $this->whereLimitesPorEntidad($query, ['taquilla' => [$id]]);
-
-            return;
-        }
-
-        if ($tipo === 'grupo') {
-            $this->whereLimitesPorEntidad($query, [
-                'grupo' => [$id],
-                'agencia' => Agencia::where('grupo_id', $id)->pluck('id')->all(),
-                'taquilla' => Taquilla::where('grupo_id', $id)->pluck('id')->all(),
-            ]);
-
-            return;
-        }
-
-        $grupos = Grupo::where('banca_id', $id)->pluck('id')->all();
-
-        $this->whereLimitesPorEntidad($query, [
-            'banca' => [$id],
-            'grupo' => $grupos,
-            'agencia' => Agencia::whereIn('grupo_id', $grupos)->pluck('id')->all(),
-            'taquilla' => Taquilla::whereIn('grupo_id', $grupos)->pluck('id')->all(),
-        ]);
-    }
-
-    /**
-     * @param  array<string, array<int, int>>  $porTipo
-     */
-    private function whereLimitesPorEntidad($query, array $porTipo): void
-    {
-        $porTipo = array_filter($porTipo, fn (array $ids): bool => $ids !== []);
-
-        if ($porTipo === []) {
-            $query->whereRaw('1=0');
-
-            return;
-        }
-
-        $query->where(function ($q) use ($porTipo): void {
-            $primero = true;
-
-            foreach ($porTipo as $tipo => $ids) {
-                $metodo = $primero ? 'where' : 'orWhere';
-                $q->{$metodo}(function ($sub) use ($tipo, $ids): void {
-                    $sub->where('entidad_tipo', $tipo)
-                        ->whereIn('entidad_id', array_values(array_unique($ids)));
-                });
-                $primero = false;
-            }
-        });
     }
 
     /**

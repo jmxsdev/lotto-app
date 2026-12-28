@@ -72,9 +72,6 @@ class JuegoLimiteService
                 'limites.*.moneda' => ['required', Rule::in(['bs', 'usd'])],
                 'limites.*.entidad_tipo' => ['nullable', 'string'],
                 'limites.*.entidad_id' => ['nullable', 'integer', 'min:1'],
-                'limites.*.banca_id' => ['nullable', 'integer', 'exists:bancas,id'],
-                'limites.*.grupo_id' => ['nullable', 'integer', 'exists:grupos,id'],
-                'limites.*.taquilla_id' => ['nullable', 'integer', 'exists:taquillas,id'],
                 'limites.*.limite_minimo' => ['nullable', 'numeric', 'min:0'],
                 'limites.*.limite_maximo' => ['nullable', 'numeric', 'min:0'],
                 'limites.*.limite_tiempo' => ['nullable', 'integer', 'min:0'],
@@ -216,7 +213,7 @@ class JuegoLimiteService
         $permitidas = array_values(array_intersect($tipo->esquema->claves(), self::CAMPOS));
 
         $estructurales = [
-            'juego_id', 'entidad_tipo', 'entidad_id', 'banca_id', 'grupo_id', 'taquilla_id', 'moneda',
+            'juego_id', 'entidad_tipo', 'entidad_id', 'moneda',
             'fraccion', 'reason_code', 'reason_text', 'scope', 'tipo', 'id',
         ];
 
@@ -350,34 +347,6 @@ class JuegoLimiteService
     }
 
     /**
-     * Compatibilidad con la firma legacy (banca/grupo/taquilla). El nivel
-     * efectivo es el más específico presente en el payload.
-     */
-    public function validarRestrictividadLimite(
-        int $bancaId,
-        int $juegoId,
-        string $moneda,
-        ?int $grupoId,
-        ?int $taquillaId,
-        $limiteMinimo,
-        $limiteMaximo,
-        $limiteTiempo = null,
-    ): void {
-        $tipo = $taquillaId !== null ? 'taquilla' : ($grupoId !== null ? 'grupo' : 'banca');
-        $entidadId = $taquillaId ?? $grupoId ?? $bancaId;
-
-        $this->validarRestrictividad(
-            $tipo,
-            $entidadId,
-            $juegoId,
-            $moneda,
-            $limiteMinimo,
-            $limiteMaximo,
-            $limiteTiempo,
-        );
-    }
-
-    /**
      * Valores efectivos de una entidad para un juego/moneda, resueltos por
      * campo con el kernel de Configuración (Techo/Piso) sobre la cadena
      * completa raíz → entidad. Es la única lectura de límites efectivos:
@@ -468,28 +437,24 @@ class JuegoLimiteService
     }
 
     /**
-     * Resolver la entidad objetivo del ítem: explícita (genérica), legacy
-     * (banca/grupo/taquilla) o el objetivo de alcance recibido.
+     * Resolver la entidad objetivo del ítem: el objetivo de alcance recibido
+     * o el par genérico entidad_tipo + entidad_id. Las claves legacy
+     * (banca_id/grupo_id/taquilla_id) ya no se aceptan.
      *
      * @return array{0: string, 1: int}
      */
     private function resolverEntidadObjetivo(?array $objetivo, array $item): array
     {
+        if (isset($item['banca_id']) || isset($item['grupo_id']) || isset($item['taquilla_id'])) {
+            $this->rechazar('entidad_id', 'Debe indicar la entidad con entidad_tipo y entidad_id; las claves banca_id, grupo_id y taquilla_id ya no se aceptan.');
+        }
+
         if ($objetivo !== null) {
             $tipo = (string) $objetivo['nivel'];
             $entidadId = (int) $objetivo['id'];
         } elseif (isset($item['entidad_tipo'], $item['entidad_id'])) {
             $tipo = (string) $item['entidad_tipo'];
             $entidadId = (int) $item['entidad_id'];
-        } elseif (! empty($item['taquilla_id'])) {
-            $tipo = 'taquilla';
-            $entidadId = (int) $item['taquilla_id'];
-        } elseif (! empty($item['grupo_id'])) {
-            $tipo = 'grupo';
-            $entidadId = (int) $item['grupo_id'];
-        } elseif (! empty($item['banca_id'])) {
-            $tipo = 'banca';
-            $entidadId = (int) $item['banca_id'];
         } else {
             $this->rechazar('entidad_id', 'Cada ítem de límite debe indicar la entidad objetivo.');
         }

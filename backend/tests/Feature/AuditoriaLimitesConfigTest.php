@@ -116,7 +116,8 @@ class AuditoriaLimitesConfigTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson("/api/v1/limites/{$juego->id}", [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_minimo' => 10,
                 'limite_maximo' => 500,
@@ -143,7 +144,8 @@ class AuditoriaLimitesConfigTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson("/api/v1/limites/{$juego->id}", [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 900,
             ])
@@ -168,7 +170,8 @@ class AuditoriaLimitesConfigTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson("/api/v1/limites/{$juego->id}", [
-                'banca_id' => $this->banca()->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $this->banca()->id,
                 'moneda' => 'bs',
                 'limite_maximo' => null,
             ])
@@ -196,7 +199,8 @@ class AuditoriaLimitesConfigTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson("/api/v1/limites/{$juego->id}", [
-                'banca_id' => $this->banca()->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $this->banca()->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 999,
             ])
@@ -220,8 +224,8 @@ class AuditoriaLimitesConfigTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->postJson('/api/v1/limites/batch', [
                 'limites' => [
-                    ['juego_id' => $juego->id, 'banca_id' => $banca->id, 'moneda' => 'bs', 'limite_maximo' => 500],
-                    ['juego_id' => $juego->id, 'banca_id' => $banca->id, 'moneda' => 'usd', 'limite_maximo' => 50],
+                    ['juego_id' => $juego->id, 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'moneda' => 'bs', 'limite_maximo' => 500],
+                    ['juego_id' => $juego->id, 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'moneda' => 'usd', 'limite_maximo' => 50],
                 ],
                 'reason_code' => 'business_decision',
             ])
@@ -246,7 +250,7 @@ class AuditoriaLimitesConfigTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->postJson('/api/v1/limites/batch', [
                 'limites' => [
-                    ['juego_id' => $juego->id, 'banca_id' => $banca->id, 'moneda' => 'bs', 'limite_maximo' => 250],
+                    ['juego_id' => $juego->id, 'entidad_tipo' => 'banca', 'entidad_id' => $banca->id, 'moneda' => 'bs', 'limite_maximo' => 250],
                 ],
             ])
             ->assertStatus(500)

@@ -461,7 +461,7 @@ final class R4PermisosLimitesTest extends TestCase
         );
 
         $matrizTaquilla = $this->actingAs($user, 'sanctum')
-            ->getJson('/api/v1/limites?taquilla_id='.$taquilla->id);
+            ->getJson('/api/v1/limites?entidad_tipo=taquilla&entidad_id='.$taquilla->id);
         $matrizTaquilla->assertStatus(200);
         $this->assertEquals(
             350.0,
@@ -519,7 +519,7 @@ final class R4PermisosLimitesTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($user, 'sanctum')
-            ->getJson('/api/v1/limites?taquilla_id='.$taquilla->id)
+            ->getJson('/api/v1/limites?entidad_tipo=taquilla&entidad_id='.$taquilla->id)
             ->assertForbidden();
 
         $this->assertDatabaseHas('juego_limites', [

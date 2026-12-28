@@ -67,7 +67,8 @@ class JuegoLimiteServiceTest extends TestCase
 
         $this->servicio()->aplicarItemLimite([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_minimo' => 100,
             'fraccion' => true,
@@ -111,7 +112,8 @@ class JuegoLimiteServiceTest extends TestCase
         try {
             $this->servicio()->aplicarItemLimite([
                 'juego_id' => $juego->id,
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'fraccion' => true,
             ], null, $resultados);
@@ -137,7 +139,8 @@ class JuegoLimiteServiceTest extends TestCase
         try {
             $this->servicio()->aplicarItemLimite([
                 'juego_id' => $juego->id,
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
             ], null, $resultados);
             $this->fail('Un ítem sin campos configurables debe rechazarse con 422.');
@@ -161,7 +164,8 @@ class JuegoLimiteServiceTest extends TestCase
         $resultados = [];
         $this->servicio()->aplicarItemLimite([
             'juego_id' => $juego->id,
-            'banca_id' => $banca->id,
+            'entidad_tipo' => 'banca',
+            'entidad_id' => $banca->id,
             'moneda' => 'bs',
             'limite_minimo' => null,
         ], null, $resultados);

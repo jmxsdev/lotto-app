@@ -330,7 +330,6 @@ test('construirCuerpoDeEntidad: la entidad del ítem se reemplaza por la entidad
     juego_id: 7,
     moneda: 'bs',
     limite_maximo: 100,
-    banca_id: 1,
     entidad_tipo: 'taquilla',
     entidad_id: 9,
   });

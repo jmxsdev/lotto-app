@@ -151,7 +151,7 @@ final class LimitesMasivosYBorradoDelPrincipalDeSistemaTest extends TestCase
         $this->actingAs($banca, 'sanctum')
             ->postJson('/api/v1/limites/batch', [
                 'limites' => [
-                    ['juego_id' => $juego->id, 'banca_id' => $arbol['banca']->id, 'moneda' => 'bs', 'limite_maximo' => 400],
+                    ['juego_id' => $juego->id, 'entidad_tipo' => 'banca', 'entidad_id' => $arbol['banca']->id, 'moneda' => 'bs', 'limite_maximo' => 400],
                 ],
                 'reason_code' => 'business_decision',
             ])

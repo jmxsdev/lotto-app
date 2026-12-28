@@ -65,12 +65,11 @@ final class AuditScopeResolver
         }
 
         if ($model instanceof JuegoLimite) {
-            return new AuditScope(
-                bancaId: $model->banca_id,
-                grupoId: $model->grupo_id,
-                agenciaId: $model->agencia_id,
-                taquillaId: $model->taquilla_id,
-            );
+            // El límite ya no simula columnas de nivel: el scope sale de la
+            // entidad dueña, resolviendo su cadena una sola vez.
+            $entidad = $this->relation($model, 'entidad');
+
+            return $entidad instanceof Model ? $this->forModel($entidad) : new AuditScope;
         }
 
         if ($model instanceof User) {

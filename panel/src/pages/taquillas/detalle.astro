@@ -493,12 +493,12 @@ import Icon from '../../components/Icon.astro';
               impacto.textContent = 'Seleccione el grupo para precargar sus límites como base editable.';
               return { juegos: await juegosActivos(), limites: {} };
             }
-            const data = await apiFetch('GET', '/limites?grupo_id=' + grupoSel);
+            const data = await apiFetch('GET', '/limites?entidad_tipo=grupo&entidad_id=' + grupoSel);
             const resultado = data?.data || { juegos: [], limites: {} };
             impacto.textContent = 'Valores iniciales: límites efectivos del grupo seleccionado. Se guardarán al crear la taquilla.';
             return resultado;
           }
-          const data = await apiFetch('GET', '/limites?taquilla_id=' + taquillaId);
+          const data = await apiFetch('GET', '/limites?entidad_tipo=taquilla&entidad_id=' + taquillaId);
           const resultado = data?.data || { juegos: [], limites: {} };
           impacto.textContent = 'Configurando esta taquilla (celdas vacías = heredan del grupo o la banca).';
           return resultado;
@@ -507,12 +507,11 @@ import Icon from '../../components/Icon.astro';
           if (isCreate) {
             throw new Error('Los límites se guardan junto con la taquilla al guardar la información.');
           }
-          // ítems legacy con la cadena completa de la agencia
+          // Ítems con la entidad explícita (solo esta taquilla)
           const items = payload.limites.map(i => ({
             ...i,
-            banca_id: taquilla?.grupo?.banca_id,
-            grupo_id: taquilla?.grupo_id,
-            taquilla_id: taquillaId,
+            entidad_tipo: 'taquilla',
+            entidad_id: taquillaId,
           }));
           return apiFetch('POST', '/limites/batch', { limites: items });
         },

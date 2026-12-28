@@ -75,7 +75,8 @@ final class CascadaLimitesTest extends TestCase
 
         $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 200,
             ])
@@ -99,7 +100,8 @@ final class CascadaLimitesTest extends TestCase
 
         $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_tiempo' => 30,
             ])
@@ -119,8 +121,8 @@ final class CascadaLimitesTest extends TestCase
 
         $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $grupo->id,
                 'moneda' => 'bs',
                 'limite_tiempo' => 45,
             ])
@@ -138,7 +140,8 @@ final class CascadaLimitesTest extends TestCase
 
         $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_minimo' => 20,
             ])

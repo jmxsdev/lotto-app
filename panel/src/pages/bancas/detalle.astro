@@ -444,11 +444,11 @@ import Icon from '../../components/Icon.astro';
           }
           let data;
           if (limitesAlcance === 'self') {
-            data = await apiFetch('GET', '/limites?banca_id=' + bancaId);
+            data = await apiFetch('GET', '/limites?entidad_tipo=banca&entidad_id=' + bancaId);
           } else if (limitesAlcance === 'grupos') {
-            data = await apiFetch('GET', '/limites?scope=grupos&banca_id=' + bancaId);
+            data = await apiFetch('GET', '/limites?scope=grupos&entidad_tipo=banca&entidad_id=' + bancaId);
           } else {
-            data = await apiFetch('GET', '/limites?scope=taquillas&banca_id=' + bancaId);
+            data = await apiFetch('GET', '/limites?scope=taquillas&entidad_tipo=banca&entidad_id=' + bancaId);
           }
           const resultado = data?.data || { juegos: [], limites: {} };
           const n = (resultado.entidades || []).length;
@@ -461,8 +461,8 @@ import Icon from '../../components/Icon.astro';
             throw new Error('Los límites se guardan junto con la banca al guardar la información.');
           }
           if (limitesAlcance === 'self') {
-            // ítems legacy con banca_id explícita (solo esta banca)
-            const items = payload.limites.map(i => ({ ...i, banca_id: bancaId }));
+            // Ítems con la entidad explícita (solo esta banca)
+            const items = payload.limites.map(i => ({ ...i, entidad_tipo: 'banca', entidad_id: bancaId }));
             return apiFetch('POST', '/limites/batch', { limites: items });
           }
           const scope = { tipo: limitesAlcance === 'grupos' ? 'grupos' : 'taquillas', id: bancaId };
