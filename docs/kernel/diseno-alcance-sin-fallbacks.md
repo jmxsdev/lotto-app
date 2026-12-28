@@ -169,6 +169,160 @@ kernel puro si se toca la política.
   (este frente no toca esquema; si Fase 4 termina en columnas legacy fuera de
   `juego_limites`, eso es una migración aparte en su propia rama).
 
+## Criterio rector para cerrar las decisiones: la agencia como nodo más
+
+Criterio de dirección (2026-12-28): **la agencia se trata como un nodo más
+bajo las reglas jerárquicas ya definidas en el kernel, sin reglas especiales
+por rol**. En términos de `PoliticaAlcance`, un actor agencia tiene como
+única raíz su propio nodo `Agencia#id`, y `enAlcance(nodo)` es verdadero solo
+si el nodo *es* ese id o si la cadena de ancestros del nodo *contiene* ese
+id. En consecuencia, para cualquier actor agencia se cumple siempre:
+
+- ve, gestiona y opera **su propio nodo y su subárbol** (sus taquillas);
+- **no** ve ni opera nodos de sus ancestros (grupo, banca, master,
+  super_master);
+- **no** ve ni opera nodos de subárboles hermanos (taquillas de otras
+  agencias de su mismo grupo);
+- nada de lo anterior depende del rol del actor más allá de cuál es su raíz:
+  la misma regla rige para grupo, banca y master con su propia raíz.
+
+Con ese criterio, el desarrollo de cada decisión es el siguiente.
+
+### D1 — Operar taquillas: la regla agencia→grupo se elimina
+
+Hoy `puedeOperarTaquilla` desvía al rol agencia directo al legacy, que le
+permite operar cualquier taquilla cuyo grupo contenga a su agencia, es
+decir, también taquillas de otros locales del mismo grupo. Es la única regla
+de alcance que no se deduce del subárbol.
+
+- **Opción preservar** (excepción agencia→grupo en el kernel): rompe el
+  criterio de nodo único; `PoliticaAlcance` necesitaría una regla
+  «comparte grupo con el actor» que ningún otro rol tiene, y cada auditoría
+  futura tendría que razonar dos modelos de alcance.
+- **Opción eliminar (recomendada bajo el criterio):** la agencia opera solo
+  las taquillas de su propio local. La cobertura entre locales no se pierde
+  como capacidad del sistema: pasa a quien sí está por encima en la jerarquía
+  (el actor grupo opera todo su subárbol, y banca/master/super_master lo
+  suyo). Si hoy un usuario agencia cubre locales hermanos, su operador debe
+  reasignarse al nivel grupo antes de retirar la regla.
+- **Tests que lo fijan:** agencia opera su taquilla (sí), agencia no opera la
+  taquilla de otra agencia del mismo grupo (no), grupo opera ambas (sí),
+  actor sin operador no opera ninguna (no).
+
+### D3 — Visibilidad de límites: sin herencia hacia ancestros
+
+Hoy la agencia ve los límites de su grupo y de su banca porque esos límites
+le *aplican* por herencia de configuración. Hay que separar dos conceptos
+que el legacy mezcla:
+
+- **Aplicabilidad**: qué límites rigen una venta. No cambia: la evaluación de
+  límites de una taquilla sigue resolviendo su cadena completa
+  (taquilla → agencia → grupo → banca…) decida quien decida verlos.
+- **Visibilidad**: qué filas de límite puede ver un actor. Bajo el criterio
+  de nodo, la agencia ve los límites cuyo nodo está en su subárbol: los de su
+  propia agencia y los de sus taquillas. No ve las filas de grupo/banca/master.
+
+Consecuencias a confirmar con negocio/panel:
+
+- El panel de la agencia deja de listar límites de ancestros. Si la operación
+  necesita mostrarlos, la vía compatible con el criterio es mostrar el
+  **valor efectivo** ya resuelto para sus taquillas (dato derivado de la
+  evaluación), no importar la visibilidad de la fila ancestro.
+- El grupo, bajo la regla pura, ve los límites de todo su subárbol (grupo,
+  agencias y taquillas), que es lo que el legacy ya lograba vía la columna
+  `grupo_id` del límite; al pasar a nodos esa columna deja de ser necesaria
+  para alcance (ver D5).
+
+Rechazar la alternativa simétrica («visible si el nodo es ancestro **o**
+descendiente del actor»): convertiría la visibilidad en «ver hacia arriba» y
+rompería la semántica de subárbol para todos los demás recursos.
+
+### D2 — Forma única de denegación en listados
+
+Hoy conviven tres formas: vacío (`1 = 0`, auditoría de master), abortar con
+mensaje (`applyToCierres` y ramas legacy de usuarios sin vínculo), y lista
+parcial por rol (rama taquilla-solo-sí-misma). Propuesta bajo el criterio:
+
+- Actor con rol válido pero **sin raíces** (sin operador activo): todo
+  listado responde **vacío**. Es la semántica natural de `Alcance::vacio()`
+  ya usada por la política pura y por `entidadesVisibles` ante rol sin árbol.
+- Actor con **rol fuera de catálogo**: se conserva el aborto con el mensaje
+  existente (`denegar`), porque es un error de configuración, no de alcance.
+- Decisiones sobre un recurso puntual: `false`, sin excepción (la
+  autolectura de la ficha propia en `UserPolicy` es de detalle, no de listado,
+  y se conserva).
+
+Costo a aceptar: un listado vacío por falta de operador deja de diagnosticar
+en pantalla el motivo (antes 403 con texto). Mitigación: el login sin
+operador activo ya está previsto como gate predeploy, así que en producción
+este caso debería ser inalcanzable y quedar solo como defensa en profundidad.
+Tests: todo `applyTo*` con actor sin operador ⇒ cero filas; los tests que hoy
+esperan el mensaje de aborto por vínculo faltante se actualizan a esa forma.
+
+### D4 — `ResolverNodo::paraLimite`: eliminar la caminata por ancestros
+
+El fallback que sube taquilla→agencia→grupo→banca→master buscando el primer
+nodo representable es una regla de resiliencia, no un legacy de taquilla sin
+agencia. Bajo el criterio de nodo estricto, un recurso cuya cadena está
+incompleta **no tiene nodo** y por tanto no es visible ni gestionable por
+nadie (salvo las excepciones de sistema ya existentes): la caminata puede
+devolver, por ejemplo, el nodo master para un límite de taquilla cuya banca
+no tiene master, y eso filtra un recurso que debería estar en denegación.
+Propuesta: eliminar la caminata en la Fase 4 (junto con la visibilidad de
+límites) quedando `paraLimite` como resolución directa del nodo de la
+entidad del límite o `null`. Efecto práctico: con los invariantes de cadena
+completa en el alta (banca con master, taquilla con agencia), el caso
+degradado solo puede aparecer por datos corruptos, y denegar es lo correcto.
+
+### D5 — Columnas legacy de `juego_limites` (decisión de corte, no de alcance)
+
+`limiteVisibleLegacy` lee `banca_id`, `grupo_id`, `taquilla_id` y
+`super_master_id` de la propia fila del límite además de `entidad_tipo/id`.
+Cuando la rama de payload genérico sustituya la referencia, esas columnas
+quedan como proyección redundante. Decisión a cerrar en la Fase 4: primero
+dejar de leerlas en alcance (todo pasa por el nodo de la entidad), después
+auditar el resto de consumidores (reportes, servicios de límites) y recién
+entonces retirar las columnas en una migración de su propia rama. No se
+mezcla con este frente para no agrandar el diff de seguridad con un cambio
+de esquema.
+
+### D6 — Autogestión sin operador y fallbacks por ámbito en `UserPolicy`
+
+Sin operador activo no hay nodo ni raíces; bajo el criterio eso ⇒ no
+gestionar nada vía HTTP, incluidos los fallbacks `puedeGestionarBanca`
+(autogestión de la ficha de banca «mientras dure el strangler») e
+`isWithinSubtreePorAmbito`/`bindingWithinScopePorAmbito` de `UserPolicy`. Lo
+único que sobrevive es la ficha propia: `view` permite leer el usuario
+propio y `update` la autoedición salvo rol taquilla, tal como ya está en la
+policy. El alta ya crea el operador activo junto con el usuario, así que el
+impacto operativo esperado es nulo; la Fase 0 debe confirmar que no existe
+camino de alta sin operador (seeders, provisioning, imports) que quedaría
+sin autogestión.
+
+### Nota verificada (sin decisión): el alcance de master no se achica ni se agranda
+
+`User::masterBancaIds()` se resuelve a través del operador activo
+(`operadores.entidad_tipo = 'master'` → `bancas.master_id`), es decir, es la
+misma fuente que las raíces del actor puro. Retirar `applyToAuditoriaLegacy`
+no cambia el conjunto de bancas visibles de un master con operador, y sin
+operador ambos caminos ya dan vacío. La Fase 1 es, en ese método, poda pura.
+
+### Checklist para dar por definido el plan
+
+1. Confirmar D1 con su consecuencia operativa: la cobertura entre locales del
+   mismo grupo pasa al actor grupo; reasignar operadores agencia que hoy
+   cubren locales hermanos.
+2. Confirmar D3 con su consecuencia de panel: la agencia no lista límites de
+   grupo/banca; si se necesitan visibles, se muestra el valor efectivo de sus
+   taquillas, no la fila ancestro.
+3. Confirmar D2: listados vacíos ante actor sin raíces; aborto solo ante rol
+   fuera de catálogo.
+4. Confirmar D4: sin caminata por ancestros; cadena incompleta ⇒ sin nodo.
+5. Confirmar D5: las columnas legacy de `juego_limites` se retiran en rama y
+   migración aparte, después de auditar consumidores.
+6. Confirmar D6: sin autogestión de negocio sin operador; se conserva solo
+   la ficha propia según la matriz ya vigente.
+
 ## Fuera de alcance de este plan
 
 - Los demás fallbacks legacy del sistema (payload de límites, espejos de
