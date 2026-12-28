@@ -7,6 +7,7 @@ use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Taquilla;
 use App\Models\User;
+use App\Support\Scope\AlcanceService;
 use App\Support\Scope\UsuariosPorOperador;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\QueryException;
@@ -84,14 +85,14 @@ class AgenciaModelTest extends TestCase
         $banca2 = Banca::factory()->create(['name' => 'Banca Master 2', 'code' => 'BM102', 'master_id' => $masterEntity->id]);
         Banca::factory()->create(['name' => 'Banca Ajena', 'code' => 'BM103']);
 
-        $ids = $master->masterBancaIds();
+        $ids = app(AlcanceService::class)->bancasDeMaster($master);
         $this->assertCount(2, $ids);
         $this->assertTrue($ids->contains($banca1->id));
         $this->assertTrue($ids->contains($banca2->id));
         $this->assertFalse($ids->contains(Banca::where('code', 'BM103')->first()->id));
 
         // El super (sin bancas como master) obtiene lista vacía
-        $this->assertCount(0, $super->masterBancaIds());
+        $this->assertCount(0, app(AlcanceService::class)->bancasDeMaster($super));
     }
 
     public function test_banca_master_relacion_devuelve_entidad_master()

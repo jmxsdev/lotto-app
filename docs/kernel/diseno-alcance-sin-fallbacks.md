@@ -10,7 +10,12 @@ modelo de usuario (reemplazado por `AlcanceService::puedeAccederABanca()`,
 resuelto por nodo y política pura) junto con el código muerto que en
 `JuegoController` aún leía esas columnas y las claves legacy del snapshot de
 respuesta; el listado de cierres conserva su denegación con mensaje ante
-vínculo faltante, como estaba. La limpieza de payload de límites (referencia
+vínculo faltante, como estaba. En ese mismo commit residual, los helpers de
+ids/scope de master que vivían en `User` (`masterBancaIds`, las tres closures
+de scope y el accesor `master_entity_id`) se movieron a `AlcanceService`
+(`bancasDeMaster`/`masterIdDe` desde las raíces del actor puro); la relación
+`bancas()` permanece en el modelo porque `UserController` la carga con
+eager-load. La limpieza de payload de límites (referencia
 genérica) sigue siendo un frente previo en el orden de ramas, pero la
 visibilidad de límites ya no depende de ese payload: se resuelve por el nodo
 de la entidad del límite.

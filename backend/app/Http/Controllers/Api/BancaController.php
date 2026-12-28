@@ -131,7 +131,7 @@ class BancaController extends Controller
         // Si el creador es un master, la banca queda administrada por su
         // entidad master; si no, se usa el master_id del request. Un creador
         // master sin entidad asociada se rechaza con 422 antes de escribir.
-        $masterId = $creadorEsMaster ? $authUser->master_entity_id : $request->master_id;
+        $masterId = $creadorEsMaster ? $this->alcance->masterIdDe($authUser) : $request->master_id;
 
         if ($masterId === null) {
             throw ValidationException::withMessages([

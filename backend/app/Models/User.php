@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 use Lotto\Kernel\Identidad\Domain\Rol;
 use Spatie\Permission\Traits\HasRoles;
@@ -151,13 +150,6 @@ class User extends Authenticatable
         return $this->hasOne(Operador::class)->where('active', true);
     }
 
-    public function getMasterEntityIdAttribute(): ?int
-    {
-        $entidad = $this->operador?->entidad;
-
-        return $entidad instanceof Master ? $entidad->id : null;
-    }
-
     /**
      * Usuario que creó esta fila (metadata; puede ser null en preexistentes).
      */
@@ -192,66 +184,5 @@ class User extends Authenticatable
     public function cierresCaja()
     {
         return $this->hasMany(CierreCaja::class, 'created_by');
-    }
-
-    /**
-     * IDs de las bancas cuyo master es este usuario (super banca).
-     *
-     * @return Collection<int, int>
-     */
-    public function masterBancaIds(): Collection
-    {
-        return $this->bancas()->pluck('bancas.id');
-    }
-
-    /**
-     * Closure de alcance master para queries con columna directa de banca
-     * (Grupo, Taquilla, User, JuegoLimite → 'banca_id'; Banca → 'id').
-     *
-     * Lista vacía ⇒ whereRaw('1=0'): el master sin bancas ve NADA, nunca global.
-     */
-    public function masterBancaScope(string $column = 'banca_id'): \Closure
-    {
-        $ids = $this->masterBancaIds();
-
-        if ($ids->isEmpty()) {
-            return fn ($query) => $query->whereRaw('1=0');
-        }
-
-        return fn ($query) => $query->whereIn($column, $ids);
-    }
-
-    /**
-     * Closure de alcance master para queries que cuelgan de taquillas
-     * (Apuesta, Ticket, CierreCaja): acota por la cadena taquilla→grupo→banca.
-     *
-     * Lista vacía ⇒ whereRaw('1=0'): el master sin bancas ve NADA, nunca global.
-     */
-    public function masterBancaChainScope(): \Closure
-    {
-        $ids = $this->masterBancaIds();
-
-        if ($ids->isEmpty()) {
-            return fn ($query) => $query->whereRaw('1=0');
-        }
-
-        return fn ($query) => $query->whereHas('taquilla.grupo.banca', fn ($b) => $b->whereIn('banca_id', $ids));
-    }
-
-    /**
-     * Closure de alcance master para queries cuyo primer eslabón es el grupo
-     * (Taquilla): acota por la cadena grupo→banca.
-     *
-     * Lista vacía ⇒ whereRaw('1=0'): el master sin bancas ve NADA, nunca global.
-     */
-    public function masterBancaGroupScope(string $relation = 'grupo'): \Closure
-    {
-        $ids = $this->masterBancaIds();
-
-        if ($ids->isEmpty()) {
-            return fn ($query) => $query->whereRaw('1=0');
-        }
-
-        return fn ($query) => $query->whereHas($relation, fn ($g) => $g->whereIn('banca_id', $ids));
     }
 }

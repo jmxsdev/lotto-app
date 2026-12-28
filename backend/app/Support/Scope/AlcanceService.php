@@ -30,9 +30,8 @@ use Lotto\KernelLaravel\Persistencia\ResolverNodo;
  * Única implementación del recorrido jerárquico de alcance (issue #85).
  *
  * Capa aditiva: los controllers y las policies delegan aquí. El servicio no
- * reimplementa la jerarquía; delega en los helpers de `User`
- * (`masterBancaIds`, `masterBancaScope`, `masterBancaChainScope`,
- * `masterBancaGroupScope`).
+ * reimplementa la jerarquía: las decisiones salen de la política pura y los
+ * listados de alcance se traducen a queries desde las raíces del actor puro.
  *
  * El orden de precedencia depende del contrato de cada endpoint y se fija en
  * las constantes `APUESTAS`, `TICKETS`, `POLICY`, `ENTIDADES`, `CIERRE_ITEM`,
@@ -434,7 +433,7 @@ final class AlcanceService
 
     private function aplicarUsuariosDeMaster(Builder $q, User $actor): Builder
     {
-        $ids = $actor->masterBancaIds();
+        $ids = $this->bancasDeMaster($actor);
 
         if ($ids->isEmpty()) {
             return $q->whereRaw('1=0');
@@ -1033,7 +1032,7 @@ final class AlcanceService
         }
 
         if ($actor->hasRole('master')) {
-            $masterId = $actor->master_entity_id;
+            $masterId = $this->masterIdDe($actor);
 
             return $masterId === null
                 ? collect()
@@ -1085,7 +1084,7 @@ final class AlcanceService
             }
 
             if ($actor->hasRole('master')) {
-                $masterId = $actor->master_entity_id;
+                $masterId = $this->masterIdDe($actor);
 
                 return $masterId === null ? collect() : collect([(int) $masterId]);
             }
@@ -1244,7 +1243,31 @@ final class AlcanceService
      */
     public function bancasDeMaster(User $actor): Collection
     {
-        return $actor->masterBancaIds();
+        $masterId = $this->masterIdDe($actor);
+
+        return $masterId === null
+            ? collect()
+            : Banca::query()->where('master_id', $masterId)->pluck('id');
+    }
+
+    /**
+     * Id de la entidad master del actor, desde su raíz pura.
+     */
+    public function masterIdDe(User $actor): ?int
+    {
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
+            return null;
+        }
+
+        foreach ($actorModel->raices() as $raiz) {
+            if ($raiz->nivel === Nivel::Master) {
+                return (int) $raiz->id;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1449,11 +1472,11 @@ final class AlcanceService
                 'taquilla' => $taquillas,
             ];
         } elseif ($rol === 'master') {
-            $bancas = $actor->masterBancaIds()->all();
+            $bancas = $this->bancasDeMaster($actor)->all();
             $grupos = Grupo::query()->whereIn('banca_id', $bancas)->pluck('id')->all();
             $agencias = Agencia::query()->whereIn('grupo_id', $grupos)->pluck('id')->all();
             $taquillas = Taquilla::query()->whereIn('grupo_id', $grupos)->pluck('id')->all();
-            $masterId = $actor->master_entity_id;
+            $masterId = $this->masterIdDe($actor);
 
             $porTipo = [
                 'master' => $masterId !== null ? [$masterId] : [],
@@ -1748,22 +1771,29 @@ final class AlcanceService
 
     private function aplicarMasterChainScope(Builder $q, User $actor): Builder
     {
-        $actor->masterBancaChainScope()($q);
+        // Cadena taquilla→grupo→banca; lista vacía ⇒ nada (nunca global).
+        $ids = $this->bancasDeMaster($actor);
 
-        return $q;
+        return $ids->isEmpty()
+            ? $q->whereRaw('1=0')
+            : $q->whereHas('taquilla.grupo.banca', fn (Builder $b) => $b->whereIn('banca_id', $ids));
     }
 
     private function aplicarMasterBancaScope(Builder $q, User $actor, string $column = 'banca_id'): Builder
     {
-        $actor->masterBancaScope($column)($q);
+        $ids = $this->bancasDeMaster($actor);
 
-        return $q;
+        return $ids->isEmpty()
+            ? $q->whereRaw('1=0')
+            : $q->whereIn($column, $ids);
     }
 
     private function aplicarMasterGroupScope(Builder $q, User $actor): Builder
     {
-        $actor->masterBancaGroupScope()($q);
+        $ids = $this->bancasDeMaster($actor);
 
-        return $q;
+        return $ids->isEmpty()
+            ? $q->whereRaw('1=0')
+            : $q->whereHas('grupo', fn (Builder $g) => $g->whereIn('banca_id', $ids));
     }
 }

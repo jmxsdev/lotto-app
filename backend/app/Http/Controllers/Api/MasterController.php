@@ -35,8 +35,8 @@ class MasterController extends Controller
             $query = $super instanceof SuperMaster
                 ? Master::query()->where('super_master_id', $super->id)
                 : Master::query()->whereRaw('1=0');
-        } elseif ($user->hasRole('master') && $user->master_entity_id !== null) {
-            $query = Master::query()->whereKey($user->master_entity_id);
+        } elseif ($user->hasRole('master') && $this->alcance->masterIdDe($user) !== null) {
+            $query = Master::query()->whereKey($this->alcance->masterIdDe($user));
         } else {
             abort(403, 'No tienes permiso para listar masters.');
         }

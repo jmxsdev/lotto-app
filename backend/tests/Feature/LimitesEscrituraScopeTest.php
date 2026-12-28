@@ -8,6 +8,7 @@ use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Taquilla;
 use App\Models\User;
+use App\Support\Scope\AlcanceService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -44,7 +45,8 @@ class LimitesEscrituraScopeTest extends TestCase
         $user->assignRole('master');
 
         // El master administra la banca sembrada (BT001) y su subárbol.
-        Banca::whereKey($this->bancaPropia()->id)->update(['master_id' => $user->master_entity_id]);
+        Banca::whereKey($this->bancaPropia()->id)
+            ->update(['master_id' => app(AlcanceService::class)->masterIdDe($user)]);
 
         return $user;
     }
