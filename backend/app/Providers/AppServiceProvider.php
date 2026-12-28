@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Lotto\Kernel\Auditoria\Ports\PuertoGrabacionAuditoria;
+use Lotto\KernelLaravel\Auditoria\GrabadorEventosAuditoria;
 use Spatie\Permission\PermissionRegistrar;
 
 class AppServiceProvider extends ServiceProvider
@@ -40,9 +41,13 @@ class AppServiceProvider extends ServiceProvider
         // comandos lo reinician explícitamente en su `finally`.
         $this->app->scoped(AuditContext::class, fn () => new AuditContext);
 
-        // El puerto de grabación del kernel lo implementa la app: el adaptador
-        // del paquete delega en él y nunca escribe por su cuenta.
-        $this->app->bind(PuertoGrabacionAuditoria::class, AdaptadorPuertoGrabacion::class);
+        // El puerto de grabación del kernel lo sirve el grabador del paquete,
+        // que delega en el adaptador concreto de la app (construido acá para
+        // que el contenedor no se recurse al resolver el puerto).
+        $this->app->bind(
+            PuertoGrabacionAuditoria::class,
+            fn ($app) => new GrabadorEventosAuditoria($app->make(AdaptadorPuertoGrabacion::class)),
+        );
     }
 
     /**
