@@ -329,25 +329,18 @@ class AlcanceServiceScopeTest extends TestCase
         );
     }
 
-    public function test_apply_to_usuarios_deniega_vinculos_faltantes(): void
+    public function test_apply_to_usuarios_sin_vinculo_lista_vacio(): void
     {
+        // Sin operador no hay raíces: el listado responde vacío (fail-closed
+        // sin aborto); el aborto queda para el actor sin rol reconocido.
         $mensaje = 'No tienes permisos para ver usuarios.';
         $bancaSinVinculo = User::factory()->withRole('banca')->create();
         $grupoSinVinculo = User::factory()->withRole('grupo')->create();
         $agenciaSinVinculo = User::factory()->withRole('agencia')->create();
 
-        $this->assertDeniega(
-            fn () => $this->usuariosDe($bancaSinVinculo, $mensaje),
-            AlcanceService::MENSAJE_SIN_BANCA
-        );
-        $this->assertDeniega(
-            fn () => $this->usuariosDe($grupoSinVinculo, $mensaje),
-            AlcanceService::MENSAJE_SIN_GRUPO
-        );
-        $this->assertDeniega(
-            fn () => $this->usuariosDe($agenciaSinVinculo, $mensaje),
-            AlcanceService::MENSAJE_SIN_AGENCIA
-        );
+        $this->assertEmpty($this->usuariosDe($bancaSinVinculo, $mensaje));
+        $this->assertEmpty($this->usuariosDe($grupoSinVinculo, $mensaje));
+        $this->assertEmpty($this->usuariosDe($agenciaSinVinculo, $mensaje));
     }
 
     // ==================================================

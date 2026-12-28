@@ -77,7 +77,8 @@ class AlcanceEntidadesTest extends TestCase
             'taquilla_id' => $this->arbolA['taquilla']->id,
         ]);
 
-        // Segundo local del MISMO grupo: habilita la variante agencia→grupo.
+        // Segundo local del MISMO grupo: bajo la regla de nodo NO habilita
+        // operar ni ver lo del local A (sin variante agencia→grupo).
         $agenciaA2 = Agencia::factory()->create(['grupo_id' => $vinculos['grupo_id']]);
         $this->agenciaA2User = User::factory()->withRole('agencia')->create($vinculos + [
             'agencia_id' => $agenciaA2->id,
@@ -102,7 +103,9 @@ class AlcanceEntidadesTest extends TestCase
             ]],
             'agencia' => [$this->agenciaAUser, [
                 'banca' => true, 'grupo' => true, 'agencia' => true, 'taquilla' => true,
-                'apuesta' => true, 'ticket' => true, 'cierre' => true, 'limite' => true,
+                // El límite del fixture es de la banca (ancestro): la agencia
+                // solo ve los de su subárbol (sin herencia de visibilidad).
+                'apuesta' => true, 'ticket' => true, 'cierre' => true, 'limite' => false,
             ]],
             'taquilla' => [$this->taquillaAUser, [
                 'banca' => false, 'grupo' => false, 'agencia' => false, 'taquilla' => true,
@@ -201,8 +204,9 @@ class AlcanceEntidadesTest extends TestCase
             $this->assertFalse($this->service->puedeOperarTaquilla($actor, $ajena));
         }
 
-        // Variante agencia→grupo: el local B2 cuelga del grupo de la taquilla A.
-        $this->assertTrue($this->service->puedeOperarTaquilla($this->agenciaA2User, $propia));
+        // Sin variante agencia→grupo: el local A2 comparte grupo con la
+        // taquilla A pero no puede operarla; solo su dueño (y el grupo) sí.
+        $this->assertFalse($this->service->puedeOperarTaquilla($this->agenciaA2User, $propia));
         $this->assertFalse($this->service->puedeOperarTaquilla($this->agenciaA2User, $ajena));
         $this->assertFalse($this->service->puedeOperarTaquilla($this->sinRol, $propia));
     }
