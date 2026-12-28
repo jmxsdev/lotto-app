@@ -32,7 +32,7 @@ use Lotto\KernelLaravel\Persistencia\ResolverNodo;
  * Capa aditiva: los controllers y las policies delegan aquí. El servicio no
  * reimplementa la jerarquía; delega en los helpers de `User`
  * (`masterBancaIds`, `masterBancaScope`, `masterBancaChainScope`,
- * `masterBancaGroupScope`, `masterCanAccessBanca`).
+ * `masterBancaGroupScope`).
  *
  * El orden de precedencia depende del contrato de cada endpoint y se fija en
  * las constantes `APUESTAS`, `TICKETS`, `POLICY`, `ENTIDADES`, `CIERRE_ITEM`,
@@ -840,6 +840,41 @@ final class AlcanceService
         };
     }
 
+    /**
+     * ¿El actor puede acceder a la banca indicada según la política pura?
+     *
+     * Reemplaza al antiguo helper del modelo de usuario: la banca se
+     * resuelve como nodo y manda la cadena jerárquica (un master accede
+     * solo a las bancas de su árbol). Sin banca, sin nodo o sin actor
+     * resoluble es fail-closed.
+     */
+    public function puedeAccederABanca(User $actor, ?int $bancaId): bool
+    {
+        if ($bancaId === null) {
+            return false;
+        }
+
+        $banca = Banca::find($bancaId);
+
+        if ($banca === null) {
+            return false;
+        }
+
+        $nodo = $this->resolverNodo->paraEntidad($banca);
+
+        if ($nodo === null) {
+            return false;
+        }
+
+        $actorModel = $this->actorPuro($actor);
+
+        if ($actorModel === null) {
+            return false;
+        }
+
+        return $this->politica->puedeGestionar($actorModel, $nodo)->esPermitido();
+    }
+
     public function puedeOperarTaquilla(User $actor, Taquilla $taquilla): bool
     {
         $nodo = $this->resolverNodo->paraEntidad($taquilla);
@@ -1516,7 +1551,7 @@ final class AlcanceService
         }
 
         if ($rol === 'master') {
-            return $actor->masterCanAccessBanca((int) $modelo->id);
+            return $this->puedeAccederABanca($actor, (int) $modelo->id);
         }
 
         // banca / grupo / agencia descienden de la banca; taquilla no tiene nivel banca.
@@ -1542,7 +1577,7 @@ final class AlcanceService
 
         if ($rol === 'master') {
             return $modelo->banca_id !== null
-                && $actor->masterCanAccessBanca((int) $modelo->banca_id);
+                && $this->puedeAccederABanca($actor, (int) $modelo->banca_id);
         }
 
         if ($rol === 'banca') {
@@ -1576,7 +1611,7 @@ final class AlcanceService
         if ($rol === 'master') {
             $bancaId = $modelo->grupo?->banca_id;
 
-            return $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId);
+            return $bancaId !== null && $this->puedeAccederABanca($actor, (int) $bancaId);
         }
 
         if ($rol === 'banca') {
@@ -1615,7 +1650,7 @@ final class AlcanceService
         $bancaId = $modelo->grupo?->banca_id;
 
         if ($rol === 'master') {
-            return $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId);
+            return $bancaId !== null && $this->puedeAccederABanca($actor, (int) $bancaId);
         }
 
         if ($rol === 'banca') {

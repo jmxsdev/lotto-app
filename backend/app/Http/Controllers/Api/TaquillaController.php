@@ -633,7 +633,7 @@ class TaquillaController extends Controller
 
         // Master solo accede a grupos de sus bancas
         if ($user->hasRole('master')) {
-            if ($grupo->banca_id === null || ! $user->masterCanAccessBanca((int) $grupo->banca_id)) {
+            if ($grupo->banca_id === null || ! $this->alcance->puedeAccederABanca($user, (int) $grupo->banca_id)) {
                 abort(403, 'No tienes acceso a este grupo.');
             }
 
@@ -696,7 +696,7 @@ class TaquillaController extends Controller
         // Master solo accede a locales de sus bancas
         if ($user->hasRole('master')) {
             $bancaId = $agencia->grupo?->banca_id;
-            if ($bancaId === null || ! $user->masterCanAccessBanca((int) $bancaId)) {
+            if ($bancaId === null || ! $this->alcance->puedeAccederABanca($user, (int) $bancaId)) {
                 abort(403, 'No tienes acceso a esta agencia.');
             }
 

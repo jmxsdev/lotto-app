@@ -507,7 +507,7 @@ class GrupoController extends Controller
 
         // Master solo puede gestionar sus bancas
         if ($user->hasRole('master')) {
-            if (! $user->masterCanAccessBanca((int) $bancaId)) {
+            if (! $this->alcance->puedeAccederABanca($user, (int) $bancaId)) {
                 abort(403, 'No tienes acceso a esta banca.');
             }
 

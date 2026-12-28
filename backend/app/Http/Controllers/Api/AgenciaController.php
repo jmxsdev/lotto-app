@@ -517,7 +517,7 @@ class AgenciaController extends Controller
 
         // Master solo accede a grupos de sus bancas
         if ($user->hasRole('master')) {
-            if ($grupo->banca_id === null || ! $user->masterCanAccessBanca((int) $grupo->banca_id)) {
+            if ($grupo->banca_id === null || ! $this->alcance->puedeAccederABanca($user, (int) $grupo->banca_id)) {
                 abort(403, 'No tienes acceso a este grupo.');
             }
 

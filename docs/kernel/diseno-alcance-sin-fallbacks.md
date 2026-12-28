@@ -4,9 +4,13 @@ Estado: **implementado en la rama `limpieza/alcance-sin-fallbacks`** (apilada
 sobre `limpieza/taquilla-con-agencia`), con las decisiones D1–D4 y D6 cerradas
 bajo el criterio «la agencia como nodo» (sección de cierre más abajo). Quedan
 fuera de esa rama, por diseño: D5 (retirar las columnas legacy de
-`juego_limites` en migración propia, tras auditar consumidores) y los callers
-de `masterCanAccessBanca()` en controladores, que no eran fallbacks sino
-usos primarios del helper. La limpieza de payload de límites (referencia
+`juego_limites` en migración propia, tras auditar consumidores). En la misma
+rama se retiró además por completo el helper `masterCanAccessBanca()` del
+modelo de usuario (reemplazado por `AlcanceService::puedeAccederABanca()`,
+resuelto por nodo y política pura) junto con el código muerto que en
+`JuegoController` aún leía esas columnas y las claves legacy del snapshot de
+respuesta; el listado de cierres conserva su denegación con mensaje ante
+vínculo faltante, como estaba. La limpieza de payload de límites (referencia
 genérica) sigue siendo un frente previo en el orden de ramas, pero la
 visibilidad de límites ya no depende de ese payload: se resuelve por el nodo
 de la entidad del límite.

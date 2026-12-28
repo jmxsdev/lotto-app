@@ -284,7 +284,7 @@ class CierreController extends Controller
 
         if ($user->hasRole('master')) {
             $bancaId = $taquilla->grupo?->banca_id;
-            if ($bancaId === null || ! $user->masterCanAccessBanca((int) $bancaId)) {
+            if ($bancaId === null || ! $this->alcance->puedeAccederABanca($user, (int) $bancaId)) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 
@@ -405,7 +405,7 @@ class CierreController extends Controller
         // El master solo cierra cajas de taquillas de sus bancas
         if ($user->hasRole('master')) {
             $bancaId = $taquilla->grupo?->banca_id;
-            if ($bancaId === null || ! $user->masterCanAccessBanca((int) $bancaId)) {
+            if ($bancaId === null || ! $this->alcance->puedeAccederABanca($user, (int) $bancaId)) {
                 abort(403, 'No tienes acceso a la caja de esta taquilla.');
             }
 

@@ -254,12 +254,4 @@ class User extends Authenticatable
 
         return fn ($query) => $query->whereHas($relation, fn ($g) => $g->whereIn('banca_id', $ids));
     }
-
-    /**
-     * ¿Este usuario (rol master) administra la banca indicada?
-     */
-    public function masterCanAccessBanca(int $bancaId): bool
-    {
-        return $this->masterBancaIds()->contains($bancaId);
-    }
 }

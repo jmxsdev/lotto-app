@@ -1192,7 +1192,7 @@ class JuegoController extends Controller
         }
 
         if ($user->hasRole('master')) {
-            if (! $user->masterCanAccessBanca($bancaId)) {
+            if (! $this->alcance->puedeAccederABanca($user, $bancaId)) {
                 abort(403, 'No tienes acceso a esta banca.');
             }
 
@@ -1252,25 +1252,6 @@ class JuegoController extends Controller
                 abort(403, 'No tienes acceso a esta taquilla.');
             }
         }
-    }
-
-    /**
-     * ¿La fila de límite pertenece al subárbol del rol grupo (su grupo o
-     * una de sus taquillas)? El nivel banca queda fuera.
-     */
-    private function limiteDentroDelGrupo($user, JuegoLimite $limite): bool
-    {
-        if ($limite->grupo_id !== null) {
-            return (int) $limite->grupo_id === (int) $user->ambito()->grupoId();
-        }
-
-        if ($limite->taquilla_id !== null) {
-            return Taquilla::whereKey($limite->taquilla_id)
-                ->where('grupo_id', $user->ambito()->grupoId())
-                ->exists();
-        }
-
-        return false;
     }
 
     /**
@@ -1495,10 +1476,6 @@ class JuegoController extends Controller
             'juego_id' => (int) $limite->juego_id,
             'entidad_tipo' => $limite->entidad_tipo,
             'entidad_id' => (int) $limite->entidad_id,
-            'banca_id' => $limite->banca_id,
-            'grupo_id' => $limite->grupo_id,
-            'agencia_id' => $limite->agencia_id,
-            'taquilla_id' => $limite->taquilla_id,
             'moneda' => $limite->moneda,
             'limite_minimo' => $limite->limite_minimo !== null ? (float) $limite->limite_minimo : null,
             'limite_maximo' => $limite->limite_maximo !== null ? (float) $limite->limite_maximo : null,
