@@ -15,11 +15,10 @@ use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Master;
-use App\Models\SuperMaster;
 use App\Models\Taquilla;
+use App\Services\ArbolEntidadesService;
 use App\Services\JuegoLimiteService;
 use App\Services\JuegoPluginManager;
-use App\Services\ParticipacionService;
 use App\Services\PremiosConfigService;
 use App\Services\PremiosEngine;
 use App\Support\PremiosOficiales;
@@ -54,7 +53,7 @@ class JuegoController extends Controller
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $audit,
         private readonly AuditScopeResolver $scopeResolver,
-        private readonly ParticipacionService $jerarquia,
+        private readonly ArbolEntidadesService $jerarquia,
     ) {}
 
     public function index()
@@ -1018,15 +1017,7 @@ class JuegoController extends Controller
      */
     private function modeloEntidad(string $tipo, int $id): ?Model
     {
-        return match ($tipo) {
-            'super_master' => SuperMaster::find($id),
-            'master' => Master::find($id),
-            'banca' => Banca::find($id),
-            'grupo' => Grupo::find($id),
-            'agencia' => Agencia::find($id),
-            'taquilla' => Taquilla::find($id),
-            default => null,
-        };
+        return $this->jerarquia->entidad(new EntidadRef($tipo, $id));
     }
 
     /**

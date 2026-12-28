@@ -22,7 +22,7 @@ use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 final class RecontadorContadoresService
 {
     public function __construct(
-        private readonly ParticipacionService $jerarquia,
+        private readonly ArbolEntidadesService $jerarquia,
     ) {}
 
     /**

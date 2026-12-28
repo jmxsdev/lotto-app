@@ -41,7 +41,7 @@ use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 final class MovimientoEntidadService
 {
     public function __construct(
-        private readonly ParticipacionService $jerarquia,
+        private readonly ArbolEntidadesService $jerarquia,
         private readonly ConfiguracionEntidadService $configuracion,
         private readonly RecontadorContadoresService $recontador,
     ) {}

@@ -32,7 +32,7 @@ use Throwable;
 final class ClaveOperativaService
 {
     public function __construct(
-        private readonly ParticipacionService $participaciones,
+        private readonly ArbolEntidadesService $arbol,
         private readonly PoliticaIntentos $politica = new PoliticaIntentos(5, 15),
         private readonly FormatoClave $formato = new FormatoClave(4, 8),
         private readonly ResolutorClaveEfectiva $resolutor = new ResolutorClaveEfectiva,
@@ -230,7 +230,7 @@ final class ClaveOperativaService
     /**
      * Cadena de ancestros de una taquilla, del más cercano al más lejano.
      *
-     * Reutiliza `ParticipacionService::padreDe`: la cadena sube de la
+     * Reutiliza `ArbolEntidadesService::padreDe`: la cadena sube de la
      * taquilla a su agencia y de ahí al resto de ancestros.
      *
      * @return list<EntidadRef>
@@ -239,12 +239,12 @@ final class ClaveOperativaService
     {
         $cadena = [];
         $vistos = [];
-        $actual = $this->participaciones->padreDe($taquilla);
+        $actual = $this->arbol->padreDe($taquilla);
 
         while ($actual !== null && ! isset($vistos[$actual->clave()])) {
             $vistos[$actual->clave()] = true;
             $cadena[] = $actual;
-            $actual = $this->participaciones->padreDe($actual);
+            $actual = $this->arbol->padreDe($actual);
         }
 
         return $cadena;

@@ -30,7 +30,7 @@ class JuegoLimiteService
     private const CAMPOS = ['limite_minimo', 'limite_maximo', 'limite_tiempo'];
 
     public function __construct(
-        private readonly ParticipacionService $participaciones = new ParticipacionService,
+        private readonly ArbolEntidadesService $arbol = new ArbolEntidadesService,
     ) {}
 
     /**
@@ -217,7 +217,7 @@ class JuegoLimiteService
         int $juegoId,
         string $moneda,
     ): void {
-        $descendientes = $this->participaciones->descendientes(new EntidadRef($tipo, $entidadId));
+        $descendientes = $this->arbol->descendientes(new EntidadRef($tipo, $entidadId));
 
         if ($descendientes === []) {
             return;
@@ -367,7 +367,7 @@ class JuegoLimiteService
             'limite_tiempo' => null,
         ];
 
-        foreach ($this->participaciones->ancestros(new EntidadRef($tipo, $entidadId)) as $ancestro) {
+        foreach ($this->arbol->ancestros(new EntidadRef($tipo, $entidadId)) as $ancestro) {
             $limite = JuegoLimite::query()
                 ->where('juego_id', $juegoId)
                 ->where('entidad_tipo', $ancestro->tipo)
@@ -424,7 +424,7 @@ class JuegoLimiteService
             abort(422, 'La entidad objetivo del límite no es válida.');
         }
 
-        if ($this->participaciones->entidad(new EntidadRef($tipo, $entidadId)) === null) {
+        if ($this->arbol->entidad(new EntidadRef($tipo, $entidadId)) === null) {
             abort(422, "La entidad {$tipo} indicada no existe.");
         }
 

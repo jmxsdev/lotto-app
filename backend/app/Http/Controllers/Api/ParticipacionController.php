@@ -10,6 +10,7 @@ use App\Audit\AuditScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Participacion;
 use App\Models\User;
+use App\Services\ArbolEntidadesService;
 use App\Services\ParticipacionConsultaService;
 use App\Services\ParticipacionService;
 use App\Support\Scope\AlcanceService;
@@ -36,6 +37,7 @@ final class ParticipacionController extends Controller
 {
     public function __construct(
         private readonly ParticipacionService $participaciones,
+        private readonly ArbolEntidadesService $arbol,
         private readonly ParticipacionConsultaService $consulta,
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $recorder,
@@ -170,7 +172,7 @@ final class ParticipacionController extends Controller
 
         $modeloHijo = $this->entidad($hijo_tipo, $hijo_id);
         $hijo = new EntidadRef($hijo_tipo, $hijo_id);
-        $padre = $this->participaciones->padreDe($hijo);
+        $padre = $this->arbol->padreDe($hijo);
 
         if ($padre === null) {
             return response()->json(['message' => 'La entidad no tiene un padre en el árbol.'], 422);
@@ -322,7 +324,7 @@ final class ParticipacionController extends Controller
         $entidad = $user->operador?->entidad;
 
         if ($entidad !== null) {
-            $tipo = $this->participaciones->tipoDe($entidad);
+            $tipo = $this->arbol->tipoDe($entidad);
 
             return $tipo !== null
                 ? new EntidadRef($tipo, (int) $entidad->getKey())
@@ -353,7 +355,7 @@ final class ParticipacionController extends Controller
 
     private function entidad(string $tipo, int $id): Model
     {
-        $modelo = $this->participaciones->entidad(new EntidadRef($tipo, $id));
+        $modelo = $this->arbol->entidad(new EntidadRef($tipo, $id));
 
         if ($modelo === null) {
             abort(404, 'Tipo de entidad no soportado.');

@@ -30,7 +30,7 @@ class ApuestaService
     public function __construct(
         private readonly ContadorVentasService $contadores,
         private readonly ConfiguracionEntidadService $configuracion,
-        private readonly ParticipacionService $jerarquia = new ParticipacionService,
+        private readonly ArbolEntidadesService $jerarquia = new ArbolEntidadesService,
     ) {}
 
     /**
