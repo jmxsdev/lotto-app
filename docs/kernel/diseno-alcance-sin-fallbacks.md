@@ -1,10 +1,18 @@
 # Diseño — Alcance sin fallbacks legacy
 
-Estado: **plan, sin implementar**. Rama base prevista: `limpieza/taquilla-con-agencia`
-y, apilada encima, la limpieza de payload de límites (referencia genérica).
+Estado: **implementado en la rama `limpieza/alcance-sin-fallbacks`** (apilada
+sobre `limpieza/taquilla-con-agencia`), con las decisiones D1–D4 y D6 cerradas
+bajo el criterio «la agencia como nodo» (sección de cierre más abajo). Quedan
+fuera de esa rama, por diseño: D5 (retirar las columnas legacy de
+`juego_limites` en migración propia, tras auditar consumidores) y los callers
+de `masterCanAccessBanca()` en controladores, que no eran fallbacks sino
+usos primarios del helper. La limpieza de payload de límites (referencia
+genérica) sigue siendo un frente previo en el orden de ramas, pero la
+visibilidad de límites ya no depende de ese payload: se resuelve por el nodo
+de la entidad del límite.
 Este documento es el diseño de implementación del frente «alcance sin fallbacks»:
-qué métodos legacy existen, qué hace cada uno cuando se lo invoca, cómo se
-clasifica (dato imposible vs regla de negocio real) y en qué fases se retira
+qué métodos legacy existían, qué hacía cada uno cuando se lo invocaba, cómo se
+clasificó (dato imposible vs regla de negocio real) y en qué fases se retiró
 cada uno.
 
 ## Principio rector
