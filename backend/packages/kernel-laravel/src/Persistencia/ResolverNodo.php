@@ -72,26 +72,10 @@ final class ResolverNodo
     {
         $modelo = $limite->entidad;
 
-        // Si la entidad del límite no tiene cadena completa, se cae al
-        // ancestro más cercano que sí pueda representarse como nodo.
-        for ($i = 0; $i < 6 && $modelo !== null; $i++) {
-            $nodo = $this->paraEntidad($modelo);
-
-            if ($nodo !== null) {
-                return $nodo;
-            }
-
-            $modelo = match (true) {
-                $modelo instanceof Taquilla => $modelo->agencia,
-                $modelo instanceof Agencia => $modelo->grupo,
-                $modelo instanceof Grupo => $modelo->banca,
-                $modelo instanceof Banca => $modelo->master,
-                $modelo instanceof Master => $modelo->superMaster,
-                default => null,
-            };
-        }
-
-        return null;
+        // Sin cadena completa no hay nodo: el recurso no se representa y el
+        // caller deniega (fail-closed). No se sube a un ancestro a buscar
+        // otro nodo que lo represente.
+        return $modelo !== null ? $this->paraEntidad($modelo) : null;
     }
 
     /**

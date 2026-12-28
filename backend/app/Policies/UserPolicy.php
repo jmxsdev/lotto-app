@@ -144,7 +144,9 @@ class UserPolicy
             return $this->superIdOf($actor) !== null && ! $this->hasEntityBinding($data);
         }
 
-        return $this->bindingWithinScopePorAmbito($actor, $data, null);
+        // Sin decisión pura no hay alta posible (fail-closed); la rama
+        // master de arriba es la única excepción, por provisioning.
+        return false;
     }
 
     /**
@@ -182,7 +184,7 @@ class UserPolicy
             return $decision;
         }
 
-        return $this->bindingWithinScopePorAmbito($actor, $data, $target);
+        return false;
     }
 
     /**
@@ -209,44 +211,8 @@ class UserPolicy
             return $subarbol;
         }
 
-        return $this->isWithinSubtreePorAmbito($actor, $target);
-    }
-
-    /**
-     * ¿El usuario cuelga del subárbol de la entidad del actor, según el
-     * ámbito que deriva del operador de cada uno?
-     */
-    private function isWithinSubtreePorAmbito(User $actor, User $target): bool
-    {
-        if ($actor->hasRole('super_master')) {
-            return $this->superCanAccessTarget($actor, $target);
-        }
-
-        if ($actor->hasRole('master')) {
-            $bancaId = $target->ambito()->bancaId();
-
-            return $bancaId !== null && $actor->masterCanAccessBanca($bancaId);
-        }
-
-        $ambitoActor = $actor->ambito();
-        $ambitoTarget = $target->ambito();
-
-        if ($actor->hasRole('banca')) {
-            return $ambitoActor->bancaId() !== null
-                && $ambitoTarget->bancaId() === $ambitoActor->bancaId();
-        }
-
-        if ($actor->hasRole('grupo')) {
-            return $ambitoActor->grupoId() !== null
-                && $ambitoTarget->grupoId() === $ambitoActor->grupoId();
-        }
-
-        if ($actor->hasRole('agencia')) {
-            return $ambitoActor->agenciaId() !== null
-                && $ambitoTarget->agenciaId() === $ambitoActor->agenciaId();
-        }
-
-        // Taquilla no administra subárbol alguno.
+        // Sin nodo resoluble del actor o del target no hay subárbol:
+        // fail-closed (sin vía alternativa por el ámbito).
         return false;
     }
 
@@ -279,7 +245,7 @@ class UserPolicy
      * Decisión del kernel para crear/asignar un rol bajo el padre efectivo.
      *
      * Devuelve null cuando la regla no aplica o la cadena no se puede resolver;
-     * el caller usa el fallback legacy.
+     * salvo la rama master de `canCreate`, el caller deniega (fail-closed).
      */
     private function decisionPoliticaCreacion(User $actor, string $role, array $data, ?User $target): ?bool
     {
@@ -290,42 +256,6 @@ class UserPolicy
         }
 
         return $this->alcance->puedeCrearPara($actor, $rol, $data, $target);
-    }
-
-    /**
-     * ¿Los vínculos resultantes caen dentro del subárbol del actor?
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function bindingWithinScopePorAmbito(User $actor, array $data, ?User $target): bool
-    {
-        if ($actor->hasRole('super_master')) {
-            return $this->superCanAccessBindings($actor, $data, $target);
-        }
-
-        $bancaId = $this->bindingValue($data, 'banca_id', $target, fn (User $u) => $u->ambito()->bancaId());
-        $grupoId = $this->bindingValue($data, 'grupo_id', $target, fn (User $u) => $u->ambito()->grupoId());
-        $agenciaId = $this->bindingValue($data, 'agencia_id', $target, fn (User $u) => $u->ambito()->agenciaId());
-
-        $ambitoActor = $actor->ambito();
-
-        if ($actor->hasRole('master')) {
-            return $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId);
-        }
-
-        if ($actor->hasRole('banca')) {
-            return $ambitoActor->bancaId() !== null && $bancaId === $ambitoActor->bancaId();
-        }
-
-        if ($actor->hasRole('grupo')) {
-            return $ambitoActor->grupoId() !== null && $grupoId === $ambitoActor->grupoId();
-        }
-
-        if ($actor->hasRole('agencia')) {
-            return $ambitoActor->agenciaId() !== null && $agenciaId === $ambitoActor->agenciaId();
-        }
-
-        return false;
     }
 
     /**
@@ -370,36 +300,6 @@ class UserPolicy
         $entidad = $actor->operador?->entidad;
 
         return $entidad instanceof SuperMaster ? (int) $entidad->id : null;
-    }
-
-    /**
-     * ¿El usuario cuelga del árbol del super?
-     */
-    private function superCanAccessTarget(User $actor, User $target): bool
-    {
-        $superId = $this->superIdOf($actor);
-
-        if ($superId === null) {
-            return false;
-        }
-
-        $entidad = $target->operador?->entidad;
-
-        if ($entidad instanceof Master) {
-            return (int) $entidad->super_master_id === $superId;
-        }
-
-        if ($entidad instanceof SuperMaster) {
-            return (int) $entidad->id === $superId;
-        }
-
-        $bancaId = $target->ambito()->bancaId();
-
-        return $bancaId !== null
-            && Banca::query()
-                ->whereKey($bancaId)
-                ->whereHas('master', fn ($q) => $q->where('super_master_id', $superId))
-                ->exists();
     }
 
     /**

@@ -322,19 +322,8 @@ final class AlcanceService
                 : $q->whereNotNull('banca_id')->whereIn('banca_id', $ids);
         }
 
-        return $this->applyToAuditoriaLegacy($q, $actor);
-    }
-
-    /**
-     * Fallback legacy de auditoría mientras el actor no tenga raíces.
-     */
-    private function applyToAuditoriaLegacy(Builder $q, User $actor): Builder
-    {
-        $ids = $actor->masterBancaIds();
-
-        return $ids->isEmpty()
-            ? $q->whereRaw('1=0')
-            : $q->whereNotNull('banca_id')->whereIn('banca_id', $ids);
+        // Sin raíces del master no hay alcance: fail-closed.
+        return $q->whereRaw('1=0');
     }
 
     /**
@@ -403,15 +392,21 @@ final class AlcanceService
     /**
      * Acotar un listado de usuarios al alcance del actor.
      *
-     * Usa el alcance puro cuando el actor tiene raíces efectivas; si no puede
-     * resolverlas, delega en el comportamiento legacy del strangler.
+     * Usa el alcance puro; sin raíces efectivas el listado es vacío
+     * (fail-closed).
      */
     public function applyToUsuarios(Builder $q, User $actor, string $mensaje): Builder
     {
         $alcance = $this->alcanceDelActor($actor);
 
         if ($alcance === null || $alcance->esVacio()) {
-            return $this->applyToUsuariosLegacy($q, $actor, $mensaje);
+            // Rol válido sin raíces ⇒ listado vacío. Sin rol de negocio
+            // reconocido es un error de configuración: se deniega.
+            if ($this->primerRol($actor, self::ENTIDADES) === null) {
+                $this->denegar($mensaje);
+            }
+
+            return $q->whereRaw('1=0');
         }
 
         if ($alcance->esGlobal()) {
@@ -510,65 +505,12 @@ final class AlcanceService
     }
 
     /**
-     * Alcance del listado de usuarios cuando el actor no se puede representar
-     * con raíces efectivas: se resuelve por rol contra el operador del actor.
-     */
-    public function applyToUsuariosLegacy(Builder $q, User $actor, string $mensaje): Builder
-    {
-        $rol = $this->primerRol($actor, self::ENTIDADES);
-
-        if ($rol === null) {
-            $this->denegar($mensaje);
-        }
-
-        if ($rol === 'super_master') {
-            return $this->aplicarUsuariosDeSuper($q, $actor);
-        }
-
-        if ($rol === 'master') {
-            return $this->aplicarUsuariosDeMaster($q, $actor);
-        }
-
-        if ($rol === 'banca') {
-            $bancaId = $this->ambito($actor)->bancaId();
-
-            if ($bancaId === null) {
-                $this->denegar(self::MENSAJE_SIN_BANCA);
-            }
-
-            return $this->aplicarUsuariosDeBanca($q, $actor, $bancaId);
-        }
-
-        if ($rol === 'grupo') {
-            $grupoId = $this->ambito($actor)->grupoId();
-
-            if ($grupoId === null) {
-                $this->denegar(self::MENSAJE_SIN_GRUPO);
-            }
-
-            return $this->aplicarUsuariosDeGrupo($q, $actor, $grupoId);
-        }
-
-        if ($rol === 'agencia') {
-            $agenciaId = $this->ambito($actor)->agenciaId();
-
-            if ($agenciaId === null) {
-                $this->denegar(self::MENSAJE_SIN_AGENCIA);
-            }
-
-            return $this->aplicarUsuariosDeAgencia($q, $actor, $agenciaId);
-        }
-
-        // taquilla: solo se ve a sí misma
-        return $q->where('id', $actor->id);
-    }
-
-    /**
      * ¿El usuario target cuelga del subárbol del actor según la política pura?
      *
      * Devuelve null cuando el target no se puede representar como nodo (cadena
      * incompleta, por ejemplo una banca sin master) o el actor no se puede
-     * resolver. En ese caso el caller usa el fallback legacy del strangler.
+     * resolver. Sin nodo del actor o del target no hay subárbol que valga:
+     * el caller deniega (fail-closed).
      */
     public function usuarioEnSubarbol(User $actor, User $target): ?bool
     {
@@ -591,7 +533,7 @@ final class AlcanceService
      * Visibilidad de un recurso de negocio según la política pura.
      *
      * Devuelve null cuando el recurso o el actor no se pueden representar como
-     * nodo; el caller usa el fallback legacy del strangler.
+     * nodo; sin representación el recurso no es visible (fail-closed).
      */
     private function visibilidadDeEntidad(User $actor, Model $modelo): ?bool
     {
@@ -631,8 +573,8 @@ final class AlcanceService
      * Decisión de creación/asignación de un rol bajo el padre efectivo.
      *
      * Devuelve null cuando el actor no tiene raíces efectivas (sin operador
-     * activo) o su rol no se puede resolver; el caller usa el fallback legacy
-     * del strangler.
+     * activo) o su rol no se puede resolver; sin actor puro no hay decisión
+     * de creación posible y el caller deniega (fail-closed).
      */
     public function puedeCrear(User $actor, Rol $rol, NodoJerarquico $padre): ?bool
     {
@@ -881,16 +823,16 @@ final class AlcanceService
             return $this->gestionDeSistema($actor, $entidad, $modelo);
         }
 
+        // Matriz vigente: el rol taquilla no gestiona entidades, ni siquiera
+        // la suya; opera y consulta lo suyo por los caminos de operación.
+        if ($entidad === 'taquilla' && $this->primerRol($actor, self::ENTIDADES) === 'taquilla') {
+            return false;
+        }
+
         return match ($entidad) {
             'super_master', 'master' => $this->puedeGestionarEntidadPura($actor, $modelo) ?? false,
-            'banca' => $this->puedeGestionarEntidadPura($actor, $modelo)
-                ?? $this->puedeGestionarBanca($actor, $modelo),
-            'grupo' => $this->puedeGestionarEntidadPura($actor, $modelo)
-                ?? $this->puedeGestionarGrupo($actor, $modelo),
-            'agencia' => $this->puedeGestionarEntidadPura($actor, $modelo)
-                ?? $this->puedeGestionarAgencia($actor, $modelo),
-            'taquilla' => $this->puedeGestionarTaquilla($actor, $modelo),
-            'limite' => $this->puedeGestionarLimite($actor, $modelo),
+            'banca', 'grupo', 'agencia', 'taquilla' => $this->puedeGestionarEntidadPura($actor, $modelo) ?? false,
+            'limite' => $this->puedeGestionarRecursoPuro($actor, $modelo) ?? false,
             'apuesta' => $this->apuestaVisible($actor, $modelo),
             'ticket' => $this->ticketVisible($actor, $modelo),
             'cierre' => $this->cierreVisible($actor, $modelo),
@@ -898,81 +840,21 @@ final class AlcanceService
         };
     }
 
-    /** ¿El actor puede operar (cerrar caja de) la taquilla indicada? (`CIERRE_ITEM`, agencia→grupo). */
     public function puedeOperarTaquilla(User $actor, Taquilla $taquilla): bool
     {
-        $rol = $this->primerRol($actor, self::CIERRE_ITEM);
-
-        // La agencia conserva la variante agencia→grupo para operar taquillas
-        // de su mismo grupo, que no se deduce del subárbol de la agencia.
-        if ($rol === 'agencia') {
-            return $this->puedeOperarTaquillaLegacy($actor, $taquilla);
-        }
-
         $nodo = $this->resolverNodo->paraEntidad($taquilla);
 
-        if ($nodo !== null) {
-            $actorModel = $this->actorPuro($actor);
-
-            if ($actorModel !== null) {
-                return $this->politica->puedeOperar($actorModel, $nodo)->esPermitido();
-            }
+        if ($nodo === null) {
+            return false;
         }
 
-        return $this->puedeOperarTaquillaLegacy($actor, $taquilla);
-    }
+        $actorModel = $this->actorPuro($actor);
 
-    /**
-     * Fallback legacy de operación de taquilla.
-     */
-    private function puedeOperarTaquillaLegacy(User $actor, Taquilla $taquilla): bool
-    {
-        $rol = $this->primerRol($actor, self::CIERRE_ITEM);
-
-        if ($rol === 'taquilla') {
-            return $this->ambito($actor)->taquillaId() !== null
-                && (int) $this->ambito($actor)->taquillaId() === (int) $taquilla->id;
+        if ($actorModel === null) {
+            return false;
         }
 
-        if ($rol === 'super_master') {
-            $superId = $this->superId($actor);
-
-            return $superId !== null
-                && (int) $taquilla->grupo?->banca?->master?->super_master_id === $superId;
-        }
-
-        $bancaId = $taquilla->grupo?->banca_id;
-
-        if ($rol === 'master') {
-            return $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId);
-        }
-
-        if ($rol === 'agencia') {
-            if ($this->ambito($actor)->agenciaId() === null) {
-                return false;
-            }
-
-            if ((int) $this->ambito($actor)->agenciaId() === (int) $taquilla->agencia_id) {
-                return true;
-            }
-
-            return $taquilla->grupo?->agencias()
-                ->where('id', $this->ambito($actor)->agenciaId())
-                ->exists() ?? false;
-        }
-
-        if ($rol === 'banca') {
-            return $this->ambito($actor)->bancaId() !== null
-                && $bancaId !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $bancaId;
-        }
-
-        if ($rol === 'grupo') {
-            return $this->ambito($actor)->grupoId() !== null
-                && (int) $this->ambito($actor)->grupoId() === (int) $taquilla->grupo_id;
-        }
-
-        return false;
+        return $this->politica->puedeOperar($actorModel, $nodo)->esPermitido();
     }
 
     /**
@@ -1765,85 +1647,7 @@ final class AlcanceService
             return false;
         }
 
-        $rol = $this->primerRol($actor, self::LIMITES);
-
-        if ($rol === null) {
-            return false;
-        }
-
-        // Agencia y grupo conservan la regla de herencia legacy: la agencia ve
-        // el límite de su grupo o de su banca; el grupo solo el de su grupo.
-        if (in_array($rol, ['agencia', 'grupo'], true)) {
-            return $this->limiteVisibleLegacy($actor, $modelo);
-        }
-
-        return $this->visibilidadDeRecurso($actor, $modelo)
-            ?? $this->limiteVisibleLegacy($actor, $modelo);
-    }
-
-    private function limiteVisibleLegacy(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof JuegoLimite) {
-            return false;
-        }
-
-        $rol = $this->primerRol($actor, self::LIMITES);
-
-        if ($rol === 'super_master') {
-            $superId = $this->superId($actor);
-
-            return $superId !== null
-                && (int) $modelo->super_master_id === $superId;
-        }
-
-        if ($rol === 'master') {
-            if ($modelo->entidad_tipo === 'master') {
-                return $actor->master_entity_id !== null
-                    && (int) $modelo->entidad_id === (int) $actor->master_entity_id;
-            }
-
-            return $modelo->banca_id !== null
-                && $actor->masterCanAccessBanca((int) $modelo->banca_id);
-        }
-
-        if ($rol === 'banca') {
-            return $this->ambito($actor)->bancaId() !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $modelo->banca_id;
-        }
-
-        if ($rol === 'agencia') {
-            if ($this->ambito($actor)->agenciaId() === null) {
-                return false;
-            }
-
-            if ($modelo->entidad_tipo === 'agencia') {
-                return (int) $modelo->entidad_id === (int) $this->ambito($actor)->agenciaId();
-            }
-
-            if ($modelo->taquilla_id !== null) {
-                return Taquilla::whereKey($modelo->taquilla_id)
-                    ->where('agencia_id', $this->ambito($actor)->agenciaId())
-                    ->exists();
-            }
-
-            if ($modelo->entidad_tipo === 'grupo') {
-                return (int) $modelo->entidad_id === (int) $this->ambito($actor)->grupoId();
-            }
-
-            if ($modelo->entidad_tipo === 'banca') {
-                return $this->ambito($actor)->bancaId() !== null
-                    && (int) $modelo->entidad_id === (int) $this->ambito($actor)->bancaId();
-            }
-
-            return false;
-        }
-
-        if ($rol === 'grupo') {
-            return $this->ambito($actor)->grupoId() !== null
-                && (int) $this->ambito($actor)->grupoId() === (int) $modelo->grupo_id;
-        }
-
-        return false;
+        return $this->visibilidadDeRecurso($actor, $modelo) ?? false;
     }
 
     private function apuestaVisible(User $actor, Model $modelo): bool
@@ -1853,60 +1657,7 @@ final class AlcanceService
         }
 
         return $this->visibilidadDeRecurso($actor, $modelo)
-            ?? $this->apuestaVisibleLegacy($actor, $modelo);
-    }
-
-    private function apuestaVisibleLegacy(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof Apuesta) {
-            return false;
-        }
-
-        $rol = $this->primerRol($actor, self::POLICY);
-
-        if ($rol === 'super_master') {
-            $superId = $this->superId($actor);
-
-            return $superId !== null
-                && (int) $modelo->taquilla?->grupo?->banca?->master?->super_master_id === $superId;
-        }
-
-        $taquilla = $modelo->taquilla;
-
-        if (! $taquilla) {
-            return false;
-        }
-
-        if ($rol === 'taquilla') {
-            return $modelo->taquilla_id === $this->ambito($actor)->taquillaId();
-        }
-
-        if ($rol === 'agencia') {
-            return $this->ambito($actor)->agenciaId() !== null
-                && $taquilla->agencia_id === $this->ambito($actor)->agenciaId();
-        }
-
-        if ($rol === 'grupo') {
-            return $this->ambito($actor)->grupoId() !== null
-                && $taquilla->grupo_id === $this->ambito($actor)->grupoId();
-        }
-
-        $bancaId = $taquilla->grupo?->banca_id;
-
-        if ($bancaId === null) {
-            return false;
-        }
-
-        if ($rol === 'banca') {
-            return $this->ambito($actor)->bancaId() !== null
-                && (int) $bancaId === (int) $this->ambito($actor)->bancaId();
-        }
-
-        if ($rol === 'master') {
-            return $actor->masterCanAccessBanca((int) $bancaId);
-        }
-
-        return false;
+            ?? false;
     }
 
     private function ticketVisible(User $actor, Model $modelo): bool
@@ -1923,56 +1674,7 @@ final class AlcanceService
         }
 
         return $this->visibilidadDeRecurso($actor, $modelo)
-            ?? $this->ticketVisibleLegacy($actor, $modelo);
-    }
-
-    private function ticketVisibleLegacy(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof Ticket) {
-            return false;
-        }
-
-        $rol = $this->primerRol($actor, self::TICKETS);
-
-        if ($rol === null) {
-            return false;
-        }
-
-        if ($rol === 'super_master') {
-            $superId = $this->superId($actor);
-
-            return $superId !== null
-                && (int) $modelo->taquilla?->grupo?->banca?->master?->super_master_id === $superId;
-        }
-
-        $taquilla = $modelo->taquilla;
-
-        if ($rol === 'taquilla') {
-            return $modelo->taquilla_id === $this->ambito($actor)->taquillaId();
-        }
-
-        if (! $taquilla) {
-            return false;
-        }
-
-        if ($rol === 'agencia') {
-            return $this->ambito($actor)->agenciaId() !== null
-                && (int) $taquilla->agencia_id === (int) $this->ambito($actor)->agenciaId();
-        }
-
-        if ($rol === 'grupo') {
-            return $this->ambito($actor)->grupoId() !== null
-                && $taquilla->grupo_id === $this->ambito($actor)->grupoId();
-        }
-
-        if ($rol === 'banca') {
-            return $this->ambito($actor)->bancaId() !== null
-                && (int) $taquilla->grupo?->banca_id === (int) $this->ambito($actor)->bancaId();
-        }
-
-        $bancaId = $taquilla->grupo?->banca_id;
-
-        return $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId);
+            ?? false;
     }
 
     private function cierreVisible(User $actor, Model $modelo): bool
@@ -1982,222 +1684,12 @@ final class AlcanceService
         }
 
         return $this->visibilidadDeRecurso($actor, $modelo)
-            ?? $this->cierreVisibleLegacy($actor, $modelo);
-    }
-
-    private function cierreVisibleLegacy(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof CierreCaja) {
-            return false;
-        }
-
-        $rol = $this->primerRol($actor, self::ENTIDADES);
-
-        if ($rol === 'super_master') {
-            $superId = $this->superId($actor);
-
-            return $superId !== null
-                && (int) $modelo->taquilla?->grupo?->banca?->master?->super_master_id === $superId;
-        }
-
-        $taquilla = $modelo->taquilla;
-
-        if (! $taquilla) {
-            return false;
-        }
-
-        $bancaId = $taquilla->grupo?->banca_id;
-
-        if ($rol === 'master') {
-            return $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId);
-        }
-
-        if ($rol === 'banca') {
-            return $this->ambito($actor)->bancaId() !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $bancaId;
-        }
-
-        if ($rol === 'grupo') {
-            return $this->ambito($actor)->grupoId() !== null
-                && (int) $this->ambito($actor)->grupoId() === (int) $taquilla->grupo_id;
-        }
-
-        if ($rol === 'agencia') {
-            return $this->ambito($actor)->agenciaId() !== null
-                && (int) $this->ambito($actor)->agenciaId() === (int) $taquilla->agencia_id;
-        }
-
-        if ($rol === 'taquilla') {
-            return $this->ambito($actor)->taquillaId() !== null
-                && (int) $this->ambito($actor)->taquillaId() === (int) $modelo->taquilla_id;
-        }
-
-        return false;
+            ?? false;
     }
 
     // -----------------------------------------------------------------
     // Gestión por entidad
     // -----------------------------------------------------------------
-
-    private function puedeGestionarBanca(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof Banca) {
-            return false;
-        }
-
-        if ($actor->hasRole('super_master')) {
-            $superId = $this->superId($actor);
-
-            return $superId !== null
-                && (int) $modelo->master?->super_master_id === $superId;
-        }
-
-        // La banca sin operador conserva la autogestión de su propia ficha
-        // mientras dure el strangler (F4 crea el operador al alta).
-        if ($actor->hasRole('banca')) {
-            return $this->ambito($actor)->bancaId() !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $modelo->id;
-        }
-
-        return $actor->hasRole('master') && $actor->masterCanAccessBanca((int) $modelo->id);
-    }
-
-    private function puedeGestionarGrupo(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof Grupo) {
-            return false;
-        }
-
-        $rol = $this->primerRol($actor, self::ENTIDADES);
-        $superId = $this->superId($actor);
-
-        return match ($rol) {
-            'super_master' => $superId !== null
-                && (int) $modelo->banca?->master?->super_master_id === $superId,
-            'master' => $modelo->banca_id !== null
-                && $actor->masterCanAccessBanca((int) $modelo->banca_id),
-            'banca' => $this->ambito($actor)->bancaId() !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $modelo->banca_id,
-            'grupo' => $this->ambito($actor)->grupoId() !== null
-                && (int) $this->ambito($actor)->grupoId() === (int) $modelo->id,
-            default => false,
-        };
-    }
-
-    private function puedeGestionarAgencia(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof Agencia) {
-            return false;
-        }
-
-        $rol = $this->primerRol($actor, self::ENTIDADES);
-        $bancaId = $modelo->grupo?->banca_id;
-        $superId = $this->superId($actor);
-
-        return match ($rol) {
-            'super_master' => $superId !== null
-                && (int) $modelo->grupo?->banca?->master?->super_master_id === $superId,
-            'master' => $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId),
-            'banca' => $this->ambito($actor)->bancaId() !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $bancaId,
-            'grupo' => $this->ambito($actor)->grupoId() !== null
-                && (int) $this->ambito($actor)->grupoId() === (int) $modelo->grupo_id,
-            'agencia' => $this->ambito($actor)->agenciaId() !== null
-                && (int) $this->ambito($actor)->agenciaId() === (int) $modelo->id,
-            default => false,
-        };
-    }
-
-    private function puedeGestionarTaquilla(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof Taquilla) {
-            return false;
-        }
-
-        $rol = $this->primerRol($actor, self::ENTIDADES);
-        $bancaId = $modelo->grupo?->banca_id;
-
-        if ($rol === 'super_master') {
-            $superId = $this->superId($actor);
-
-            return $superId !== null
-                && (int) $modelo->grupo?->banca?->master?->super_master_id === $superId;
-        }
-
-        if ($rol === 'master') {
-            return $bancaId !== null && $actor->masterCanAccessBanca((int) $bancaId);
-        }
-
-        if ($rol === 'banca') {
-            return $this->ambito($actor)->bancaId() !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $bancaId;
-        }
-
-        if ($rol === 'grupo') {
-            return $this->ambito($actor)->grupoId() !== null
-                && (int) $this->ambito($actor)->grupoId() === (int) $modelo->grupo_id;
-        }
-
-        if ($rol === 'agencia') {
-            if ($this->ambito($actor)->agenciaId() === null) {
-                return false;
-            }
-
-            // Gestión: solo la agencia dueña de la taquilla. La variante
-            // agencia→grupo queda reservada a `puedeOperarTaquilla` (lectura/
-            // operación); usarla para escribir ampliaría el alcance de #84.
-            return (int) $this->ambito($actor)->agenciaId() === (int) $modelo->agencia_id;
-        }
-
-        return false;
-    }
-
-    private function puedeGestionarLimite(User $actor, Model $modelo): bool
-    {
-        if (! $modelo instanceof JuegoLimite) {
-            return false;
-        }
-
-        $rol = $this->primerRol($actor, self::LIMITES);
-
-        if ($rol === 'super_master') {
-            $superId = $this->superId($actor);
-
-            return $superId !== null
-                && (int) $modelo->super_master_id === $superId;
-        }
-
-        if ($rol === 'master') {
-            if ($modelo->entidad_tipo === 'master') {
-                return $actor->master_entity_id !== null
-                    && (int) $modelo->entidad_id === (int) $actor->master_entity_id;
-            }
-
-            return $modelo->banca_id !== null
-                && $actor->masterCanAccessBanca((int) $modelo->banca_id);
-        }
-
-        if ($rol === 'banca') {
-            return $this->ambito($actor)->bancaId() !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $modelo->banca_id;
-        }
-
-        if ($rol === 'grupo') {
-            return $this->ambito($actor)->bancaId() !== null
-                && $this->ambito($actor)->grupoId() !== null
-                && (int) $this->ambito($actor)->bancaId() === (int) $modelo->banca_id
-                && (int) $this->ambito($actor)->grupoId() === (int) $modelo->grupo_id;
-        }
-
-        if ($rol === 'agencia') {
-            return $this->ambito($actor)->agenciaId() !== null
-                && in_array($modelo->entidad_tipo, ['agencia', 'taquilla'], true)
-                && $modelo->agencia_id !== null
-                && (int) $modelo->agencia_id === (int) $this->ambito($actor)->agenciaId();
-        }
-
-        return false;
-    }
 
     // -----------------------------------------------------------------
     // Helpers
