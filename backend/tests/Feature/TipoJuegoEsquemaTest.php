@@ -59,7 +59,8 @@ final class TipoJuegoEsquemaTest extends TestCase
 
         $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_tiempo' => 10,
             ])
@@ -76,7 +77,8 @@ final class TipoJuegoEsquemaTest extends TestCase
 
         $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 100,
             ])
@@ -123,8 +125,8 @@ final class TipoJuegoEsquemaTest extends TestCase
         // El cuerpo apunta a `$otro` (más permisivo) mientras la ruta es `$juego`.
         $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $grupo->id,
                 'moneda' => 'bs',
                 'juego_id' => $otro->id,
                 'limite_maximo' => 500,
@@ -148,7 +150,8 @@ final class TipoJuegoEsquemaTest extends TestCase
 
         $this->actingAs($this->superUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'campo_nuevo' => 1,
             ])

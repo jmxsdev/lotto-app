@@ -7,7 +7,7 @@ namespace Lotto\Kernel\Auditoria\Domain;
  *
  * Contrato mínimo: el sobre solo necesita el valor persistido en `actor_type`.
  */
-interface TipoActor
+interface TipoActorAuditoria
 {
     public function valor(): string;
 }

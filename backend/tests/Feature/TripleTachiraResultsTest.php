@@ -50,13 +50,13 @@ class TripleTachiraResultsTest extends TestCase
         // aproximación 10x explícitos. D-06: Par Millonario 200.000x con
         // `solo_a_b` en 0. La informativa (resultadosvenezuela.com) declara
         // 600/60/6.000 — desajuste H9 documentado.
-        $this->assertEquals(500, $juego->config['premio_multiplo']);
-        $this->assertArrayNotHasKey('cola', $juego->config['modalidades']);
-        $this->assertEquals(500, $juego->config['modalidades']['terminal_zodiacal']);
-        $this->assertEquals(5000, $juego->config['modalidades']['zodiacal']);
-        $this->assertEquals(10, $juego->config['modalidades']['aproximacion']);
-        $this->assertEquals(200000, $juego->config['modalidades']['triple_a_b']);
-        $this->assertEquals(0, $juego->config['modalidades']['triple_a_o_b']);
+        $this->assertEquals(500, $juego->config['premios']['base']);
+        $this->assertArrayNotHasKey('terminal', $juego->config['premios']['modalidades']);
+        $this->assertEquals(500, $juego->config['premios']['modalidades']['signo_terminal']);
+        $this->assertEquals(5000, $juego->config['premios']['modalidades']['signo_triple']);
+        $this->assertEquals(10, $juego->config['premios']['modalidades']['aproximacion']);
+        $this->assertEquals(200000, $juego->config['premios']['modalidades']['triple_a_b']);
+        $this->assertEquals(0, $juego->config['premios']['modalidades']['solo_a_b']);
     }
 
     public function test_seeder_registra_limite_default_y_plugin(): void

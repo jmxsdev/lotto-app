@@ -7,7 +7,6 @@ use App\Models\Juego;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -108,7 +107,7 @@ class JuegoPremiosApiTest extends TestCase
         );
     }
 
-    public function test_put_premios_reemplaza_atomicamente_y_sincroniza_espejos(): void
+    public function test_put_premios_reemplaza_atomicamente_sin_espejos(): void
     {
         $juego = $this->juego('triple-zulia');
 
@@ -133,11 +132,10 @@ class JuegoPremiosApiTest extends TestCase
             $response->json('config.premios')
         );
 
-        // Espejos legacy sincronizados (D2): premio_multiplo = base,
-        // modalidades con claves históricas y comodines en espejo.
-        $this->assertSame(600, $response->json('config.premio_multiplo'));
-        $this->assertSame(['cola' => 60, 'zodiacal' => 6000], $response->json('config.modalidades'));
-        $this->assertEqualsCanonicalizing($payload['comodines'], $response->json('config.comodines'));
+        // Sin espejos: la config solo lleva el bloque canónico.
+        $this->assertNull($response->json('config.premio_multiplo'));
+        $this->assertNull($response->json('config.modalidades'));
+        $this->assertNull($response->json('config.comodines'));
 
         // Persistido en BD (config cast array).
         $this->assertEqualsCanonicalizing(
@@ -257,13 +255,13 @@ class JuegoPremiosApiTest extends TestCase
         $response->assertStatus(200);
         $this->assertSame(['signo_terminal' => 600], $response->json('config.premios.modalidades'));
 
-        // Espejo legacy: signo_terminal → terminal_zodiacal.
-        $this->assertSame(['terminal_zodiacal' => 600], $response->json('config.modalidades'));
+        // Sin espejo: la clave canónica vive solo en premios.modalidades.
+        $this->assertNull($response->json('config.modalidades'));
     }
 
     public function test_put_premios_merge_preserva_scraper_y_modalidades_permitidas(): void
     {
-        // Merge de alto nivel: solo se toca `premios` y sus espejos.
+        // Merge de alto nivel: solo se toca `premios`.
         $juego = $this->juego('triple-zulia');
         $config = $juego->config;
         $config['scraper'] = ['product_id' => '42'];
@@ -307,15 +305,14 @@ class JuegoPremiosApiTest extends TestCase
     }
 
     // ==================================================
-    // S1b — Integración end-to-end (espejos vía GET,
+    // S1b — Integración end-to-end (reflejo vía GET,
     // auditoría expuesta y reflejo en /reglas)
     // ==================================================
 
-    public function test_put_premios_espejos_reflejados_en_get_juego(): void
+    public function test_put_premios_reflejados_en_get_juego_sin_espejos(): void
     {
-        // S1b: tras el PUT, GET /juegos/{id} refleja premios canónicos Y los
-        // espejos legacy sincronizados (premio_multiplo=base, modalidades
-        // espejo, comodines) — el contrato que consume el panel.
+        // S1b: tras el PUT, GET /juegos/{id} refleja solo los premios
+        // canónicos — sin espejos legacy en la config.
         $juego = $this->juego('triple-zulia');
 
         $payload = [
@@ -338,13 +335,9 @@ class JuegoPremiosApiTest extends TestCase
             $payload + ['posicion_triples' => ['a', 'b', 'c']],
             $response->json('config.premios')
         );
-        $this->assertSame(700, $response->json('config.premio_multiplo'));
-        $this->assertEqualsCanonicalizing(
-            ['cola' => 70, 'zodiacal' => 7000],
-            $response->json('config.modalidades'),
-            'El espejo legacy de modalidades debe reflejarse en GET /juegos/{id}.'
-        );
-        $this->assertEqualsCanonicalizing($payload['comodines'], $response->json('config.comodines'));
+        $this->assertNull($response->json('config.premio_multiplo'));
+        $this->assertNull($response->json('config.modalidades'));
+        $this->assertNull($response->json('config.comodines'));
     }
 
     public function test_put_premios_reflejados_en_reglas(): void
@@ -371,38 +364,17 @@ class JuegoPremiosApiTest extends TestCase
         $this->assertSame(700, $response->json('premios.base'));
     }
 
-    public function test_get_juego_expone_auditoria_legacy_historica(): void
+    public function test_get_juego_ya_no_expone_auditoria_legacy(): void
     {
-        // WU-12a: la app ya no escribe en `juego_auditoria`; show() sigue
-        // exponiendo la historia legacy con la relación user para consulta.
+        // La tabla `juego_auditoria` salió del sistema: show() ya no expone
+        // la relación `auditoria` (la historia vive en `audit_events`).
         $user = $this->superUser();
         $juego = $this->juego('triple-zulia');
-        $cambios = [
-            'before' => ['base' => 500],
-            'after' => ['base' => 700],
-        ];
-
-        DB::table('juego_auditoria')->insert([
-            'juego_id' => $juego->id,
-            'user_id' => $user->id,
-            'accion' => 'premios',
-            'cambios' => json_encode($cambios),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
 
         $response = $this->actingAs($user, 'sanctum')
             ->getJson("/api/v1/juegos/{$juego->id}");
 
         $response->assertStatus(200);
-
-        $entradas = collect($response->json('auditoria'))->where('accion', 'premios')->values();
-        $this->assertCount(1, $entradas, 'La auditoría legacy histórica debe exponerse en show().');
-
-        $entrada = $entradas->first();
-        $this->assertSame($user->id, $entrada['user_id']);
-        $this->assertEqualsCanonicalizing($cambios['before'], $entrada['cambios']['before']);
-        $this->assertEqualsCanonicalizing($cambios['after'], $entrada['cambios']['after']);
-        $this->assertSame($user->email, $entrada['user']['email'] ?? null, 'El usuario editor viaja en la relación user.');
+        $this->assertArrayNotHasKey('auditoria', $response->json());
     }
 }

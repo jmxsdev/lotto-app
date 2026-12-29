@@ -6,7 +6,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Lotto\Kernel\Auditoria\Domain\AccionAuditoria;
 use Lotto\Kernel\Auditoria\Domain\ActorAuditoria;
-use Lotto\Kernel\Auditoria\Domain\Alcance;
+use Lotto\Kernel\Auditoria\Domain\AlcanceEventoAuditoria;
 use Lotto\Kernel\Auditoria\Domain\Excepcion\CodigoMotivoDesconocido;
 use Lotto\Kernel\Auditoria\Domain\SobreEventoAuditoria;
 use PHPUnit\Framework\TestCase;
@@ -104,7 +104,7 @@ final class SobreEventoAuditoriaTest extends TestCase
             actorRoles: ['master'],
             entityType: 'banca',
             entityId: 9,
-            scope: new Alcance(bancaId: 9, grupoId: 2),
+            scope: new AlcanceEventoAuditoria(bancaId: 9, grupoId: 2),
             before: ['name' => 'Anterior'],
             after: ['name' => 'Nueva'],
             context: ['route' => 'api/v1/bancas/9'],
@@ -175,9 +175,9 @@ final class SobreEventoAuditoriaTest extends TestCase
 
     public function test_el_alcance_fusiona_conservando_los_valores_no_nulos(): void
     {
-        $base = new Alcance(bancaId: 1, agenciaId: 3);
+        $base = new AlcanceEventoAuditoria(bancaId: 1, agenciaId: 3);
 
-        $fusionado = $base->fusionar(new Alcance(grupoId: 2, taquillaId: 4));
+        $fusionado = $base->fusionar(new AlcanceEventoAuditoria(grupoId: 2, taquillaId: 4));
 
         $this->assertSame([
             'banca_id' => 1,
@@ -186,13 +186,13 @@ final class SobreEventoAuditoriaTest extends TestCase
             'taquilla_id' => 4,
         ], $fusionado->aArray());
         $this->assertFalse($fusionado->estaVacio());
-        $this->assertTrue((new Alcance)->estaVacio());
+        $this->assertTrue((new AlcanceEventoAuditoria)->estaVacio());
 
         $this->assertSame(1, $base->bancaId);
         $this->assertNull($base->grupoId);
 
-        $this->assertSame(9, (new Alcance(bancaId: 1, grupoId: 2))
-            ->fusionar(new Alcance(bancaId: 9, grupoId: null))
+        $this->assertSame(9, (new AlcanceEventoAuditoria(bancaId: 1, grupoId: 2))
+            ->fusionar(new AlcanceEventoAuditoria(bancaId: 9, grupoId: null))
             ->bancaId);
     }
 }

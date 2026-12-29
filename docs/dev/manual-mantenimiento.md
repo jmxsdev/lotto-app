@@ -107,7 +107,6 @@ El contenedor **Horizon** se salta este bloque completo (condición `RUN_HORIZON
 | Caso | Comando | Nota |
 |---|---|---|
 | Verificar el estado de la BD | `php artisan migrate:status` (dentro del contenedor API) | Único chequeo pasivo recomendado tras cada deploy con migraciones. |
-| Backfills de datos | `php artisan agencias:backfill --force` | Es un **comando de consola**, no una migración. En producción exige `--force` (`backend/app/Console/Commands/AgenciasBackfill.php:22-26`). Primer paso recomendado: `--dry-run` para ver qué haría sin escribir. |
 | Tasa BCV manual | `php artisan scrape:exchange-rate` | Scraping síncrono del BCV (`backend/app/Console/Commands/ScrapeExchangeRate.php`). Es **idempotente**: si la tasa parseada iguala la tasa activa (comparada a 4 decimales), NO inserta fila nueva y conserva la fila activa (ver §8.3). |
 | Cambio de BD sin redeploy (caso excepcional) | `docker compose --env-file .env.production -f docker-compose.prod.yml exec api php artisan migrate --force` | Es el mismo comando que corre el entrypoint (`entrypoint.sh:46`). Úsalo solo si realmente no puedes esperar al deploy; el código que la migración acompaña llegará con el siguiente `up -d`. |
 
@@ -129,7 +128,7 @@ Secuencia de fallo (`ci-cd.yml:119-137`):
 - [ ] Sin operaciones destructivas (drop/rename/cambio de tipo) sin un plan documentado en la descripción del PR.
 - [ ] Tests en verde contra PostgreSQL: `composer test` local (con `DB_APP_PASSWORD`, `DB_MIGRATIONS_PASSWORD` y `DB_RETENTION_PASSWORD` exportadas) o, mejor, dejar que el job `tests` del CI los corra (`ci-cd.yml` usa PostgreSQL 16 como service).
 - [ ] El código que usa el nuevo esquema va en el mismo merge (para que `migrate` + código deployen juntos).
-- [ ] Si el cambio requiere backfill de datos, va como comando de consola (`agencias:backfill` es el patrón a seguir: idempotente, con `--dry-run` y `--force`), no dentro de la migración.
+- [ ] Si el cambio requiere backfill de datos, va como comando de consola idempotente (con `--dry-run` y `--force`), no dentro de la migración.
 
 ### 3.6 Checklist — después del deploy con migraciones
 
@@ -349,7 +348,7 @@ Jerarquía: **banca → grupo → agencia → taquilla**, creada de arriba hacia
 | `POST /api/v1/taquillas` (+ toggle) | `super_master`, `master`, `banca`, `grupo`, `agencia` |
 | `POST /api/v1/users` | todos los roles (el alcance jerárquico lo limita el controlador; `destroy` restringido a `super_master|master`) |
 
-Orden recomendado de alta: banca → grupo → agencia → taquilla → usuario (rol) → entregar `activation_code` a la taquilla (§5). Si heredas datos antiguos sin agencias por grupo, usa el backfill: `php artisan agencias:backfill --dry-run` y luego `--force` (§3.3).
+Orden recomendado de alta: banca → grupo → agencia → taquilla → usuario (rol) → entregar `activation_code` a la taquilla (§5). Toda taquilla exige agencia desde el alta (el backfill histórico que asignaba locales fue retirado).
 
 ### 8.2 Revisar errores
 
@@ -369,7 +368,7 @@ Orden recomendado de alta: banca → grupo → agencia → taquilla → usuario 
 
 1. **Log primero**: `docker logs lotto_api_prod --tail 200` (prod) o `tail -f backend/storage/logs/laravel.log` (local). El stack trace dice la capa exacta.
 2. **Estado de migraciones**: `php artisan migrate:status` — una migración `Pending` con código que ya la asume produce 500 en producción (y contradiría §3: revisa por qué el deploy no la aplicó).
-3. **Filas soft-deleted**: muchas entidades usan soft deletes (el patrón `withTrashed` aparece, p. ej., en `AgenciasBackfill.php:169`). Con `php artisan tinker` revisa la entidad implicada:
+3. **Filas soft-deleted**: muchas entidades usan soft deletes (el patrón `withTrashed` está extendido en los modelos). Con `php artisan tinker` revisa la entidad implicada:
    ```php
    $x = \App\Models\Agencia::withTrashed()->find($id);
    $x->trashed(); // true = está eliminada lógicamente
@@ -415,7 +414,6 @@ Detalle operativo, migración `origen`/`dia_cierre` y camino de rollback:
 | Rutas públicas/autenticadas, throttles, releases | `backend/routes/api.php` |
 | Throttle `releases-download` (10/min) | `backend/app/Providers/AppServiceProvider.php:29-30` |
 | `releases:publish` (SHA-256, fila única D3) | `backend/app/Console/Commands/ReleasePublishCommand.php` |
-| `agencias:backfill` (`--force` prod, `--dry-run`) | `backend/app/Console/Commands/AgenciasBackfill.php` |
 | Disco `releases` → `storage/app/releases` | `backend/config/filesystems.php:50-55` |
 | Contrato `api://` del renderer y proxy (problema doble `/api`) | `taquilla/electron/main/main.cjs:119-175`, `taquilla/src/pages/index.astro:72`, `taquilla/src/pages/activacion.astro:4` |
 | Config de build / artifactName / duplicado `directories` | `taquilla/package.json` |

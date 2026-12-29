@@ -51,10 +51,10 @@ class TripleZamoranoResultsTest extends TestCase
         // COLA 60×, UÑA 5×, ASTRO (triple+signo) 6.000×, COLA+SIGNO 600× y
         // UÑA+SIGNO 60×. Resuelve H11: la informativa (600/60/6.000/600) era
         // correcta pero sin fuente; ahora verificada con el reglamento.
-        $this->assertEquals(600, $juego->config['premio_multiplo']);
+        $this->assertEquals(600, $juego->config['premios']['base']);
         $this->assertEqualsCanonicalizing(
-            ['cola' => 60, 'uña' => 5, 'zodiacal' => 6000, 'cola_signo' => 600, 'uña_signo' => 60],
-            $juego->config['modalidades']
+            ['terminal' => 60, 'uña' => 5, 'signo_triple' => 6000, 'signo_terminal' => 600, 'signo_uña' => 60],
+            $juego->config['premios']['modalidades']
         );
         $this->assertEquals('1', $juego->config['scraper']['product_id']);
     }

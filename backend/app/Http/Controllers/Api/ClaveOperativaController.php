@@ -9,8 +9,8 @@ use App\Audit\AuditRecorder;
 use App\Audit\AuditScopeResolver;
 use App\Exceptions\ClaveOperativaBloqueadaException;
 use App\Http\Controllers\Controller;
+use App\Services\ArbolEntidadesService;
 use App\Services\ClaveOperativaService;
-use App\Services\ParticipacionService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Lotto\Kernel\ClaveOperativa\Domain\TipoClave;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use RuntimeException;
 
 /**
@@ -32,7 +32,7 @@ final class ClaveOperativaController extends Controller
 {
     public function __construct(
         private readonly ClaveOperativaService $claves,
-        private readonly ParticipacionService $entidades,
+        private readonly ArbolEntidadesService $entidades,
         private readonly AlcanceService $alcance,
         private readonly AuditRecorder $recorder,
         private readonly AuditScopeResolver $scopeResolver,

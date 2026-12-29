@@ -18,7 +18,7 @@ use App\Services\ApuestaService;
 use App\Services\RecontadorContadoresService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Tests\TestCase;
 
 /**

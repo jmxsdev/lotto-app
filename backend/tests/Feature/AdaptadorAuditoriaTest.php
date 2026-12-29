@@ -31,9 +31,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lotto\Kernel\Auditoria\Domain\SobreEventoAuditoria;
-use Lotto\Kernel\Auditoria\Domain\TipoActor;
-use Lotto\KernelLaravel\Auditoria\ConsultorEventosAuditoria;
+use Lotto\Kernel\Auditoria\Domain\TipoActorAuditoria;
 use Lotto\KernelLaravel\Auditoria\GrabadorEventosAuditoria;
+use Lotto\KernelLaravel\Auditoria\VerificadorCadenaAuditoria;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -271,7 +271,7 @@ class AdaptadorAuditoriaTest extends TestCase
 
     public function test_un_tipo_de_actor_desconocido_se_rechaza_sin_dejar_fila(): void
     {
-        $tipoDesconocido = new class implements TipoActor
+        $tipoDesconocido = new class implements TipoActorAuditoria
         {
             public function valor(): string
             {
@@ -351,7 +351,7 @@ class AdaptadorAuditoriaTest extends TestCase
         $this->assertSame($segundo->id, (int) $estado->last_event_id);
         $this->assertSame($segundo->hash, $estado->last_hash);
 
-        $verificacion = $this->consultor()->verificarCadena();
+        $verificacion = $this->verificador()->verificarCadena();
 
         $this->assertTrue($verificacion['hash_chain']);
         $this->assertTrue($verificacion['ok']);
@@ -370,7 +370,7 @@ class AdaptadorAuditoriaTest extends TestCase
         $this->assertNull($evento->hash);
         $this->assertNull($evento->prev_hash);
 
-        $verificacion = $this->consultor()->verificarCadena();
+        $verificacion = $this->verificador()->verificarCadena();
 
         $this->assertFalse($verificacion['hash_chain']);
         $this->assertSame(0, $verificacion['checked']);
@@ -389,7 +389,7 @@ class AdaptadorAuditoriaTest extends TestCase
             ['2026-01-03 12:00:00', 'siembra-3'],
         ]);
 
-        $adaptador = $this->consultor()->verificarCadena();
+        $adaptador = $this->verificador()->verificarCadena();
 
         $this->assertTrue($adaptador['ok']);
         $this->assertSame(3, $adaptador['checked']);
@@ -410,7 +410,7 @@ class AdaptadorAuditoriaTest extends TestCase
             ['2026-01-03 12:00:00', 'siembra-3'],
         ], indiceRoto: 1);
 
-        $adaptador = $this->consultor()->verificarCadena();
+        $adaptador = $this->verificador()->verificarCadena();
 
         $this->assertTrue($adaptador['hash_chain']);
         $this->assertFalse($adaptador['ok']);
@@ -432,7 +432,7 @@ class AdaptadorAuditoriaTest extends TestCase
             ['2026-01-03 12:00:00', 'siembra-3'],
         ]);
 
-        $adaptador = $this->consultor()->verificarCadena('2026-01-02');
+        $adaptador = $this->verificador()->verificarCadena('2026-01-02');
 
         $this->assertTrue($adaptador['ok']);
         $this->assertSame(2, $adaptador['checked']);
@@ -458,12 +458,12 @@ class AdaptadorAuditoriaTest extends TestCase
         $this->registrarEventoDeBanca($bancaAjena->id, '2026-11-05 12:00:00');
         $this->registrarEventoGlobal('2026-11-05 12:00:00');
 
-        $pagina = $this->consultor()->paginar($usuario, []);
+        $pagina = $this->consulta()->page($usuario, []);
 
         $this->assertSame([$reciente->id, $reciente->id - 1], array_column($pagina['data'], 'id'));
         $this->assertNull($pagina['next_cursor']);
 
-        $filtrada = $this->consultor()->consultar($usuario, ['action' => 'banca.updated'])->pluck('id')->all();
+        $filtrada = $this->consulta()->query($usuario, ['action' => 'banca.updated'])->pluck('id')->all();
 
         $this->assertSame([$reciente->id, $reciente->id - 1], $filtrada);
     }
@@ -488,7 +488,7 @@ class AdaptadorAuditoriaTest extends TestCase
         $this->registrarEventoDeBanca($bancaAjena->id, '2026-11-05 12:00:00');
         $global = $this->registrarEventoGlobal('2026-11-06 12:00:00');
 
-        $ids = array_column($this->consultor()->paginar($super, [])['data'], 'id');
+        $ids = array_column($this->consulta()->page($super, [])['data'], 'id');
 
         sort($ids);
 
@@ -532,7 +532,7 @@ class AdaptadorAuditoriaTest extends TestCase
             'prev_hash' => null,
         ]);
 
-        $fila = $this->consultor()->paginar($usuario, [])['data'][0];
+        $fila = $this->consulta()->page($usuario, [])['data'][0];
 
         $this->assertSame(AuditRedactor::REDACTED, $fila['before']['password']);
         $this->assertSame('v***@test.com', $fila['before']['email']);
@@ -547,11 +547,11 @@ class AdaptadorAuditoriaTest extends TestCase
 
         $this->assertSame(
             app(AuditQueryService::class)->toArray($evento->fresh()),
-            $this->consultor()->serializar($evento->fresh()),
+            $this->consulta()->toArray($evento->fresh()),
         );
 
         try {
-            $this->consultor()->paginar($usuario, [], 25, 'no-es-un-cursor');
+            $this->consulta()->page($usuario, [], 25, 'no-es-un-cursor');
             $this->fail('Un cursor corrupto debe rechazarse con 422.');
         } catch (ValidationException $exception) {
             $this->assertSame(422, $exception->status);
@@ -598,9 +598,14 @@ class AdaptadorAuditoriaTest extends TestCase
         return app(GrabadorEventosAuditoria::class);
     }
 
-    private function consultor(): ConsultorEventosAuditoria
+    private function verificador(): VerificadorCadenaAuditoria
     {
-        return app(ConsultorEventosAuditoria::class);
+        return app(VerificadorCadenaAuditoria::class);
+    }
+
+    private function consulta(): AuditQueryService
+    {
+        return app(AuditQueryService::class);
     }
 
     private function contexto(): AuditContext

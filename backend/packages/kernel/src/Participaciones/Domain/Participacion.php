@@ -3,6 +3,7 @@
 namespace Lotto\Kernel\Participaciones\Domain;
 
 use DateTimeImmutable;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
  * Asignación histórica de un padre a un hijo.
@@ -14,6 +15,7 @@ use DateTimeImmutable;
 final readonly class Participacion
 {
     public function __construct(
+        public EntidadRef $padre,
         public EntidadRef $hijo,
         public ?int $juegoId,
         public Porcentaje $porcentaje,

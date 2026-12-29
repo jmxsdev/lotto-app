@@ -23,14 +23,15 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 class ApuestaService
 {
     public function __construct(
         private readonly ContadorVentasService $contadores,
         private readonly ConfiguracionEntidadService $configuracion,
-        private readonly ParticipacionService $jerarquia = new ParticipacionService,
+        private readonly ArbolEntidadesService $jerarquia = new ArbolEntidadesService,
+        private readonly JuegoLimiteService $limites = new JuegoLimiteService,
     ) {}
 
     /**
@@ -75,7 +76,7 @@ class ApuestaService
         // Usar el límite efectivo de la taquilla (herencia jerárquica)
         $limite = $this->getEffectiveLimit($taquillaId, $juegoId, 'bs');
 
-        $costoMinimo = $limite ? $limite->limite_minimo : null;
+        $costoMinimo = $limite['limite_minimo'];
 
         if ($costoMinimo === null) {
             return [
@@ -366,29 +367,16 @@ class ApuestaService
             ->first();
     }
 
-    public function getEffectiveLimit(int $taquillaId, int $juegoId, string $moneda): ?JuegoLimite
+    /**
+     * Límites efectivos de la taquilla por campo (Techo/Piso del kernel de
+     * Configuración): cada campo viene del ancestro más cercano que lo
+     * declara. Es la misma lectura que valida `JuegoLimiteService`.
+     *
+     * @return array{limite_minimo: mixed, limite_maximo: mixed, limite_tiempo: mixed}
+     */
+    public function getEffectiveLimit(int $taquillaId, int $juegoId, string $moneda): array
     {
-        $ref = new EntidadRef('taquilla', $taquillaId);
-
-        if ($this->jerarquia->entidad($ref) === null) {
-            return null;
-        }
-
-        $limite = $this->limiteDe('taquilla', $taquillaId, $juegoId, $moneda);
-
-        if ($limite !== null) {
-            return $limite;
-        }
-
-        foreach ($this->jerarquia->ancestros($ref) as $ancestro) {
-            $limite = $this->limiteDe($ancestro->tipo, $ancestro->id, $juegoId, $moneda);
-
-            if ($limite !== null) {
-                return $limite;
-            }
-        }
-
-        return null;
+        return $this->limites->limitesEfectivos('taquilla', $taquillaId, $juegoId, $moneda);
     }
 
     /**
@@ -489,25 +477,21 @@ class ApuestaService
     }
 
     /**
-     * Validar un monto contra los límites mínimo y máximo de un JuegoLimite.
+     * Validar un monto contra los límites mínimo y máximo efectivos.
      */
-    private function validarContraLimite(?JuegoLimite $limite, float $monto, string $monedaLabel): array
+    private function validarContraLimite(array $limite, float $monto, string $monedaLabel): array
     {
-        if (! $limite) {
-            return ['valid' => true, 'message' => ''];
-        }
-
-        if ($limite->limite_maximo !== null && $monto > $limite->limite_maximo) {
+        if ($limite['limite_maximo'] !== null && $monto > $limite['limite_maximo']) {
             return [
                 'valid' => false,
-                'message' => "El monto excede el límite máximo de {$limite->limite_maximo} {$monedaLabel}.",
+                'message' => "El monto excede el límite máximo de {$limite['limite_maximo']} {$monedaLabel}.",
             ];
         }
 
-        if ($limite->limite_minimo !== null && $monto < $limite->limite_minimo) {
+        if ($limite['limite_minimo'] !== null && $monto < $limite['limite_minimo']) {
             return [
                 'valid' => false,
-                'message' => "El monto está por debajo del límite mínimo de {$limite->limite_minimo} {$monedaLabel}.",
+                'message' => "El monto está por debajo del límite mínimo de {$limite['limite_minimo']} {$monedaLabel}.",
             ];
         }
 

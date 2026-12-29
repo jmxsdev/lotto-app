@@ -108,8 +108,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $grupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 1000,
             ])
@@ -125,9 +125,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
-                'taquilla_id' => $taquilla->id,
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquilla->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 900,
             ])
@@ -150,7 +149,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 5000,
             ])
@@ -179,8 +179,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $grupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 1000,
             ])
@@ -196,9 +196,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
-                'taquilla_id' => $taquilla->id,
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquilla->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 900,
             ])
@@ -219,8 +218,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($this->masterUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$this->juego()->id, [
-                'banca_id' => $this->bancaPropia()->id,
-                'grupo_id' => $otroGrupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $otroGrupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 1234,
             ])
@@ -241,8 +240,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($this->masterUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$this->juego()->id, [
-                'banca_id' => $this->bancaPropia()->id,
-                'taquilla_id' => $taquillaAjena->id,
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquillaAjena->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 1234,
             ])
@@ -268,7 +267,8 @@ class LimitesEscrituraScopeTest extends TestCase
                 'limites' => [
                     [
                         'juego_id' => $juego->id,
-                        'banca_id' => $banca->id,
+                        'entidad_tipo' => 'banca',
+                        'entidad_id' => $banca->id,
                         'moneda' => 'bs',
                         'limite_maximo' => 321,
                     ],
@@ -276,8 +276,8 @@ class LimitesEscrituraScopeTest extends TestCase
                         // Banca propia + grupo ajeno: cadena incoherente que
                         // el helper debe rechazar antes de la transacción.
                         'juego_id' => $juego->id,
-                        'banca_id' => $banca->id,
-                        'grupo_id' => $otroGrupo->id,
+                        'entidad_tipo' => 'grupo',
+                        'entidad_id' => $otroGrupo->id,
                         'moneda' => 'bs',
                         'limite_maximo' => 222,
                     ],
@@ -305,8 +305,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$this->juego()->id, [
-                'banca_id' => $otraBanca->id,
-                'grupo_id' => $otroGrupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $otroGrupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 900,
             ]);
@@ -332,8 +332,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$this->juego()->id, [
-                'banca_id' => $this->bancaPropia()->id,
-                'grupo_id' => $otroGrupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $otroGrupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 1234,
             ])
@@ -354,21 +354,23 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$this->juego()->id, [
-                'banca_id' => $otraBanca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $otraBanca->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 1234,
             ])
             ->assertForbidden();
     }
 
-    public function test_banca_con_taquilla_de_otro_grupo_403(): void
+    public function test_banca_escribe_taquilla_de_otro_grupo_propio_y_rechaza_la_ajena(): void
     {
         $user = $this->bancaUser();
         $banca = $this->bancaPropia();
-        $grupo = $this->grupoPropio();
         $juego = $this->juego();
 
-        // Misma banca, pero la taquilla cuelga de OTRO grupo.
+        // Misma banca, otro grupo: la taquilla está en su subárbol y la
+        // puede escribir (la coherencia de cadena legacy ya no aplica:
+        // el payload genérico nombra una sola entidad).
         $otroGrupoPropio = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
         $taquillaOtroGrupo = Taquilla::factory()->create([
             'grupo_id' => $otroGrupoPropio->id,
@@ -377,22 +379,28 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
-                'taquilla_id' => $taquillaOtroGrupo->id,
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquillaOtroGrupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 900,
             ])
-            ->assertForbidden();
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('juego_limites', [
+            'juego_id' => $juego->id,
+            'entidad_tipo' => 'taquilla',
+            'entidad_id' => $taquillaOtroGrupo->id,
+            'moneda' => 'bs',
+            'limite_maximo' => 900,
+        ]);
 
         // Taquilla de otra banca (aunque se indique el grupo correcto).
         [, $grupoAjeno, $taquillaAjena] = $this->jerarquiaAjena();
 
         $this->actingAs($user, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupoAjeno->id,
-                'taquilla_id' => $taquillaAjena->id,
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquillaAjena->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 900,
             ])
@@ -410,13 +418,15 @@ class LimitesEscrituraScopeTest extends TestCase
                 'limites' => [
                     [
                         'juego_id' => $juego->id,
-                        'banca_id' => $banca->id,
+                        'entidad_tipo' => 'banca',
+                        'entidad_id' => $banca->id,
                         'moneda' => 'bs',
                         'limite_maximo' => 321,
                     ],
                     [
                         'juego_id' => $juego->id,
-                        'banca_id' => $otraBanca->id,
+                        'entidad_tipo' => 'banca',
+                        'entidad_id' => $otraBanca->id,
                         'moneda' => 'bs',
                         'limite_maximo' => 400,
                     ],
@@ -444,8 +454,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $response = $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$this->juego()->id, [
-                'banca_id' => $otraBanca->id,
-                'grupo_id' => $otroGrupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $otroGrupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 900,
             ]);
@@ -469,8 +479,8 @@ class LimitesEscrituraScopeTest extends TestCase
 
         $response = $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$this->juego()->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $grupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 900,
             ]);

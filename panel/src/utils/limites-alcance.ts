@@ -276,7 +276,7 @@ export function construirCuerpoDeEntidad(
   items: Record<string, unknown>[],
 ): { limites: Record<string, unknown>[] } {
   return {
-    limites: items.map((item) => ({ ...item, entidad_tipo: tipo, entidad_id: id })),
+    limites: items.map((item) => ({ ...sinClavesDeEntidad(item), entidad_tipo: tipo, entidad_id: id })),
   };
 }
 

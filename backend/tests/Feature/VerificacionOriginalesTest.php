@@ -110,8 +110,8 @@ class VerificacionOriginalesTest extends TestCase
         // - FAQ oficial: "Trío Activo... hasta 600 veces".
         $juego = Juego::where('slug', 'trio-activo')->firstOrFail();
         $this->assertSame('tripletas', $juego->type);
-        $this->assertSame(600, $juego->config['premio_multiplo']);
-        $this->assertEqualsCanonicalizing(['terminal' => 60, 'punta' => 60], $juego->config['modalidades']);
+        $this->assertSame(600, $juego->config['premios']['base']);
+        $this->assertEqualsCanonicalizing(['terminal' => 60, 'punta' => 60], $juego->config['premios']['modalidades']);
 
         // Opciones del TERMINAL real (00-99, patrón Triple Fácil H10): el triple
         // 000-999 es entrada libre y queda documentado en config.
@@ -149,10 +149,10 @@ class VerificacionOriginalesTest extends TestCase
         // TERMINAL ZODIACO 600×. Art. 10: 3 sorteos 12:45/16:45/19:05 (domingos
         // solo 19:05) — coincide con la API (verificado en f22).
         $juego = Juego::where('slug', 'triple-zulia')->firstOrFail();
-        $this->assertSame(600, $juego->config['premio_multiplo']);
+        $this->assertSame(600, $juego->config['premios']['base']);
         $this->assertEqualsCanonicalizing(
-            ['cola' => 60, 'zodiacal' => 6000, 'terminal_zodiacal' => 600],
-            $juego->config['modalidades']
+            ['terminal' => 60, 'signo_triple' => 6000, 'signo_terminal' => 600],
+            $juego->config['premios']['modalidades']
         );
     }
 

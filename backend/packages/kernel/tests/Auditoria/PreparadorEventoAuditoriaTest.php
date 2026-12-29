@@ -8,7 +8,7 @@ use Lotto\Kernel\Auditoria\Application\PreparadorEventoAuditoria;
 use Lotto\Kernel\Auditoria\Domain\AccionAuditoria;
 use Lotto\Kernel\Auditoria\Domain\AccionCatalogo;
 use Lotto\Kernel\Auditoria\Domain\ActorResuelto;
-use Lotto\Kernel\Auditoria\Domain\Alcance;
+use Lotto\Kernel\Auditoria\Domain\AlcanceEventoAuditoria;
 use Lotto\Kernel\Auditoria\Domain\CatalogoAcciones;
 use Lotto\Kernel\Auditoria\Domain\CodigoMotivo;
 use Lotto\Kernel\Auditoria\Domain\Excepcion\AccionFueraDelCatalogo;
@@ -84,7 +84,7 @@ final class PreparadorEventoAuditoriaTest extends TestCase
                 eventUuid: 'uuid-1',
                 occurredAt: new DateTimeImmutable('2026-11-05 15:04:05', new DateTimeZone('UTC')),
                 entityId: 5,
-                scope: new Alcance(bancaId: 3),
+                scope: new AlcanceEventoAuditoria(bancaId: 3),
                 before: ['name' => 'Anterior', 'password' => 'secret'],
                 after: ['name' => 'Nueva', 'token' => 'abc123'],
                 context: ['filters' => ['name' => 'Nueva'], 'clave_cierre' => '9876'],

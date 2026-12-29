@@ -11,13 +11,17 @@ use App\Models\JuegoOpcion;
  * la misma semántica que JuegoController::opciones: filas de juego_opciones si
  * existen, si no fallback al plugin vía JuegoPluginManager::getPlugin().
  *
- * Campos ADITIVOS y OPCIONALES (WU f27): `comodines` y `modalidades` se
- * exportan desde `config` cuando existen (null si no); no rompen el contrato
- * previo del front.
+ * Contrato v2: los premios viajan solo en el bloque canónico `premios`
+ * ({base, modalidades, comodines} desde `config.premios`); los espejos
+ * legacy de v1 (`premio_multiplo`, `comodines`, `modalidades` sueltos) ya
+ * no se exportan. `active` y `vendible` (= active) reflejan el estado de
+ * venta/liquidación del juego.
  *
- * Contrato del motor de premios (D10): `premios` ({base, modalidades,
- * comodines} canónicos) se exporta desde `config.premios`; `active` y
- * `vendible` (= active) reflejan el estado de venta/liquidación del juego.
+ * Los ids exportados conservan el contrato histórico (D9): el id 3 quedó
+ * como hueco cuando `terminal-activo` salió del catálogo y los ids no se
+ * renumeran, para no romper a la taquilla. El mapeo es por posición de
+ * siembra (el tercero exporta 4, el cuarto 5, …), así una BD nueva sin el
+ * hueco físico produce el mismo archivo que una histórica con el hueco real.
  */
 class JuegoCatalogoService
 {
@@ -31,18 +35,16 @@ class JuegoCatalogoService
         $juegos = Juego::orderBy('id')->get();
 
         return [
-            'version' => 1,
-            'juegos' => $juegos->map(fn (Juego $juego) => [
-                'id' => $juego->id,
+            'version' => 2,
+            'juegos' => $juegos->map(fn (Juego $juego, int $indice) => [
+                // Hueco histórico del id 3 (D9): ver docblock de la clase.
+                'id' => $indice < 2 ? $indice + 1 : $indice + 2,
                 'slug' => $juego->slug,
                 'nombre' => $juego->name,
                 'tipo' => $juego->type,
-                'premio_multiplo' => $juego->config['premio_multiplo'] ?? null,
                 'premios' => $juego->config['premios'] ?? null,
                 'active' => (bool) $juego->active,
                 'vendible' => (bool) $juego->active,
-                'comodines' => ! empty($juego->config['comodines']) ? $juego->config['comodines'] : null,
-                'modalidades' => ! empty($juego->config['modalidades']) ? $juego->config['modalidades'] : null,
                 'horarios' => $this->obtenerHorarios($juego),
                 'opciones' => $this->obtenerOpciones($juego),
             ])->values()->all(),

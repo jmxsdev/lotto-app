@@ -221,8 +221,8 @@ class RoleAuthorizationTest extends TestCase
         // Intentar configurar límite a nivel grupo con max 200 BS (más permisivo que banca)
         $response = $this->actingAs($master, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
+                'entidad_tipo' => 'grupo',
+                'entidad_id' => $grupo->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 200,
             ]);
@@ -325,7 +325,8 @@ class RoleAuthorizationTest extends TestCase
 
         $this->actingAs($agencia, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 100,
             ])
@@ -343,7 +344,8 @@ class RoleAuthorizationTest extends TestCase
         // Nivel banca (sin grupo_id) queda fuera del subárbol del grupo
         $this->actingAs($grupo, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 100,
             ])
@@ -362,9 +364,8 @@ class RoleAuthorizationTest extends TestCase
 
         $this->actingAs($grupoUser, 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
-                'grupo_id' => $grupo->id,
-                'taquilla_id' => $taquilla->id,
+                'entidad_tipo' => 'taquilla',
+                'entidad_id' => $taquilla->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 100,
             ])

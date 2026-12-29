@@ -48,10 +48,10 @@ class TripleCalienteResultsTest extends TestCase
         // págs parseable; copia en docs/reglamentos/reglamento-triple-caliente.pdf).
         // Art. 19: TRIPLE A/B/C 600×, TERMINAL A/B/C 60×, SIGNO CALIENTE
         // (triple+signo) 6.000× y TERMINAL SIGNO 600×. Antes quedaba el default 30×.
-        $this->assertEquals(600, $juego->config['premio_multiplo']);
+        $this->assertEquals(600, $juego->config['premios']['base']);
         $this->assertEqualsCanonicalizing(
-            ['cola' => 60, 'zodiacal' => 6000, 'terminal_zodiacal' => 600],
-            $juego->config['modalidades']
+            ['terminal' => 60, 'signo_triple' => 6000, 'signo_terminal' => 600],
+            $juego->config['premios']['modalidades']
         );
         $this->assertEquals('4', $juego->config['scraper']['product_id']);
     }

@@ -637,7 +637,7 @@ class AgenciaScopeTest extends TestCase
 
         // Filtro de intersección: taquilla ajena fuera del alcance → vacío
         $response = $this->actingAs($user, 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?taquilla_id='.$taquillaAjena->id);
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=taquilla&entidad_id='.$taquillaAjena->id);
 
         $response->assertStatus(200);
         $this->assertEmpty($response->json());

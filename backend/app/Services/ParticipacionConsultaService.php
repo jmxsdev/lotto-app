@@ -4,10 +4,10 @@ namespace App\Services;
 
 use App\Models\Apuesta;
 use App\Models\Pago;
-use Lotto\Kernel\Limites\Domain\Moneda;
+use Lotto\Kernel\Compartido\Domain\Moneda;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\Distribucion;
 use Lotto\Kernel\Participaciones\Domain\DistribuidorGanancias;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\Monto;
 use Lotto\Kernel\Participaciones\Domain\Periodo;
 
@@ -32,6 +32,7 @@ final class ParticipacionConsultaService
 {
     public function __construct(
         private readonly ParticipacionService $participaciones,
+        private readonly ArbolEntidadesService $arbol = new ArbolEntidadesService,
         private readonly DistribuidorGanancias $distribuidor = new DistribuidorGanancias,
     ) {}
 
@@ -93,7 +94,7 @@ final class ParticipacionConsultaService
 
         $claves = [$raiz->clave() => true];
 
-        foreach ($this->participaciones->descendientes($raiz) as $descendiente) {
+        foreach ($this->arbol->descendientes($raiz) as $descendiente) {
             $claves[$descendiente->clave()] = true;
         }
 
@@ -216,7 +217,7 @@ final class ParticipacionConsultaService
             return $entidad;
         }
 
-        foreach ($this->participaciones->ancestros($entidad) as $ancestro) {
+        foreach ($this->arbol->ancestros($entidad) as $ancestro) {
             if ($ancestro->tipo === 'super_master') {
                 return $ancestro;
             }
@@ -236,7 +237,7 @@ final class ParticipacionConsultaService
 
         $ids = [];
 
-        foreach ($this->participaciones->descendientes($raiz) as $descendiente) {
+        foreach ($this->arbol->descendientes($raiz) as $descendiente) {
             if ($descendiente->tipo === 'taquilla') {
                 $ids[] = $descendiente->id;
             }
@@ -258,7 +259,7 @@ final class ParticipacionConsultaService
                 continue;
             }
 
-            $modelo = $this->participaciones->entidad($asignacion->entidad);
+            $modelo = $this->arbol->entidad($asignacion->entidad);
 
             $filas[] = [
                 'entidad' => ['tipo' => $asignacion->entidad->tipo, 'id' => $asignacion->entidad->id],

@@ -106,33 +106,11 @@ class AuditArchitectureTest extends TestCase
         }
     }
 
-    public function test_app_no_escribe_en_la_tabla_legacy_juego_auditoria(): void
-    {
-        $offenders = [];
-
-        foreach (File::allFiles(app_path()) as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
-
-            if (str_contains(File::get($file->getPathname()), 'JuegoAuditoria::create')) {
-                $offenders[] = str_replace('\\', '/', $file->getRelativePathname());
-            }
-        }
-
-        $this->assertSame(
-            [],
-            $offenders,
-            'JuegoAuditoria is read-only; game events must go through AuditRecorder.',
-        );
-    }
-
     public function test_las_escrituras_directas_a_audit_events_solo_viven_en_los_escritores_permitidos(): void
     {
         $allowed = [
             'Audit/AuditRecorder.php',
             'Console/Commands/AuditArchive.php',
-            'Console/Commands/AuditBackfill.php',
         ];
 
         $writers = [];
@@ -155,7 +133,7 @@ class AuditArchitectureTest extends TestCase
         $this->assertSame(
             $allowed,
             $writers,
-            'Only AuditRecorder, AuditBackfill and AuditArchive may write audit_events directly.',
+            'Only AuditRecorder and AuditArchive may write audit_events directly.',
         );
     }
 

@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  * - Fija el Par Millonario 200.000× con `solo_a_b` en 0 hasta que aparezca el
  *   texto del reglamento (D-06).
  *
- * Reescribe `premios` y los espejos legacy desde el catálogo (fuente única).
+ * Reescribe `premios` desde el catálogo (fuente única), sin espejos.
  * Idempotente: re-ejecutarla escribe los mismos valores.
  */
 return new class extends Migration
@@ -27,6 +27,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Rollback canónico: mismos valores previos, sin espejos legacy
+        // (`aplicar` también los retira de la config vigente).
         $this->aplicar([
             'premios' => [
                 'base' => 500,
@@ -34,9 +36,6 @@ return new class extends Migration
                 'posicion_triples' => [],
                 'comodines' => [],
             ],
-            'premio_multiplo' => 500,
-            'modalidades' => ['cola' => 50, 'zodiacal' => 5000],
-            'comodines' => [],
         ]);
     }
 
@@ -53,6 +52,9 @@ return new class extends Migration
 
         $config = json_decode($juego->config ?? '{}', true) ?: [];
         $config = array_merge($config, $parcial);
+
+        // Los espejos legacy no vuelven: se retiran de la config vigente.
+        unset($config['premio_multiplo'], $config['modalidades'], $config['comodines']);
 
         DB::table('juegos')
             ->where('id', $juego->id)

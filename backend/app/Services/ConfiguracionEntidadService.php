@@ -2,13 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\Agencia;
-use App\Models\Banca;
 use App\Models\ConfiguracionEntidad;
-use App\Models\Grupo;
-use App\Models\Master;
-use App\Models\SuperMaster;
-use App\Models\Taquilla;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +12,7 @@ use Lotto\Kernel\Configuracion\Domain\ConfiguracionNodo;
 use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
 use Lotto\Kernel\Configuracion\Domain\ResolutorConfiguracion;
 use Lotto\Kernel\Configuracion\Domain\ResultadoConfiguracion;
-use Lotto\Kernel\Identidad\Domain\Nivel;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
  * Adaptador Eloquent de la configuración heredada.
@@ -40,7 +33,7 @@ final class ConfiguracionEntidadService
     public function __construct(
         private readonly ResolutorConfiguracion $resolutor,
         private readonly CascadaConfiguracion $cascada,
-        private readonly ParticipacionService $participaciones,
+        private readonly ArbolEntidadesService $arbol,
     ) {}
 
     /**
@@ -49,7 +42,7 @@ final class ConfiguracionEntidadService
     public function valorEfectivo(Model $entidad, ParametroConfiguracion $parametro): mixed
     {
         return $this->resolutor
-            ->resolver($this->nodos($this->tipoDe($entidad), $entidad), $parametro)
+            ->resolver($this->nodos($entidad), $parametro)
             ->valor;
     }
 
@@ -58,7 +51,7 @@ final class ConfiguracionEntidadService
      */
     public function obtener(string $tipo, Model $entidad): array
     {
-        $nodos = $this->nodos($tipo, $entidad);
+        $nodos = $this->nodos($entidad);
         $efectiva = [];
 
         foreach (self::PARAMETROS_ENTIDAD as $parametro) {
@@ -83,7 +76,7 @@ final class ConfiguracionEntidadService
      */
     public function guardar(string $tipo, Model $entidad, array $valores, User $actor): array
     {
-        $nodos = $this->nodos($tipo, $entidad);
+        $nodos = $this->nodos($entidad);
         $errores = [];
 
         foreach ($valores as $clave => $valor) {
@@ -143,7 +136,7 @@ final class ConfiguracionEntidadService
 
                 if ($parametro !== null) {
                     $nuevoPadre = $this->resolutor
-                        ->resolver($this->nodos($tipo, $entidad), $parametro)
+                        ->resolver($this->nodos($entidad), $parametro)
                         ->valor;
 
                     $this->aplicarCascada($tipo, $entidad, $parametro, $nuevoPadre);
@@ -181,7 +174,7 @@ final class ConfiguracionEntidadService
 
         foreach ($filtrados as $clave => $valor) {
             $resultado = $this->resolutor->validarOverride(
-                $this->nodos($tipo, $entidad),
+                $this->nodos($entidad),
                 ParametroConfiguracion::from($clave),
                 $valor,
             );
@@ -224,7 +217,7 @@ final class ConfiguracionEntidadService
             foreach ($filtrados as $clave => $valor) {
                 $parametro = ParametroConfiguracion::from($clave);
                 $nuevoPadre = $this->resolutor
-                    ->resolver($this->nodos($tipo, $entidad), $parametro)
+                    ->resolver($this->nodos($entidad), $parametro)
                     ->valor;
 
                 $this->aplicarCascada($tipo, $entidad, $parametro, $nuevoPadre);
@@ -257,7 +250,7 @@ final class ConfiguracionEntidadService
         $copia->forceFill($cambios);
         $copia->unsetRelations();
 
-        $nodos = $this->nodos($tipo, $copia);
+        $nodos = $this->nodos($copia);
         $errores = [];
 
         foreach ($this->valoresDe($copia) as $clave => $valor) {
@@ -277,8 +270,8 @@ final class ConfiguracionEntidadService
         $movedRef = new EntidadRef($tipo, (int) $entidad->getKey());
         $idMovida = (int) $entidad->getKey();
 
-        foreach ($this->participaciones->descendientes($movedRef) as $descendiente) {
-            $modelo = $this->participaciones->entidad($descendiente);
+        foreach ($this->arbol->descendientes($movedRef) as $descendiente) {
+            $modelo = $this->arbol->entidad($descendiente);
 
             if ($modelo === null) {
                 continue;
@@ -340,7 +333,7 @@ final class ConfiguracionEntidadService
         $camino = [];
         $encontrado = false;
 
-        foreach ($this->participaciones->ancestros($descendiente) as $ancestro) {
+        foreach ($this->arbol->ancestros($descendiente) as $ancestro) {
             if ($ancestro->tipo === $tipoMovido && $ancestro->id === $idMovido) {
                 $encontrado = true;
                 break;
@@ -356,20 +349,20 @@ final class ConfiguracionEntidadService
         $cadena = $cadenaMovida;
 
         foreach (array_reverse($camino) as $refCamino) {
-            $modeloCamino = $this->participaciones->entidad($refCamino);
+            $modeloCamino = $this->arbol->entidad($refCamino);
 
             if ($modeloCamino === null) {
                 continue;
             }
 
             $cadena[] = new ConfiguracionNodo(
-                $this->nivel($modeloCamino),
+                $this->arbol->nivelDe($modeloCamino) ?? throw new \InvalidArgumentException('Nivel no resoluble para la entidad de la cadena.'),
                 $this->valoresDe($modeloCamino),
             );
         }
 
         $cadena[] = new ConfiguracionNodo(
-            $this->nivel($modelo),
+            $this->arbol->nivelDe($modelo) ?? throw new \InvalidArgumentException('Nivel no resoluble para la entidad de la cadena.'),
             $this->valoresDe($modelo),
         );
 
@@ -407,76 +400,26 @@ final class ConfiguracionEntidadService
     }
 
     /**
+     * Nodos de configuración de la cadena raíz a entidad, vía el servicio de árbol.
+     *
      * @return ConfiguracionNodo[]
      */
-    private function nodos(string $tipo, Model $entidad): array
+    private function nodos(Model $entidad): array
     {
-        $modelos = match (true) {
-            $entidad instanceof SuperMaster => [$entidad],
-            $entidad instanceof Master => [$entidad->superMaster, $entidad],
-            $entidad instanceof Banca => [
-                $entidad->master?->superMaster,
-                $entidad->master,
-                $entidad,
-            ],
-            $entidad instanceof Grupo => [
-                $entidad->banca?->master?->superMaster,
-                $entidad->banca?->master,
-                $entidad->banca,
-                $entidad,
-            ],
-            $entidad instanceof Agencia => [
-                $entidad->grupo?->banca?->master?->superMaster,
-                $entidad->grupo?->banca?->master,
-                $entidad->grupo?->banca,
-                $entidad->grupo,
-                $entidad,
-            ],
-            $entidad instanceof Taquilla => $this->cadenaTaquilla($entidad),
-            default => [$entidad],
-        };
-
         $nodos = [];
 
-        foreach (array_filter($modelos) as $modelo) {
-            $nodos[] = new ConfiguracionNodo(
-                $this->nivel($modelo),
-                $this->valoresDe($modelo),
-            );
+        foreach ($this->arbol->cadenaDeModelos($entidad) as $modelo) {
+            $nivel = $this->arbol->nivelDe($modelo);
+
+            if ($nivel !== null) {
+                $nodos[] = new ConfiguracionNodo(
+                    $nivel,
+                    $this->valoresDe($modelo),
+                );
+            }
         }
 
         return $nodos;
-    }
-
-    /**
-     * Cadena de una taquilla vía su agencia (siempre presente): la herencia
-     * de configuración sube taquilla → agencia → grupo → banca → master →
-     * super_master.
-     *
-     * @return array<int, Model|null>
-     */
-    private function cadenaTaquilla(Taquilla $taquilla): array
-    {
-        return [
-            $taquilla->agencia?->grupo?->banca?->master?->superMaster,
-            $taquilla->agencia?->grupo?->banca?->master,
-            $taquilla->agencia?->grupo?->banca,
-            $taquilla->agencia?->grupo,
-            $taquilla->agencia,
-            $taquilla,
-        ];
-    }
-
-    private function nivel(Model $modelo): Nivel
-    {
-        return match (true) {
-            $modelo instanceof SuperMaster => Nivel::SuperMaster,
-            $modelo instanceof Master => Nivel::Master,
-            $modelo instanceof Banca => Nivel::Banca,
-            $modelo instanceof Grupo => Nivel::Grupo,
-            $modelo instanceof Agencia => Nivel::Agencia,
-            $modelo instanceof Taquilla => Nivel::Taquilla,
-        };
     }
 
     /**
@@ -484,7 +427,7 @@ final class ConfiguracionEntidadService
      */
     private function valoresDe(Model $modelo): array
     {
-        $tipo = $this->tipoDe($modelo);
+        $tipo = $this->arbol->tipoDe($modelo) ?? '';
         $valores = ConfiguracionEntidad::query()
             ->where('entidad_tipo', $tipo)
             ->where('entidad_id', (int) $modelo->getKey())
@@ -503,7 +446,7 @@ final class ConfiguracionEntidadService
         ParametroConfiguracion $parametro,
         mixed $nuevoPadre,
     ): void {
-        $descendientes = $this->participaciones->descendientes(
+        $descendientes = $this->arbol->descendientes(
             new EntidadRef($tipo, (int) $entidad->getKey()),
         );
 
@@ -567,18 +510,6 @@ final class ConfiguracionEntidadService
             ParametroConfiguracion::TiempoEliminacion->value => "El tiempo máximo {$de} ({$valor} minutos) no puede ser mayor que el del nivel superior ({$resultado->valorPadre} minutos). La jerarquía inferior solo puede acortar el plazo.",
             ParametroConfiguracion::MonedasPermitidas->value => "{$sujeto} no puede habilitar una moneda que el nivel superior ha deshabilitado. La jerarquía inferior solo puede restringir, no expandir.",
             default => $resultado->errores['valor'] ?? 'Valor inválido.',
-        };
-    }
-
-    private function tipoDe(Model $modelo): string
-    {
-        return match (true) {
-            $modelo instanceof SuperMaster => 'super_master',
-            $modelo instanceof Master => 'master',
-            $modelo instanceof Banca => 'banca',
-            $modelo instanceof Grupo => 'grupo',
-            $modelo instanceof Agencia => 'agencia',
-            $modelo instanceof Taquilla => 'taquilla',
         };
     }
 }

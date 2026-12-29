@@ -2,7 +2,7 @@
 
 namespace App\Audit;
 
-use Lotto\Kernel\Auditoria\Domain\Alcance;
+use Lotto\Kernel\Auditoria\Domain\AlcanceEventoAuditoria;
 
 /**
  * Alcance jerárquico desnormalizado de un evento de auditoría.
@@ -10,7 +10,7 @@ use Lotto\Kernel\Auditoria\Domain\Alcance;
  * Es el alcance del dominio del kernel con los nombres históricos de la app:
  * las reglas (fusión, vacío, columnas) son las del kernel.
  */
-final readonly class AuditScope extends Alcance
+final readonly class AuditScope extends AlcanceEventoAuditoria
 {
     /**
      * Merge scopes; non-null values from later scopes win.

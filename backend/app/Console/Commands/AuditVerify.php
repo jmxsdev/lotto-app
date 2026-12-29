@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Audit\AuditAction;
-use App\Audit\AuditChainHasher;
 use App\Audit\AuditContext;
 use App\Audit\AuditEventData;
 use App\Audit\AuditRecorder;
@@ -11,11 +10,10 @@ use Carbon\CarbonImmutable;
 use DateTimeZone;
 use FilesystemIterator;
 use Illuminate\Console\Command;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use JsonException;
+use Lotto\KernelLaravel\Auditoria\VerificadorCadenaAuditoria;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Throwable;
@@ -191,103 +189,7 @@ final class AuditVerify extends Command
      */
     private function verifyChain(?CarbonImmutable $from, ?CarbonImmutable $to): array
     {
-        $query = DB::table('audit_events')
-            ->when($from !== null, fn ($builder) => $builder->where('occurred_at', '>=', $from->format('Y-m-d H:i:s')))
-            ->when($to !== null, fn ($builder) => $builder->where('occurred_at', '<=', $to->format('Y-m-d H:i:s')));
-
-        $first = (clone $query)->orderBy('id')->first();
-
-        if ($first === null) {
-            return [0, null];
-        }
-
-        $previous = DB::table('audit_events')
-            ->where('id', '<', $first->id)
-            ->orderByDesc('id')
-            ->first();
-
-        $expectedPrev = $previous?->hash;
-        $checked = 0;
-        $firstBrokenId = null;
-        $hasher = app(AuditChainHasher::class);
-        $chunk = max(1, (int) config('audit.retention.chunk', 1000));
-
-        $query->orderBy('id')->chunkById($chunk, function (Collection $rows) use (&$expectedPrev, &$checked, &$firstBrokenId, $hasher): bool {
-            foreach ($rows as $row) {
-                $checked++;
-
-                if (! hash_equals((string) ($expectedPrev ?? ''), (string) ($row->prev_hash ?? ''))) {
-                    $firstBrokenId = (int) $row->id;
-
-                    return false;
-                }
-
-                $hash = $hasher->hash($expectedPrev, $this->rowForHash($row));
-
-                if (! hash_equals((string) ($row->hash ?? ''), $hash)) {
-                    $firstBrokenId = (int) $row->id;
-
-                    return false;
-                }
-
-                $expectedPrev = $row->hash;
-            }
-
-            return true;
-        });
-
-        return [$checked, $firstBrokenId];
-    }
-
-    /**
-     * Rebuild the exact row shape used by `AuditEventData::toRow()` when the
-     * hash was originally computed. Keys are normalized because hashing sorts
-     * them, but value types must match (ints decode as ints, JSON as arrays).
-     *
-     * @return array<string, mixed>
-     */
-    private function rowForHash(object $row): array
-    {
-        return [
-            'event_uuid' => (string) $row->event_uuid,
-            'schema_version' => (int) $row->schema_version,
-            'occurred_at' => (string) $row->occurred_at,
-            'actor_type' => (string) $row->actor_type,
-            'actor_id' => $row->actor_id === null ? null : (int) $row->actor_id,
-            'actor_label' => $row->actor_label === null ? null : (string) $row->actor_label,
-            'actor_roles' => $this->decodeJson($row->actor_roles),
-            'action' => (string) $row->action,
-            'entity_type' => $row->entity_type === null ? null : (string) $row->entity_type,
-            'entity_id' => $row->entity_id === null ? null : (int) $row->entity_id,
-            'banca_id' => $row->banca_id === null ? null : (int) $row->banca_id,
-            'grupo_id' => $row->grupo_id === null ? null : (int) $row->grupo_id,
-            'agencia_id' => $row->agencia_id === null ? null : (int) $row->agencia_id,
-            'taquilla_id' => $row->taquilla_id === null ? null : (int) $row->taquilla_id,
-            'before' => $this->decodeJson($row->before),
-            'after' => $this->decodeJson($row->after),
-            'context' => $this->decodeJson($row->context),
-            'reason_code' => $row->reason_code === null ? null : (string) $row->reason_code,
-            'reason_text' => $row->reason_text === null ? null : (string) $row->reason_text,
-            'ip' => $row->ip === null ? null : (string) $row->ip,
-            'user_agent' => $row->user_agent === null ? null : (string) $row->user_agent,
-            'request_id' => $row->request_id === null ? null : (string) $row->request_id,
-            'job_id' => $row->job_id === null ? null : (string) $row->job_id,
-        ];
-    }
-
-    private function decodeJson(mixed $value): mixed
-    {
-        if ($value === null || is_array($value)) {
-            return $value;
-        }
-
-        if (! is_string($value)) {
-            return $value;
-        }
-
-        $decoded = json_decode($value, true);
-
-        return json_last_error() === JSON_ERROR_NONE ? $decoded : $value;
+        return app(VerificadorCadenaAuditoria::class)->recorrer($from, $to);
     }
 
     private function emit(

@@ -2,7 +2,7 @@
 
 namespace Lotto\Kernel\ClaveOperativa\Domain;
 
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
  * Resuelve la clave operativa efectiva de una cadena de ancestros.

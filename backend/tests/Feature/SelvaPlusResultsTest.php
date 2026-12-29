@@ -46,11 +46,11 @@ class SelvaPlusResultsTest extends TestCase
         $this->assertEquals(SelvaPlusScraper::class, $juego->scraper_class);
 
         // Premios oficiales: base 80× + 2 comodines (Leoncito 160×, Selva Plus 200×)
-        $this->assertEquals(80, $juego->config['premio_multiplo']);
-        $this->assertEquals('Leoncito', $juego->config['comodines']['comodin-a']['nombre']);
-        $this->assertEquals(160, $juego->config['comodines']['comodin-a']['premio_multiplo']);
-        $this->assertEquals('Selva Plus', $juego->config['comodines']['comodin-b']['nombre']);
-        $this->assertEquals(200, $juego->config['comodines']['comodin-b']['premio_multiplo']);
+        $this->assertEquals(80, $juego->config['premios']['base']);
+        $this->assertEquals('Leoncito', $juego->config['premios']['comodines']['comodin-a']['nombre']);
+        $this->assertEquals(160, $juego->config['premios']['comodines']['comodin-a']['premio_multiplo']);
+        $this->assertEquals('Selva Plus', $juego->config['premios']['comodines']['comodin-b']['nombre']);
+        $this->assertEquals(200, $juego->config['premios']['comodines']['comodin-b']['premio_multiplo']);
     }
 
     public function test_seeder_registra_limite_default_y_plugin(): void

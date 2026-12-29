@@ -2,12 +2,8 @@
 
 namespace Lotto\KernelLaravel\Auditoria;
 
-use App\Models\AuditEvent;
-use App\Models\User;
-use App\Services\AuditQueryService;
 use Carbon\CarbonImmutable;
 use DateTimeZone;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -15,67 +11,29 @@ use Lotto\Kernel\Auditoria\Domain\CalculadorCadenaHash;
 use Throwable;
 
 /**
- * Adaptador de lectura y verificación de la auditoría.
+ * Verificación de la cadena de hash de `audit_events`.
  *
- * La consulta delega siempre en `AuditQueryService`, que aplica el alcance por
- * rol/árbol y re-redacta los payloads: el adaptador no expone ninguna lectura
- * que saltee ese alcance. La verificación de la cadena delega el hash en el
- * calculador del kernel y recorre `audit_events` en solo lectura, con el mismo
- * criterio que el comando `audit:verify`.
+ * Único dueño del recorrido: lo usan el comando `audit:verify` (con límites
+ * ya parseados) y cualquier consumidor programático (con límites en texto).
+ * No depende de clases de la app: hashea con el calculador del kernel y lee
+ * la tabla con el query builder, en solo lectura.
  */
-final class ConsultorEventosAuditoria
+final class VerificadorCadenaAuditoria
 {
     private const FECHA_SOLA = '/^\d{4}-\d{2}-\d{2}$/';
 
     public function __construct(
-        private readonly AuditQueryService $consulta,
-        private readonly CalculadorCadenaHash $hasher,
+        private readonly CalculadorCadenaHash $hasher = new CalculadorCadenaHash,
     ) {}
 
     /**
-     * Consulta acotada por alcance y filtros, en orden `occurred_at DESC, id DESC`.
-     *
-     * @param  array<string, mixed>  $filtros
-     */
-    public function consultar(User $actor, array $filtros): Builder
-    {
-        return $this->consulta->query($actor, $filtros);
-    }
-
-    /**
-     * Página por cursor con el envelope de lectura redactado.
-     *
-     * @param  array<string, mixed>  $filtros
-     * @return array{data: array<int, array<string, mixed>>, next_cursor: ?string, prev_cursor: ?string}
-     */
-    public function paginar(
-        User $actor,
-        array $filtros,
-        int $porPagina = AuditQueryService::DEFAULT_PER_PAGE,
-        ?string $cursor = null,
-    ): array {
-        return $this->consulta->page($actor, $filtros, $porPagina, $cursor);
-    }
-
-    /**
-     * Envelope de lectura de un evento, con los payloads re-redactados.
-     *
-     * @return array<string, mixed>
-     */
-    public function serializar(AuditEvent $evento): array
-    {
-        return $this->consulta->toArray($evento);
-    }
-
-    /**
-     * Recorre la cadena de hash y devuelve el mismo vocabulario que el comando
-     * de verificación.
+     * Recorre la cadena y devuelve el vocabulario del comando de verificación.
      *
      * Con la cadena deshabilitada no hay nada que declarar: `hash_chain` es
      * `false`, `ok` queda en `null` y no se recorre ningún evento. `desde` y
-     * `hasta` aceptan `Y-m-d` (America/Caracas) o ISO-8601, igual que el
-     * comando; con rango, la primera fila se compara contra el hash de la fila
-     * anterior al rango, nunca contra `null`.
+     * `hasta` aceptan `Y-m-d` (America/Caracas) o ISO-8601; con rango, la
+     * primera fila se compara contra el hash de la fila anterior al rango,
+     * nunca contra `null`.
      *
      * @return array{ok: ?bool, hash_chain: bool, checked: int, first_broken_id: ?int}
      */
@@ -90,7 +48,7 @@ final class ConsultorEventosAuditoria
             ];
         }
 
-        [$checked, $primerIdRoto] = $this->recorrerCadena(
+        [$checked, $primerIdRoto] = $this->recorrer(
             $this->limite($desde, false),
             $this->limite($hasta, true),
         );
@@ -104,9 +62,11 @@ final class ConsultorEventosAuditoria
     }
 
     /**
-     * @return array{0: int, 1: int|null}
+     * Recorrido entre límites ya parseados (UTC).
+     *
+     * @return array{0: int, 1: int|null} cantidad verificada e id de la primera fila rota
      */
-    private function recorrerCadena(?CarbonImmutable $desde, ?CarbonImmutable $hasta): array
+    public function recorrer(?CarbonImmutable $desde, ?CarbonImmutable $hasta): array
     {
         $query = DB::table('audit_events')
             ->when($desde !== null, fn ($builder) => $builder->where('occurred_at', '>=', $desde->format('Y-m-d H:i:s')))
@@ -157,9 +117,9 @@ final class ConsultorEventosAuditoria
 
     /**
      * Reconstruye la fila exacta que se hasheó al escribir, con la forma de
-     * `AuditEventData::toRow()`. El hasher ordena las claves, pero los tipos de
-     * los valores deben coincidir: los enteros siguen siendo enteros y el JSON
-     * se decodifica a array.
+     * `AuditEventData::toRow()`. El hasher ordena las claves, pero los tipos
+     * de los valores deben coincidir: los enteros siguen siendo enteros y el
+     * JSON se decodifica a array.
      *
      * @return array<string, mixed>
      */

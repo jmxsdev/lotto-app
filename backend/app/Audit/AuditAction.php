@@ -105,8 +105,6 @@ enum AuditAction: string implements AccionAuditoria
     case DrawSettlementCompleted = 'draw.settlement_completed';
     case TicketExpired = 'ticket.expired';
     case BetExpired = 'bet.expired';
-    case PagoLegacyReconciled = 'pago.legacy_reconciled';
-    case BackfillCompleted = 'backfill.completed';
 
     public function valor(): string
     {

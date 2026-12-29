@@ -124,20 +124,6 @@ final class CatalogoAccionesPropias
                 tipoEntidad: 'apuesta',
                 motivoAutomatico: CodigoMotivo::NoEspecificado,
             ),
-            new AccionCatalogo(
-                accion: 'pago.legacy_reconciled',
-                prioridad: PrioridadAuditoria::P1,
-                politicaMotivo: PoliticaMotivo::Automatico,
-                tipoEntidad: 'pago',
-                motivoAutomatico: CodigoMotivo::NoEspecificado,
-            ),
-            new AccionCatalogo(
-                accion: 'backfill.completed',
-                prioridad: PrioridadAuditoria::P2,
-                politicaMotivo: PoliticaMotivo::Automatico,
-                tipoEntidad: 'audit',
-                motivoAutomatico: CodigoMotivo::NoEspecificado,
-            ),
         ];
     }
 }

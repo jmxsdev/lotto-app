@@ -16,7 +16,7 @@ use Tests\TestCase;
 /**
  * PR 5 — juego-limites.
  *
- * GET /api/v1/limites/{juego} acepta filtros banca_id/grupo_id/taquilla_id manteniendo
+ * GET /api/v1/limites/{juego} acepta el filtro genérico entidad_tipo/entidad_id manteniendo
  * el alcance jerárquico. DELETE /api/v1/limites/{limite} elimina con 404 para
  * inexistentes y autorización jerárquica (banca solo su banca).
  */
@@ -123,11 +123,11 @@ class LimitesApiTest extends TestCase
         $this->crearLimite($juego, ['entidad_tipo' => 'grupo', 'entidad_id' => $otroGrupo->id, 'limite_maximo' => 25]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?grupo_id='.$grupo->id);
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=grupo&entidad_id='.$grupo->id);
 
         $response->assertStatus(200);
 
-        $ids = collect($response->json())->pluck('grupo_id')->all();
+        $ids = collect($response->json())->pluck('entidad_id')->all();
 
         $this->assertEquals([$grupo->id], $ids);
     }
@@ -160,11 +160,11 @@ class LimitesApiTest extends TestCase
         $this->crearLimite($juego, ['entidad_tipo' => 'taquilla', 'entidad_id' => $otraTaquilla->id, 'limite_maximo' => 5]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?taquilla_id='.$taquilla->id);
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=taquilla&entidad_id='.$taquilla->id);
 
         $response->assertStatus(200);
 
-        $ids = collect($response->json())->pluck('taquilla_id')->all();
+        $ids = collect($response->json())->pluck('entidad_id')->all();
 
         $this->assertEquals([$taquilla->id], $ids);
     }
@@ -182,11 +182,11 @@ class LimitesApiTest extends TestCase
         $this->crearLimite($juego, ['entidad_tipo' => 'banca', 'entidad_id' => $otraBanca->id, 'limite_maximo' => 25]);
 
         $response = $this->actingAs($this->superUser(), 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?banca_id='.$banca->id);
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=banca&entidad_id='.$banca->id);
 
         $response->assertStatus(200);
 
-        $ids = collect($response->json())->pluck('banca_id')->all();
+        $ids = collect($response->json())->pluck('entidad_id')->all();
 
         $this->assertEquals([$banca->id], $ids);
     }
@@ -201,7 +201,7 @@ class LimitesApiTest extends TestCase
 
         // El filtro no puede ampliar el alcance: un usuario banca no ve límites de otra banca
         $response = $this->actingAs($this->bancaUser(), 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?banca_id='.$otraBanca->id);
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=banca&entidad_id='.$otraBanca->id);
 
         $response->assertStatus(200);
         $this->assertEmpty($response->json());
@@ -214,8 +214,8 @@ class LimitesApiTest extends TestCase
         $response = $this->actingAs($this->masterUser(), 'sanctum')
             ->getJson('/api/v1/limites/'.$juego->id.'?banca_id=999999');
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors('banca_id');
+        $response->assertStatus(422);
+        $this->assertStringContainsString('ya no se aceptan', $response->getContent());
     }
 
     public function test_get_limites_con_filtro_respeta_el_alcance_jerarquico()
@@ -232,7 +232,7 @@ class LimitesApiTest extends TestCase
 
         // El filtro no puede ampliar el alcance: un grupo no ve límites de otro grupo
         $response = $this->actingAs($this->grupoUser(), 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?grupo_id='.$otroGrupo->id);
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=grupo&entidad_id='.$otroGrupo->id);
 
         $response->assertStatus(200);
         $this->assertEmpty($response->json());
@@ -245,8 +245,8 @@ class LimitesApiTest extends TestCase
         $response = $this->actingAs($this->masterUser(), 'sanctum')
             ->getJson('/api/v1/limites/'.$juego->id.'?grupo_id=999999');
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors('grupo_id');
+        $response->assertStatus(422);
+        $this->assertStringContainsString('ya no se aceptan', $response->getContent());
     }
 
     public function test_get_limites_ignora_agencia_id()
@@ -261,12 +261,12 @@ class LimitesApiTest extends TestCase
         $this->assertNotNull($agencia, 'La agencia LT001 debe existir en el seeder.');
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?banca_id='.$banca->id.'&agencia_id='.$agencia->id);
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=banca&entidad_id='.$banca->id.'&agencia_id='.$agencia->id);
 
         // Hoy: 500 (juego_limites no tiene columna agencia_id). Fix: 200 sin filtrar.
         $response->assertStatus(200);
 
-        $ids = collect($response->json())->pluck('banca_id')->all();
+        $ids = collect($response->json())->pluck('entidad_id')->all();
         $this->assertEquals([$banca->id], $ids);
     }
 
@@ -277,12 +277,12 @@ class LimitesApiTest extends TestCase
         $this->crearLimite($juego, ['limite_maximo' => 100]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?banca_id='.$banca->id.'&agencia_id=999999');
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=banca&entidad_id='.$banca->id.'&agencia_id=999999');
 
         // Hoy: 422 (exists:agencias,id). Fix: 200 ignorado.
         $response->assertStatus(200);
 
-        $ids = collect($response->json())->pluck('banca_id')->all();
+        $ids = collect($response->json())->pluck('entidad_id')->all();
         $this->assertEquals([$banca->id], $ids);
     }
 
@@ -297,7 +297,8 @@ class LimitesApiTest extends TestCase
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
             ->putJson('/api/v1/limites/'.$juego->id, [
-                'banca_id' => $banca->id,
+                'entidad_tipo' => 'banca',
+                'entidad_id' => $banca->id,
                 'moneda' => 'bs',
                 'limite_maximo' => 500,
                 'fraccion' => true,
@@ -327,7 +328,7 @@ class LimitesApiTest extends TestCase
         $this->crearLimite($juego, ['limite_maximo' => 100, 'fraccion' => true, 'limite_tiempo' => 30]);
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
-            ->getJson('/api/v1/limites/'.$juego->id.'?banca_id='.$this->bancaSeeded()->id);
+            ->getJson('/api/v1/limites/'.$juego->id.'?entidad_tipo=banca&entidad_id='.$this->bancaSeeded()->id);
 
         $response->assertStatus(200);
 

@@ -2,6 +2,8 @@
 
 namespace Lotto\Kernel\Participaciones\Domain;
 
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
+
 /**
  * Resultado de una consulta de distribución: retenido por entidad.
  */

@@ -6,7 +6,7 @@ use Lotto\Kernel\Auditoria\Domain\AccionAuditoria;
 use Lotto\Kernel\Auditoria\Domain\AccionCatalogo;
 use Lotto\Kernel\Auditoria\Domain\ActorAuditoria;
 use Lotto\Kernel\Auditoria\Domain\ActorResuelto;
-use Lotto\Kernel\Auditoria\Domain\Alcance;
+use Lotto\Kernel\Auditoria\Domain\AlcanceEventoAuditoria;
 use Lotto\Kernel\Auditoria\Domain\CatalogoAcciones;
 use Lotto\Kernel\Auditoria\Domain\CodigoMotivo;
 use Lotto\Kernel\Auditoria\Domain\Excepcion\EventoInvalido;
@@ -64,7 +64,7 @@ final class PreparadorEventoAuditoria
             actorRoles: $actor->roles,
             entityType: $entrada->entityType ?? $this->catalogo->tipoEntidadDe($accion->valor()),
             entityId: $entrada->entityId,
-            scope: $entrada->scope ?? new Alcance,
+            scope: $entrada->scope ?? new AlcanceEventoAuditoria,
             before: $entrada->before === null ? null : $this->redactor->redactar($entrada->before),
             after: $entrada->after === null ? null : $this->redactor->redactar($entrada->after),
             context: $this->redactor->redactar($contexto),

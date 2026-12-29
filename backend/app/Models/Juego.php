@@ -34,11 +34,6 @@ class Juego extends Model
         return $this->belongsTo(User::class, 'updated_by');
     }
 
-    public function auditoria()
-    {
-        return $this->hasMany(JuegoAuditoria::class, 'juego_id');
-    }
-
     public function pluginJuego()
     {
         return $this->hasOne(PluginJuego::class)->where('active', true);

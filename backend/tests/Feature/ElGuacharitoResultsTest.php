@@ -44,7 +44,7 @@ class ElGuacharitoResultsTest extends TestCase
         $this->assertTrue($juego->requires_scraper);
         $this->assertEquals('https://api.lotterly.co/v1/results/el-guacharito-millonario/', $juego->scraper_url);
         $this->assertEquals(ElGuacharitoOficialScraper::class, $juego->scraper_class);
-        $this->assertEquals(70, $juego->config['premio_multiplo']);
+        $this->assertEquals(70, $juego->config['premios']['base']);
     }
 
     public function test_seeder_registra_el_premio_especial_del_guacharito_99(): void
@@ -53,10 +53,10 @@ class ElGuacharitoResultsTest extends TestCase
 
         // Premio especial oficial del bundle: Guacharito (99) = 150x
         // ("el número de la casa"), más del doble del premio regular 70x.
-        $this->assertArrayHasKey('comodines', $juego->config);
-        $this->assertEquals(150, $juego->config['comodines']['guacharito-99']['premio_multiplo']);
-        $this->assertEquals(99, $juego->config['comodines']['guacharito-99']['numero']);
-        $this->assertEquals('Guacharito', $juego->config['comodines']['guacharito-99']['nombre']);
+        $this->assertArrayHasKey('comodines', $juego->config['premios']);
+        $this->assertEquals(150, $juego->config['premios']['comodines']['guacharito-99']['premio_multiplo']);
+        $this->assertEquals(99, $juego->config['premios']['comodines']['guacharito-99']['numero']);
+        $this->assertEquals('Guacharito', $juego->config['premios']['comodines']['guacharito-99']['nombre']);
     }
 
     public function test_seeder_registra_limite_default_y_plugin_animalitos(): void

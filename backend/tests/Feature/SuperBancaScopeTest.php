@@ -280,7 +280,10 @@ class SuperBancaScopeTest extends TestCase
 
         $response->assertStatus(200);
 
-        $bancas = collect($response->json())->pluck('banca_id')->all();
+        $bancas = collect($response->json())
+            ->filter(static fn (array $limite): bool => ($limite['entidad_tipo'] ?? null) === 'banca')
+            ->pluck('entidad_id')
+            ->all();
         $this->assertContains($propia['banca']->id, $bancas);
         $this->assertNotContains($ajena['banca']->id, $bancas);
     }

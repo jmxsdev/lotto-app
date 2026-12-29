@@ -8,7 +8,7 @@ namespace Lotto\Kernel\Auditoria\Domain;
  * `null` en un nivel significa «sin alcance en ese nivel»; `null` en todos
  * significa evento global. Al fusionar, el valor no nulo más reciente gana.
  */
-readonly class Alcance
+readonly class AlcanceEventoAuditoria
 {
     public function __construct(
         public ?int $bancaId = null,

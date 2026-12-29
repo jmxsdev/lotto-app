@@ -56,7 +56,7 @@ class CatalogoAccionesAuditoriaTest extends TestCase
         );
 
         $this->assertCount(58, $base);
-        $this->assertCount(18, $propias);
+        $this->assertCount(16, $propias);
         $this->assertSame([], array_intersect($base, $propias), 'Una acción no puede ser base y propia a la vez.');
 
         $union = array_merge($base, $propias);
@@ -67,7 +67,7 @@ class CatalogoAccionesAuditoriaTest extends TestCase
         sort($valores);
         sort($compuesto);
 
-        $this->assertCount(76, $union);
+        $this->assertCount(74, $union);
         $this->assertSame($valores, $union);
         $this->assertSame($union, $compuesto);
         $this->assertSame($union, array_values(array_unique($union)));
@@ -89,8 +89,8 @@ class CatalogoAccionesAuditoriaTest extends TestCase
         ksort($prioridades);
         ksort($politicas);
 
-        $this->assertSame(['P0' => 43, 'P1' => 32, 'P2' => 1], $prioridades);
-        $this->assertSame(['automatic' => 18, 'optional' => 30, 'required' => 28], $politicas);
+        $this->assertSame(['P0' => 43, 'P1' => 31], $prioridades);
+        $this->assertSame(['automatic' => 16, 'optional' => 30, 'required' => 28], $politicas);
     }
 
     #[DataProvider('metadatosPorAccion')]
@@ -233,8 +233,6 @@ class CatalogoAccionesAuditoriaTest extends TestCase
             'draw.settlement_completed' => ['draw.settlement_completed', 'P1', 'automatic', 'resultado', 'unspecified'],
             'ticket.expired' => ['ticket.expired', 'P0', 'automatic', 'ticket', 'unspecified'],
             'bet.expired' => ['bet.expired', 'P0', 'automatic', 'apuesta', 'unspecified'],
-            'pago.legacy_reconciled' => ['pago.legacy_reconciled', 'P1', 'automatic', 'pago', 'unspecified'],
-            'backfill.completed' => ['backfill.completed', 'P2', 'automatic', 'audit', 'unspecified'],
         ];
     }
 }

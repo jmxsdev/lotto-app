@@ -4,8 +4,9 @@ namespace Lotto\Kernel\Identidad\Domain;
 
 /**
  * Tipo de nodo de la jerarquía. En el Modelo B todos los niveles son
- * entidades; `tablaEntidad()` da su tabla. El catálogo de niveles y la
- * relación de hijos viven en `CatalogoNiveles`.
+ * entidades. El catálogo de niveles y la relación de hijos viven en
+ * `CatalogoNiveles`; el mapeo a tablas/modelos Eloquent es del adaptador
+ * de la app, no de este dominio puro.
  */
 enum Nivel: string
 {
@@ -47,21 +48,6 @@ enum Nivel: string
             self::Grupo => self::Banca,
             self::Agencia => self::Grupo,
             self::Taquilla => self::Agencia,
-        };
-    }
-
-    /**
-     * Tabla de entidad del nivel. Todos los niveles son entidades (Modelo B).
-     */
-    public function tablaEntidad(): string
-    {
-        return match ($this) {
-            self::SuperMaster => 'super_masters',
-            self::Master => 'masters',
-            self::Banca => 'bancas',
-            self::Grupo => 'grupos',
-            self::Agencia => 'agencias',
-            self::Taquilla => 'taquillas',
         };
     }
 

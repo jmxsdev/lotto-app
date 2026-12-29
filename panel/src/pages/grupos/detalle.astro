@@ -451,16 +451,16 @@ import Icon from '../../components/Icon.astro';
               impacto.textContent = 'Seleccione la banca para precargar sus límites como base editable.';
               return { juegos: await juegosActivos(), limites: {} };
             }
-            const data = await apiFetch('GET', '/limites?banca_id=' + bancaSel);
+            const data = await apiFetch('GET', '/limites?entidad_tipo=banca&entidad_id=' + bancaSel);
             const resultado = data?.data || { juegos: [], limites: {} };
             impacto.textContent = 'Valores iniciales: límites efectivos de la banca seleccionada. Se guardarán al crear el grupo.';
             return resultado;
           }
           let data;
           if (limitesAlcance === 'self') {
-            data = await apiFetch('GET', '/limites?grupo_id=' + grupoId);
+            data = await apiFetch('GET', '/limites?entidad_tipo=grupo&entidad_id=' + grupoId);
           } else {
-            data = await apiFetch('GET', '/limites?scope=taquillas&grupo_id=' + grupoId);
+            data = await apiFetch('GET', '/limites?scope=taquillas&entidad_tipo=grupo&entidad_id=' + grupoId);
           }
           const resultado = data?.data || { juegos: [], limites: {} };
           const n = (resultado.entidades || []).length;
@@ -474,8 +474,8 @@ import Icon from '../../components/Icon.astro';
             throw new Error('Los límites se guardan junto con el grupo al guardar la información.');
           }
           if (limitesAlcance === 'self') {
-            // ítems legacy con grupo_id + banca_id (solo este grupo)
-            const items = payload.limites.map(i => ({ ...i, banca_id: grupo?.banca_id, grupo_id: grupoId }));
+            // Ítems con la entidad explícita (solo este grupo)
+            const items = payload.limites.map(i => ({ ...i, entidad_tipo: 'grupo', entidad_id: grupoId }));
             return apiFetch('POST', '/limites/batch', { limites: items });
           }
           return apiFetch('POST', '/limites/batch', {

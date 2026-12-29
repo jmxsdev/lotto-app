@@ -12,9 +12,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * Límite de juego por entidad y moneda.
  *
  * La entidad es genérica (`entidad_tipo` + `entidad_id`) y cubre los seis
- * niveles de la jerarquía. Los atributos `banca_id`, `grupo_id` y
- * `taquilla_id` se derivan de la cadena para mantener compatibilidad con
- * consumidores legacy; no son columnas.
+ * niveles de la jerarquía. No hay columnas ni accessors de nivel simulados:
+ * la cadena de una entidad la resuelve `ArbolEntidadesService`.
  */
 class JuegoLimite extends Model
 {
@@ -53,15 +52,6 @@ class JuegoLimite extends Model
         'entidad',
     ];
 
-    protected $appends = [
-        'banca_id',
-        'grupo_id',
-        'taquilla_id',
-    ];
-
-    /** @var array<string, int>|null */
-    private ?array $cadenaCache = null;
-
     public function juego(): BelongsTo
     {
         return $this->belongsTo(Juego::class);
@@ -87,79 +77,5 @@ class JuegoLimite extends Model
     public function scopeParaEntidad(Builder $query, string $tipo, int $id): Builder
     {
         return $query->where('entidad_tipo', $tipo)->where('entidad_id', $id);
-    }
-
-    public function getBancaIdAttribute(): ?int
-    {
-        return $this->cadena()['banca'] ?? null;
-    }
-
-    public function getGrupoIdAttribute(): ?int
-    {
-        return $this->cadena()['grupo'] ?? null;
-    }
-
-    public function getTaquillaIdAttribute(): ?int
-    {
-        return $this->cadena()['taquilla'] ?? null;
-    }
-
-    public function getAgenciaIdAttribute(): ?int
-    {
-        return $this->cadena()['agencia'] ?? null;
-    }
-
-    public function getMasterIdAttribute(): ?int
-    {
-        return $this->cadena()['master'] ?? null;
-    }
-
-    public function getSuperMasterIdAttribute(): ?int
-    {
-        return $this->cadena()['super_master'] ?? null;
-    }
-
-    /**
-     * Cadena completa de la entidad dueña, de nivel específico a raíz.
-     *
-     * @return array<string, int>
-     */
-    public function cadena(): array
-    {
-        if ($this->cadenaCache !== null) {
-            return $this->cadenaCache;
-        }
-
-        $cadena = [];
-        $modelo = $this->entidad;
-
-        for ($i = 0; $i < 6 && $modelo !== null; $i++) {
-            $tipo = match (true) {
-                $modelo instanceof SuperMaster => 'super_master',
-                $modelo instanceof Master => 'master',
-                $modelo instanceof Banca => 'banca',
-                $modelo instanceof Grupo => 'grupo',
-                $modelo instanceof Agencia => 'agencia',
-                $modelo instanceof Taquilla => 'taquilla',
-                default => null,
-            };
-
-            if ($tipo === null || isset($cadena[$tipo])) {
-                break;
-            }
-
-            $cadena[$tipo] = (int) $modelo->getKey();
-
-            $modelo = match (true) {
-                $modelo instanceof Master => $modelo->superMaster,
-                $modelo instanceof Banca => $modelo->master,
-                $modelo instanceof Grupo => $modelo->banca,
-                $modelo instanceof Agencia => $modelo->grupo,
-                $modelo instanceof Taquilla => $modelo->agencia ?? $modelo->grupo,
-                default => null,
-            };
-        }
-
-        return $this->cadenaCache = $cadena;
     }
 }
