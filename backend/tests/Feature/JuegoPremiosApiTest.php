@@ -7,7 +7,6 @@ use App\Models\Juego;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -365,38 +364,17 @@ class JuegoPremiosApiTest extends TestCase
         $this->assertSame(700, $response->json('premios.base'));
     }
 
-    public function test_get_juego_expone_auditoria_legacy_historica(): void
+    public function test_get_juego_ya_no_expone_auditoria_legacy(): void
     {
-        // WU-12a: la app ya no escribe en `juego_auditoria`; show() sigue
-        // exponiendo la historia legacy con la relación user para consulta.
+        // La tabla `juego_auditoria` salió del sistema: show() ya no expone
+        // la relación `auditoria` (la historia vive en `audit_events`).
         $user = $this->superUser();
         $juego = $this->juego('triple-zulia');
-        $cambios = [
-            'before' => ['base' => 500],
-            'after' => ['base' => 700],
-        ];
-
-        DB::table('juego_auditoria')->insert([
-            'juego_id' => $juego->id,
-            'user_id' => $user->id,
-            'accion' => 'premios',
-            'cambios' => json_encode($cambios),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
 
         $response = $this->actingAs($user, 'sanctum')
             ->getJson("/api/v1/juegos/{$juego->id}");
 
         $response->assertStatus(200);
-
-        $entradas = collect($response->json('auditoria'))->where('accion', 'premios')->values();
-        $this->assertCount(1, $entradas, 'La auditoría legacy histórica debe exponerse en show().');
-
-        $entrada = $entradas->first();
-        $this->assertSame($user->id, $entrada['user_id']);
-        $this->assertEqualsCanonicalizing($cambios['before'], $entrada['cambios']['before']);
-        $this->assertEqualsCanonicalizing($cambios['after'], $entrada['cambios']['after']);
-        $this->assertSame($user->email, $entrada['user']['email'] ?? null, 'El usuario editor viaja en la relación user.');
+        $this->assertArrayNotHasKey('auditoria', $response->json());
     }
 }

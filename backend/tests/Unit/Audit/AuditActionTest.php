@@ -12,11 +12,11 @@ use ValueError;
 
 class AuditActionTest extends TestCase
 {
-    public function test_catalogo_cerrado_tiene_setenta_y_seis_eventos_sin_duplicados(): void
+    public function test_catalogo_cerrado_tiene_setenta_y_cuatro_eventos_sin_duplicados(): void
     {
         $values = AuditAction::values();
 
-        $this->assertCount(76, $values);
+        $this->assertCount(74, $values);
         $this->assertSame($values, array_values(array_unique($values)));
     }
 
@@ -99,7 +99,6 @@ class AuditActionTest extends TestCase
             'token revocado' => ['auth.token_revoked', AuditPriority::P1],
             'banca creada' => ['banca.created', AuditPriority::P1],
             'export de auditoría' => ['audit.exported', AuditPriority::P1],
-            'backfill' => ['backfill.completed', AuditPriority::P2],
         ];
     }
 

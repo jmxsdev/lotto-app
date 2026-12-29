@@ -2,10 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Exceptions\AuditAppendOnlyException;
-use App\Models\Juego;
-use App\Models\JuegoAuditoria;
-use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,8 +16,7 @@ use Tests\TestCase;
  *
  * Las guardas append-only rechazan el UPDATE/DELETE directo, la purga de
  * retención es la única vía de borrado y solo desde su cuenta, las FK de
- * evidencia usan `SET NULL` y el modelo legacy `juego_auditoria` es de solo
- * lectura.
+ * evidencia usan `SET NULL`.
  */
 class AuditoriaIntegridadTest extends TestCase
 {
@@ -116,37 +111,6 @@ class AuditoriaIntegridadTest extends TestCase
 
         $this->assertSame('SET NULL', $rules['pagos.created_by'] ?? null);
         $this->assertSame('SET NULL', $rules['cierres_caja.created_by'] ?? null);
-        $this->assertSame('SET NULL', $rules['juego_auditoria.user_id'] ?? null);
-        $this->assertSame('SET NULL', $rules['juego_auditoria.juego_id'] ?? null);
-    }
-
-    public function test_juego_auditoria_es_read_only(): void
-    {
-        $user = User::where('email', 'super@lotto.com')->firstOrFail();
-        $juego = Juego::where('slug', 'triple-zulia')->firstOrFail();
-
-        $id = DB::table('juego_auditoria')->insertGetId([
-            'juego_id' => $juego->id,
-            'user_id' => $user->id,
-            'accion' => 'actualizar',
-            'cambios' => json_encode(['before' => ['name' => 'A'], 'after' => ['name' => 'B']]),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        $model = JuegoAuditoria::findOrFail($id);
-
-        $this->assertReadOnly(fn () => JuegoAuditoria::create([
-            'juego_id' => $juego->id,
-            'user_id' => $user->id,
-            'accion' => 'actualizar',
-            'cambios' => ['before' => [], 'after' => []],
-        ]));
-
-        $this->assertReadOnly(fn () => $model->update(['accion' => 'premios']));
-        $this->assertReadOnly(fn () => $model->delete());
-
-        $this->assertDatabaseHas('juego_auditoria', ['id' => $id, 'accion' => 'actualizar']);
     }
 
     private function createAuditEvent(): int
@@ -212,7 +176,6 @@ class AuditoriaIntegridadTest extends TestCase
               AND (
                   (kcu.table_name = 'pagos' AND kcu.column_name = 'created_by')
                   OR (kcu.table_name = 'cierres_caja' AND kcu.column_name = 'created_by')
-                  OR (kcu.table_name = 'juego_auditoria' AND kcu.column_name IN ('user_id', 'juego_id'))
               )
             SQL, [$this->esquemaActual()]);
 
@@ -223,15 +186,5 @@ class AuditoriaIntegridadTest extends TestCase
         }
 
         return $rules;
-    }
-
-    private function assertReadOnly(callable $callback): void
-    {
-        try {
-            $callback();
-            $this->fail('JuegoAuditoria debe rechazar la escritura.');
-        } catch (AuditAppendOnlyException $exception) {
-            $this->assertStringContainsString('read-only', $exception->getMessage());
-        }
     }
 }

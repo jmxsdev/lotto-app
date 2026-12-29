@@ -65,7 +65,7 @@ class JuegoController extends Controller
 
     public function show(Juego $juego)
     {
-        return response()->json($juego->load('pluginJuego', 'auditoria.user'));
+        return response()->json($juego->load('pluginJuego'));
     }
 
     public function toggle(Request $request, Juego $juego)
