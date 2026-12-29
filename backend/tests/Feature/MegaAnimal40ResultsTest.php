@@ -58,11 +58,11 @@ class MegaAnimal40ResultsTest extends TestCase
         $this->assertTrue($juego->requires_scraper);
         $this->assertEquals('https://megaanimal40.com/', $juego->scraper_url);
         $this->assertEquals(MegaAnimal40OficialScraper::class, $juego->scraper_class);
-        $this->assertEquals(30, $juego->config['premio_multiplo']);
-        // El espejo legacy ahora incluye `tipo` (mismo shape canónico, D2).
+        $this->assertEquals(30, $juego->config['premios']['base']);
+        // Los comodines canónicos incluyen `tipo`.
         $this->assertEquals(
             ['mega' => ['tipo' => 'flag', 'premio_multiplo' => 40, 'nombre' => 'MEGA']],
-            $juego->config['comodines']
+            $juego->config['premios']['comodines']
         );
     }
 

@@ -47,9 +47,9 @@ class TripleFacilResultsTest extends TestCase
 
         // Premios INFORMATIVOS documentados (el sitio oficial no publica cifras):
         // triple completo 700×, terminal 60×, aproximación (terminal ±1) 10×.
-        $this->assertEquals(700, $juego->config['premio_multiplo']);
-        $this->assertEquals(60, $juego->config['modalidades']['terminal']);
-        $this->assertEquals(10, $juego->config['modalidades']['aproximacion']);
+        $this->assertEquals(700, $juego->config['premios']['base']);
+        $this->assertEquals(60, $juego->config['premios']['modalidades']['terminal']);
+        $this->assertEquals(10, $juego->config['premios']['modalidades']['aproximacion']);
         $this->assertEquals(['triple_a'], $juego->config['modalidades_permitidas']);
     }
 

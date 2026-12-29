@@ -43,7 +43,7 @@ class LaGranjitaResultsTest extends TestCase
         $this->assertTrue($juego->requires_scraper);
         $this->assertEquals('https://www.lagranjita.com/api/results.json?productId=1', $juego->scraper_url);
         $this->assertEquals(LaGranjitaScraper::class, $juego->scraper_class);
-        $this->assertEquals(30, $juego->config['premio_multiplo']);
+        $this->assertEquals(30, $juego->config['premios']['base']);
         $this->assertEquals('1', $juego->config['scraper']['product_id']);
     }
 

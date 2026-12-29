@@ -63,7 +63,7 @@ class BackfillTripletasMigrationTest extends TestCase
         $this->assertArrayNotHasKey('posicion_triples', $juego->config['premios']);
     }
 
-    public function test_backfill_de_tachira_retira_terminal_escribe_espejos_y_revierte(): void
+    public function test_backfill_de_tachira_retira_terminal_escribe_canonico_y_revierte(): void
     {
         $juego = $this->juego('triple-tachira', [
             'premios' => [
@@ -89,8 +89,10 @@ class BackfillTripletasMigrationTest extends TestCase
         $this->assertSame(200000, $modalidades['triple_a_b']);
         $this->assertSame(0, $modalidades['solo_a_b']);
 
-        $this->assertArrayNotHasKey('cola', $juego->config['modalidades']);
-        $this->assertSame(500, $juego->config['modalidades']['terminal_zodiacal']);
+        // Sin espejos: la config queda solo con el bloque canónico.
+        $this->assertArrayNotHasKey('premio_multiplo', $juego->config);
+        $this->assertArrayNotHasKey('modalidades', $juego->config);
+        $this->assertArrayNotHasKey('comodines', $juego->config);
 
         $migracion->up();
         $juego->refresh();
@@ -100,7 +102,7 @@ class BackfillTripletasMigrationTest extends TestCase
         $juego->refresh();
         $this->assertSame(50, $juego->config['premios']['modalidades']['terminal']);
         $this->assertArrayNotHasKey('signo_terminal', $juego->config['premios']['modalidades']);
-        $this->assertSame(50, $juego->config['modalidades']['cola']);
-        $this->assertSame(5000, $juego->config['modalidades']['zodiacal']);
+        $this->assertSame(5000, $juego->config['premios']['modalidades']['signo_triple']);
+        $this->assertArrayNotHasKey('modalidades', $juego->config);
     }
 }

@@ -119,8 +119,8 @@ class PremiosEngine
      * Orden de resolución:
      *   1. clave configurada en `premios.modalidades` → su valor (incluye 0);
      *   2. tier derivado ausente (`solo_a_b`, `cruzado_10`) → 0;
-     *   3. cualquier otra clave → `base` (con fallback legacy a
-     *      `premio_multiplo`).
+     *   3. cualquier otra clave → `base` de `premios` (sin base canónico
+     *      no hay base: el espejo `premio_multiplo` ya no existe).
      *
      * El paso 2 es la diferencia con `modalidades[clave] ?? base`: un tier
      * derivado no configurado nunca debe pagar el base. No se puede aplicar
@@ -133,7 +133,7 @@ class PremiosEngine
     public function multiplicadorPara(Juego $juego, string $clave, ?array $premios = null): float
     {
         $premios ??= $juego->config['premios'] ?? [];
-        $base = $premios['base'] ?? ($juego->config['premio_multiplo'] ?? 0);
+        $base = $premios['base'] ?? 0;
         $modalidades = is_array($premios['modalidades'] ?? null) ? $premios['modalidades'] : [];
 
         if (array_key_exists($clave, $modalidades)) {

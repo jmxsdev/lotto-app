@@ -237,51 +237,6 @@ class PremiosOficiales
     ];
 
     /**
-     * Espejo legacy de `config.modalidades` (D2/§3.1): las claves históricas que
-     * consumen el export `docs/juegos.json` y los tests legacy, mapeadas desde
-     * el vocabulario canónico de `premios.modalidades`. Los juegos ausentes
-     * usan la clave canónica tal cual (identidad).
-     *
-     * @var array<string, array<string, string>>
-     */
-    private const ESPEJO_MODALIDADES = [
-        'triple-zulia' => [
-            'terminal' => 'cola',
-            'signo_triple' => 'zodiacal',
-            'signo_terminal' => 'terminal_zodiacal',
-        ],
-        'triple-caliente' => [
-            'terminal' => 'cola',
-            'signo_triple' => 'zodiacal',
-            'signo_terminal' => 'terminal_zodiacal',
-        ],
-        'triple-tachira' => [
-            'signo_triple' => 'zodiacal',
-            'signo_terminal' => 'terminal_zodiacal',
-            'triple_a_b' => 'triple_a_b',
-            'solo_a_b' => 'triple_a_o_b',
-        ],
-        'triple-zamorano' => [
-            'terminal' => 'cola',
-            'uña' => 'uña',
-            'signo_triple' => 'zodiacal',
-            'signo_terminal' => 'cola_signo',
-            'signo_uña' => 'uña_signo',
-        ],
-        'triple-chance' => [
-            'triple_a_b' => 'triple_a_b',
-            'solo_a_b' => 'triple_a_o_b',
-            'punta' => 'punta',
-            'terminal' => 'terminal',
-            'cruzado' => 'cruzado',
-            'cruzado_10' => 'cruzado_10',
-            'signo_triple' => 'triple_c_signo',
-            'signo_terminal' => 'signo_terminal',
-            'signo_solo' => 'signo',
-        ],
-    ];
-
-    /**
      * Catálogo completo: slug → configuración de premios.
      *
      * @return array<string, array{base?: int, modalidades: array<string, int>, posicion_triples?: array<int, string>, comodines: array<string, array<string, mixed>>, active: bool}>
@@ -314,13 +269,12 @@ class PremiosOficiales
 
     /**
      * Configuración completa a escribir en `juegos.config` (D2/D4): la fuente
-     * del motor (`premios` canónico) más los espejos legacy (`premio_multiplo`,
-     * `modalidades`, `comodines`) con claves históricas y valores canónicos.
-     * Única fuente para la migración de backfill y los 20 seeders, de modo que
-     * BD nueva y BD existente convergen al mismo contrato.
+     * del motor (`premios` canónico) y nada más: sin espejos legacy. Única
+     * fuente para la migración de backfill y los 20 seeders, de modo que BD
+     * nueva y BD existente convergen al mismo contrato.
      *
-     * `la-ricachona` (sin fuente oficial, REQ7) no devuelve `premios` ni
-     * `premio_multiplo`: no tiene valores que migrar.
+     * `la-ricachona` (sin fuente oficial, REQ7) no devuelve `premios`:
+     * no tiene valores que migrar.
      *
      * @return array<string, mixed>
      */
@@ -346,55 +300,6 @@ class PremiosOficiales
             ];
         }
 
-        // Espejos legacy (D2): claves históricas con valores canónicos (§3.1).
-        return array_merge($config, self::espejosLegacy($slug, $catalogo));
-    }
-
-    /**
-     * Espejo legacy de `config` a partir de un objeto `premios` (D2): la
-     * fuente única de `premio_multiplo` (=base), `modalidades` (mapa
-     * `ESPEJO_MODALIDADES`) y `comodines` (mismo shape canónico).
-     * `configPara()` delega aquí, y el servicio de edición
-     * (`PremiosConfigService::actualizar`) la reutiliza para sincronizar los
-     * espejos tras editar premios.
-     *
-     * @param  array<string, mixed>  $premios  {base?: int, modalidades, comodines}
-     * @return array<string, mixed>
-     */
-    public static function espejosLegacy(string $slug, array $premios): array
-    {
-        $base = $premios['base'] ?? null;
-        $espejo = [];
-
-        if ($base !== null) {
-            // Espejo legacy: el export y los tests leen `premio_multiplo`.
-            $espejo['premio_multiplo'] = $base;
-        }
-
-        // Espejos legacy: claves históricas con valores canónicos (§3.1).
-        $modalidades = self::espejoLegacyModalidades($slug, $premios['modalidades'] ?? []);
-
-        $espejo['modalidades'] = $modalidades;
-        $espejo['comodines'] = $premios['comodines'] ?? [];
-
-        return $espejo;
-    }
-
-    /**
-     * Traduce el vocabulario canónico al espejo legacy (claves históricas).
-     *
-     * @param  array<string, int>  $canonicas
-     * @return array<string, int>
-     */
-    private static function espejoLegacyModalidades(string $slug, array $canonicas): array
-    {
-        $mapa = self::ESPEJO_MODALIDADES[$slug] ?? [];
-
-        $espejo = [];
-        foreach ($canonicas as $clave => $valor) {
-            $espejo[$mapa[$clave] ?? $clave] = $valor;
-        }
-
-        return $espejo;
+        return $config;
     }
 }

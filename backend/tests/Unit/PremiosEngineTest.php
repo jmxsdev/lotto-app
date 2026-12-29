@@ -142,15 +142,16 @@ class PremiosEngineTest extends TestCase
         $this->assertEquals(['premio_bs' => 1500.0, 'premio_usd' => 0.0], $premio);
     }
 
-    public function test_calcular_fallback_legacy_premio_multiplo_solo_para_base()
+    public function test_calcular_sin_base_canonico_no_cae_al_multiplicador_legacy()
     {
-        // Transicional (D2): sin config.premios aún, el base cae a premio_multiplo.
+        // El espejo legacy ya no existe: sin premios.base el multiplicador
+        // es 0 aunque la config traiga premio_multiplo.
         $juego = $this->juego('lotto-activo', [], true, 30.0);
         $engine = $this->motorCon($this->pluginConAcierto(['coincide' => true, 'clave' => 'base', 'meta' => []]));
 
         $premio = $engine->calcular($juego, ['amount_bs' => 10, 'amount_usd' => 0], []);
 
-        $this->assertEquals(['premio_bs' => 300.0, 'premio_usd' => 0.0], $premio);
+        $this->assertEquals(['premio_bs' => 0.0, 'premio_usd' => 0.0], $premio);
     }
 
     // ---------------- multiplicadorPara(): tiers derivados (D-05) ----------------

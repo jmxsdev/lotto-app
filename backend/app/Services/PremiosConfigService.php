@@ -16,8 +16,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Concentra la validación de claves de modalidad y la edición atómica de
  * `config.premios`: merge de alto nivel sobre `config` (preserva
- * `scraper`/`modalidades_permitidas`), sincronización de espejos legacy vía
- * `PremiosOficiales::espejosLegacy()` (fuente única) y evidencia canónica
+ * `scraper`/`modalidades_permitidas`) y evidencia canónica
  * `game.prizes_updated` en `audit_events` con before/after y `updated_by`. El
  * endpoint queda delgado.
  */
@@ -60,8 +59,8 @@ class PremiosConfigService
     /**
      * Edita los premios de un juego de forma atómica (D1): el body ES el
      * objeto `premios` completo. Merge de alto nivel sobre `config` (solo toca
-     * `premios` y sus espejos), sincroniza los espejos legacy y registra la
-     * evidencia `game.prizes_updated` con before/after y `updated_by`.
+     * `premios`) y registra la evidencia `game.prizes_updated` con
+     * before/after y `updated_by`.
      *
      * La evidencia canónica `game.prizes_updated` es P0 fail-closed y exige
      * motivo: si falta, la transacción revierte los premios.
@@ -87,9 +86,6 @@ class PremiosConfigService
 
         // Merge de alto nivel: se preservan scraper/modalidades_permitidas/etc.
         $nuevaConfig = array_merge($config, ['premios' => $premios]);
-
-        // Espejos legacy sincronizados desde la fuente única (D2).
-        $nuevaConfig = array_merge($nuevaConfig, PremiosOficiales::espejosLegacy($juego->slug, $premios));
 
         $reason = $reasonCode !== null ? AuditReason::tryFrom($reasonCode) : null;
 

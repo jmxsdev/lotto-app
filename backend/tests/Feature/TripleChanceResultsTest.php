@@ -43,7 +43,7 @@ class TripleChanceResultsTest extends TestCase
         $this->assertTrue($juego->requires_scraper);
         $this->assertEquals('https://api.scalalot.com/servicelotteryresults/ServicioResultados.svc/ServicioResultados/ConsultarResultadoSorteo/Q0hBTkNF/', $juego->scraper_url);
         $this->assertEquals(TripleChanceOficialScraper::class, $juego->scraper_class);
-        $this->assertEquals(600, $juego->config['premio_multiplo']);
+        $this->assertEquals(600, $juego->config['premios']['base']);
     }
 
     public function test_seeder_registra_premios_oficiales_del_afiche(): void
@@ -53,12 +53,12 @@ class TripleChanceResultsTest extends TestCase
         // Premios oficiales del reglamento (spec §3.2/H23):
         // TRIPLE A/B 600x, TRIPLE A+B 200.000x, SOLO A o B 150x,
         // TERMINAL 60x, TRIPLE C + SIGNO 6.000x, SIGNO solo 6x.
-        $this->assertEquals(600, $juego->config['premio_multiplo']);
-        $this->assertEquals(200000, $juego->config['modalidades']['triple_a_b']);
-        $this->assertEquals(150, $juego->config['modalidades']['triple_a_o_b']);
-        $this->assertEquals(60, $juego->config['modalidades']['terminal']);
-        $this->assertEquals(6000, $juego->config['modalidades']['triple_c_signo']);
-        $this->assertEquals(6, $juego->config['modalidades']['signo']);
+        $this->assertEquals(600, $juego->config['premios']['base']);
+        $this->assertEquals(200000, $juego->config['premios']['modalidades']['triple_a_b']);
+        $this->assertEquals(150, $juego->config['premios']['modalidades']['solo_a_b']);
+        $this->assertEquals(60, $juego->config['premios']['modalidades']['terminal']);
+        $this->assertEquals(6000, $juego->config['premios']['modalidades']['signo_triple']);
+        $this->assertEquals(6, $juego->config['premios']['modalidades']['signo_solo']);
     }
 
     public function test_seeder_registra_limite_default_y_plugin_tripletas(): void

@@ -43,7 +43,7 @@ class CazalotonResultsTest extends TestCase
         $this->assertTrue($juego->requires_scraper);
         $this->assertEquals('https://loteriadehoy.com/animalito/cazaloton/resultados/', $juego->scraper_url);
         $this->assertEquals(LoteriaDeHoyScraper::class, $juego->scraper_class);
-        $this->assertEquals(30, $juego->config['premio_multiplo']);
+        $this->assertEquals(30, $juego->config['premios']['base']);
     }
 
     public function test_seeder_registra_las_modalidades_oficiales_del_reglamento(): void
@@ -57,9 +57,9 @@ class CazalotonResultsTest extends TestCase
         // apuesta independiente y no se configura ni se liquida.
         // La fuente de resultados se mantiene en loteriadehoy (el sitio
         // oficial NO publica resultados — sus enlaces apuntan al agregador).
-        $this->assertEquals(30, $juego->config['premio_multiplo']);
-        $this->assertArrayNotHasKey('dupleta', $juego->config['modalidades'], 'Dupleta fuera de alcance: no se configura.');
-        $this->assertEquals(200, $juego->config['modalidades']['tripleta']);
+        $this->assertEquals(30, $juego->config['premios']['base']);
+        $this->assertArrayNotHasKey('dupleta', $juego->config['premios']['modalidades'], 'Dupleta fuera de alcance: no se configura.');
+        $this->assertEquals(200, $juego->config['premios']['modalidades']['tripleta']);
         $this->assertEquals(30, $juego->config['premios']['base']);
     }
 

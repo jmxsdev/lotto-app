@@ -270,48 +270,45 @@ class PremiosOficialesTest extends TestCase
     // configPara(): fuente única para migración y seeders (D2/D4)
     // ==================================================
 
-    public function test_config_para_lotto_activo_escribe_premios_y_espejos_vacios()
+    public function test_config_para_lotto_activo_escribe_solo_premios_canonicos()
     {
         $config = PremiosOficiales::configPara('lotto-activo');
 
-        $this->assertSame(30, $config['premio_multiplo']);
         $this->assertSame([
             'base' => 30,
             'modalidades' => [],
             'posicion_triples' => [],
             'comodines' => [],
         ], $config['premios']);
-        $this->assertSame([], $config['modalidades']);
-        $this->assertSame([], $config['comodines']);
+        $this->assertSame(['premios' => $config['premios']], $config);
     }
 
-    public function test_config_para_trio_activo_mantiene_claves_legacy_y_premios_canonicos()
+    public function test_config_para_trio_activo_escribe_premios_canonicos_sin_espejos()
     {
         $config = PremiosOficiales::configPara('trio-activo');
 
-        $this->assertSame(600, $config['premio_multiplo']);
         $this->assertSame([
             'base' => 600,
             'modalidades' => ['terminal' => 60, 'punta' => 60],
             'posicion_triples' => ['a'],
             'comodines' => [],
         ], $config['premios']);
-        // Espejo legacy: claves históricas, mismos valores (§3.1).
-        $this->assertSame(['terminal' => 60, 'punta' => 60], $config['modalidades']);
+        $this->assertArrayNotHasKey('premio_multiplo', $config);
+        $this->assertArrayNotHasKey('modalidades', $config);
+        $this->assertArrayNotHasKey('comodines', $config);
     }
 
-    public function test_config_para_triple_zulia_mapea_vocabulario_canonico_a_espejo_legacy()
+    public function test_config_para_triple_zulia_usa_vocabulario_canonico_sin_espejo()
     {
         $config = PremiosOficiales::configPara('triple-zulia');
 
-        // terminal→cola, signo_triple→zodiacal, signo_terminal→terminal_zodiacal.
-        $this->assertSame(['cola' => 60, 'zodiacal' => 6000, 'terminal_zodiacal' => 600], $config['modalidades']);
         $this->assertSame([
             'base' => 600,
             'modalidades' => ['terminal' => 60, 'signo_triple' => 6000, 'signo_terminal' => 600],
             'posicion_triples' => ['a', 'b', 'c'],
             'comodines' => [],
         ], $config['premios']);
+        $this->assertArrayNotHasKey('modalidades', $config);
     }
 
     public function test_config_para_expone_los_slots_posicionales_por_juego()
@@ -338,17 +335,17 @@ class PremiosOficialesTest extends TestCase
         $this->assertSame([], PremiosOficiales::configPara('lotto-activo')['premios']['posicion_triples']);
     }
 
-    public function test_config_para_triple_zamorano_mapea_todas_las_claves_de_signo()
+    public function test_config_para_triple_zamorano_usa_claves_canonicas_de_signo()
     {
         $config = PremiosOficiales::configPara('triple-zamorano');
 
         $this->assertSame([
-            'cola' => 60,
+            'terminal' => 60,
             'uña' => 5,
-            'zodiacal' => 6000,
-            'cola_signo' => 600,
-            'uña_signo' => 60,
-        ], $config['modalidades']);
+            'signo_triple' => 6000,
+            'signo_terminal' => 600,
+            'signo_uña' => 60,
+        ], $config['premios']['modalidades']);
     }
 
     public function test_config_para_triple_chance_alinea_valores_del_reglamento_h23()
@@ -356,35 +353,32 @@ class PremiosOficialesTest extends TestCase
         $config = PremiosOficiales::configPara('triple-chance');
 
         // 100→150 (solo A/B) y 5.000→6.000 (C+Signo) según el reglamento (H23).
-        $this->assertSame(150, $config['modalidades']['triple_a_o_b']);
-        $this->assertSame(6000, $config['modalidades']['triple_c_signo']);
-        $this->assertSame(200000, $config['modalidades']['triple_a_b']);
-        $this->assertSame(60, $config['modalidades']['terminal']);
-        $this->assertSame(6, $config['modalidades']['signo']);
-        $this->assertSame(600, $config['premio_multiplo']);
+        $this->assertSame(150, $config['premios']['modalidades']['solo_a_b']);
+        $this->assertSame(6000, $config['premios']['modalidades']['signo_triple']);
+        $this->assertSame(200000, $config['premios']['modalidades']['triple_a_b']);
+        $this->assertSame(60, $config['premios']['modalidades']['terminal']);
+        $this->assertSame(6, $config['premios']['modalidades']['signo_solo']);
+        $this->assertSame(600, $config['premios']['base']);
     }
 
     public function test_config_para_monje_millonario_incluye_comodines_con_tipo()
     {
         $config = PremiosOficiales::configPara('monje-millonario');
 
-        $this->assertSame(50, $config['premio_multiplo']);
-        $this->assertSame('numero', $config['comodines']['patronus-75']['tipo']);
-        $this->assertSame(120, $config['comodines']['patronus-75']['premio_multiplo']);
-        $this->assertSame('palabra', $config['comodines']['patronus-palabra']['tipo']);
-        $this->assertTrue($config['comodines']['patronus-palabra']['acumulativo']);
-        $this->assertSame(20, $config['comodines']['patronus-palabra']['premio_multiplo']);
+        $this->assertSame(50, $config['premios']['base']);
+        $this->assertSame('numero', $config['premios']['comodines']['patronus-75']['tipo']);
+        $this->assertSame(120, $config['premios']['comodines']['patronus-75']['premio_multiplo']);
+        $this->assertSame('palabra', $config['premios']['comodines']['patronus-palabra']['tipo']);
+        $this->assertTrue($config['premios']['comodines']['patronus-palabra']['acumulativo']);
+        $this->assertSame(20, $config['premios']['comodines']['patronus-palabra']['premio_multiplo']);
     }
 
     public function test_config_para_la_ricachona_sin_premios_ni_multiplicador()
     {
         $config = PremiosOficiales::configPara('la-ricachona');
 
-        // REQ7: sin fuente oficial → sin premios canónicos ni espejo legacy de base.
-        $this->assertArrayNotHasKey('premios', $config);
-        $this->assertArrayNotHasKey('premio_multiplo', $config);
-        $this->assertSame([], $config['modalidades']);
-        $this->assertSame([], $config['comodines']);
+        // REQ7: sin fuente oficial → sin premios canónicos.
+        $this->assertSame([], $config);
     }
 
     public function test_config_para_cubre_los_20_juegos_y_slug_desconocido_devuelve_vacio()
@@ -394,34 +388,5 @@ class PremiosOficialesTest extends TestCase
         }
 
         $this->assertSame([], PremiosOficiales::configPara('juego-inexistente'));
-    }
-
-    // ==================================================
-    // espejosLegacy(): espejos a partir de premios editados (D2)
-    // ==================================================
-
-    public function test_espejos_legacy_mapea_vocabulario_canonico_a_claves_historicas()
-    {
-        $espejo = PremiosOficiales::espejosLegacy('triple-zulia', [
-            'base' => 600,
-            'modalidades' => ['terminal' => 60, 'signo_triple' => 6000, 'signo_terminal' => 600],
-            'comodines' => [],
-        ]);
-
-        $this->assertSame(600, $espejo['premio_multiplo']);
-        $this->assertSame(['cola' => 60, 'zodiacal' => 6000, 'terminal_zodiacal' => 600], $espejo['modalidades']);
-        $this->assertSame([], $espejo['comodines']);
-    }
-
-    public function test_espejos_legacy_sin_base_no_emite_premio_multiplo()
-    {
-        $espejo = PremiosOficiales::espejosLegacy('la-ricachona', [
-            'modalidades' => [],
-            'comodines' => [],
-        ]);
-
-        $this->assertArrayNotHasKey('premio_multiplo', $espejo);
-        $this->assertSame([], $espejo['modalidades']);
-        $this->assertSame([], $espejo['comodines']);
     }
 }

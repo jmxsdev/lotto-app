@@ -44,7 +44,7 @@ class GuacharoResultsTest extends TestCase
         $this->assertTrue($juego->requires_scraper);
         $this->assertEquals('https://api.lotterly.co/v1/results/guacharo-activo/', $juego->scraper_url);
         $this->assertEquals(GuacharoActivoOficialScraper::class, $juego->scraper_class);
-        $this->assertEquals(60, $juego->config['premio_multiplo']);
+        $this->assertEquals(60, $juego->config['premios']['base']);
     }
 
     public function test_seeder_registra_el_comodin_guacharo_75(): void
@@ -53,10 +53,10 @@ class GuacharoResultsTest extends TestCase
 
         // Comodín oficial del bundle: Guácharo (75) duplica el premio
         // (60x → 120x).
-        $this->assertArrayHasKey('comodines', $juego->config);
-        $this->assertEquals(120, $juego->config['comodines']['guacharo-75']['premio_multiplo']);
-        $this->assertEquals(75, $juego->config['comodines']['guacharo-75']['numero']);
-        $this->assertEquals('Guácharo', $juego->config['comodines']['guacharo-75']['nombre']);
+        $this->assertArrayHasKey('comodines', $juego->config['premios']);
+        $this->assertEquals(120, $juego->config['premios']['comodines']['guacharo-75']['premio_multiplo']);
+        $this->assertEquals(75, $juego->config['premios']['comodines']['guacharo-75']['numero']);
+        $this->assertEquals('Guácharo', $juego->config['premios']['comodines']['guacharo-75']['nombre']);
     }
 
     public function test_seeder_registra_limite_default_y_plugin_animalitos(): void

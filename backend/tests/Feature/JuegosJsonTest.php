@@ -112,14 +112,19 @@ class JuegosJsonTest extends TestCase
 
     public function test_esquema_minimo_y_conteos_de_opciones_por_tipo(): void
     {
-        $this->assertSame(1, $this->generado['version']);
+        $this->assertSame(2, $this->generado['version']);
         $this->assertCount(20, $this->generado['juegos']);
 
         $porSlug = collect($this->generado['juegos'])->keyBy('slug');
 
         foreach ($this->generado['juegos'] as $juego) {
-            foreach (['id', 'slug', 'nombre', 'tipo', 'premio_multiplo', 'premios', 'active', 'vendible', 'comodines', 'modalidades', 'horarios', 'opciones'] as $campo) {
+            foreach (['id', 'slug', 'nombre', 'tipo', 'premios', 'active', 'vendible', 'horarios', 'opciones'] as $campo) {
                 $this->assertArrayHasKey($campo, $juego, "Falta el campo [{$campo}] en el juego [{$juego['slug']}].");
+            }
+
+            // v2: los espejos legacy ya no viajan en el contrato.
+            foreach (['premio_multiplo', 'comodines', 'modalidades'] as $campoLegacy) {
+                $this->assertArrayNotHasKey($campoLegacy, $juego, "El campo legacy [{$campoLegacy}] ya no debe exportarse en el juego [{$juego['slug']}].");
             }
 
             // D10: vendible = active (el juego deshabilitado no se oferta).
@@ -144,9 +149,9 @@ class JuegosJsonTest extends TestCase
             );
         }
 
-        // premio_multiplo desde config del juego (espejo legacy de premios.base)
-        $this->assertSame(30, $porSlug['lotto-activo']['premio_multiplo']);
-        $this->assertSame(600, $porSlug['trio-activo']['premio_multiplo']);
+        // La base vive solo en premios.base (v2 sin espejos).
+        $this->assertSame(30, $porSlug['lotto-activo']['premios']['base']);
+        $this->assertSame(600, $porSlug['trio-activo']['premios']['base']);
 
         // Contrato del motor (D10): `premios` canónico exportado aditivamente.
         $this->assertEqualsCanonicalizing(
@@ -158,15 +163,12 @@ class JuegosJsonTest extends TestCase
         $this->assertTrue($porSlug['lotto-activo']['vendible']);
 
         // monje-millonario: base 50 (antes 30) + comodines Patronus 120 / palabra +20.
-        $this->assertSame(50, $porSlug['monje-millonario']['premio_multiplo']);
         $this->assertSame(50, $porSlug['monje-millonario']['premios']['base']);
         $this->assertSame(120, $porSlug['monje-millonario']['premios']['comodines']['patronus-75']['premio_multiplo']);
         $this->assertSame(20, $porSlug['monje-millonario']['premios']['comodines']['patronus-palabra']['premio_multiplo']);
 
         // el-arrejuntado y loto-chaima: base 40 (antes 30) según el reglamento.
-        $this->assertSame(40, $porSlug['el-arrejuntado']['premio_multiplo']);
         $this->assertSame(40, $porSlug['el-arrejuntado']['premios']['base']);
-        $this->assertSame(40, $porSlug['loto-chaima']['premio_multiplo']);
         $this->assertSame(40, $porSlug['loto-chaima']['premios']['base']);
         $this->assertSame(50, $porSlug['loto-chaima']['premios']['modalidades']['tripleta']);
 
@@ -174,22 +176,18 @@ class JuegosJsonTest extends TestCase
         $this->assertFalse($porSlug['la-ricachona']['active']);
         $this->assertFalse($porSlug['la-ricachona']['vendible']);
         $this->assertNull($porSlug['la-ricachona']['premios']);
-        $this->assertNull($porSlug['la-ricachona']['premio_multiplo']);
 
-        // Contrato JSON enriquecido (WU f27): `comodines` y `modalidades` son
-        // campos ADITIVOS y OPCIONALES exportados desde config cuando existen;
-        // un juego sin ellos los lleva en null.
-        $this->assertNull($porSlug['lotto-activo']['comodines']);
-        $this->assertNull($porSlug['lotto-activo']['modalidades']);
+        // v2: comodines y modalidades viajan dentro de `premios`.
+        $this->assertSame([], $porSlug['lotto-activo']['premios']['comodines']);
+        $this->assertSame([], $porSlug['lotto-activo']['premios']['modalidades']);
 
         // mega-animal-40: comodín MEGA 40× desde la fuente OFICIAL
         // megaanimal40.com (WU f27; resuelve H1/H20). Base 30×, 40× con MEGA.
         // El espejo legacy ahora incluye `tipo` (mismo shape canónico, D2).
         $this->assertEqualsCanonicalizing(
             ['mega' => ['tipo' => 'flag', 'premio_multiplo' => 40, 'nombre' => 'MEGA']],
-            $porSlug['mega-animal-40']['comodines']
+            $porSlug['mega-animal-40']['premios']['comodines']
         );
-        $this->assertNull($porSlug['mega-animal-40']['modalidades']);
 
         // selva-plus: comodines A (Leoncito 160×) y B (Selva Plus 200×)
         $this->assertEqualsCanonicalizing(
@@ -197,48 +195,47 @@ class JuegosJsonTest extends TestCase
                 'comodin-a' => ['tipo' => 'letra', 'premio_multiplo' => 160, 'valor' => 'A', 'nombre' => 'Leoncito'],
                 'comodin-b' => ['tipo' => 'letra', 'premio_multiplo' => 200, 'valor' => 'B', 'nombre' => 'Selva Plus'],
             ],
-            $porSlug['selva-plus']['comodines']
+            $porSlug['selva-plus']['premios']['comodines']
         );
 
         // el-guacharito (Guacharito 99 → 150×) y guacharo-activo (Guácharo 75 → 120×)
-        $this->assertSame('Guacharito', $porSlug['el-guacharito']['comodines']['guacharito-99']['nombre']);
-        $this->assertSame(150, $porSlug['el-guacharito']['comodines']['guacharito-99']['premio_multiplo']);
-        $this->assertSame('Guácharo', $porSlug['guacharo-activo']['comodines']['guacharo-75']['nombre']);
-        $this->assertSame(120, $porSlug['guacharo-activo']['comodines']['guacharo-75']['premio_multiplo']);
+        $this->assertSame('Guacharito', $porSlug['el-guacharito']['premios']['comodines']['guacharito-99']['nombre']);
+        $this->assertSame(150, $porSlug['el-guacharito']['premios']['comodines']['guacharito-99']['premio_multiplo']);
+        $this->assertSame('Guácharo', $porSlug['guacharo-activo']['premios']['comodines']['guacharo-75']['nombre']);
+        $this->assertSame(120, $porSlug['guacharo-activo']['premios']['comodines']['guacharo-75']['premio_multiplo']);
 
         // modalidades desde config donde aplique (triples, trío, terminal, etc.)
         $this->assertEqualsCanonicalizing(
-            ['cola' => 60, 'zodiacal' => 6000, 'terminal_zodiacal' => 600],
-            $porSlug['triple-zulia']['modalidades'],
+            ['terminal' => 60, 'signo_triple' => 6000, 'signo_terminal' => 600],
+            $porSlug['triple-zulia']['premios']['modalidades'],
             'triple-zulia modalidades'
         );
         $this->assertEqualsCanonicalizing(
-            ['cola' => 60, 'zodiacal' => 6000, 'terminal_zodiacal' => 600],
-            $porSlug['triple-caliente']['modalidades'],
+            ['terminal' => 60, 'signo_triple' => 6000, 'signo_terminal' => 600],
+            $porSlug['triple-caliente']['premios']['modalidades'],
             'triple-caliente modalidades'
         );
         $this->assertEqualsCanonicalizing(
             [
-                'zodiacal' => 5000,
-                'terminal_zodiacal' => 500,
+                'signo_triple' => 5000,
+                'signo_terminal' => 500,
                 'aproximacion' => 10,
                 'triple_a_b' => 200000,
-                'triple_a_o_b' => 0,
+                'solo_a_b' => 0,
             ],
-            $porSlug['triple-tachira']['modalidades'],
+            $porSlug['triple-tachira']['premios']['modalidades'],
             'triple-tachira modalidades'
         );
         $this->assertEqualsCanonicalizing(
-            ['cola' => 60, 'uña' => 5, 'zodiacal' => 6000, 'cola_signo' => 600, 'uña_signo' => 60],
-            $porSlug['triple-zamorano']['modalidades'],
+            ['terminal' => 60, 'uña' => 5, 'signo_triple' => 6000, 'signo_terminal' => 600, 'signo_uña' => 60],
+            $porSlug['triple-zamorano']['premios']['modalidades'],
             'triple-zamorano modalidades'
         );
-        $this->assertEqualsCanonicalizing(['terminal' => 60, 'punta' => 60], $porSlug['trio-activo']['modalidades'], 'trio-activo modalidades');
-        $this->assertEqualsCanonicalizing(['tripleta' => 200], $porSlug['cazaloton']['modalidades'], 'cazaloton modalidades');
-        $this->assertEqualsCanonicalizing(['terminal' => 60, 'aproximacion' => 10], $porSlug['triple-facil']['modalidades'], 'triple-facil modalidades');
-        $this->assertSame(200000, $porSlug['triple-chance']['modalidades']['triple_a_b']);
-        $this->assertSame(6000, $porSlug['triple-chance']['modalidades']['triple_c_signo']);
-        $this->assertNull($porSlug['triple-chance']['comodines']);
+        $this->assertEqualsCanonicalizing(['terminal' => 60, 'punta' => 60], $porSlug['trio-activo']['premios']['modalidades'], 'trio-activo modalidades');
+        $this->assertEqualsCanonicalizing(['tripleta' => 200], $porSlug['cazaloton']['premios']['modalidades'], 'cazaloton modalidades');
+        $this->assertEqualsCanonicalizing(['terminal' => 60, 'aproximacion' => 10], $porSlug['triple-facil']['premios']['modalidades'], 'triple-facil modalidades');
+        $this->assertSame(200000, $porSlug['triple-chance']['premios']['modalidades']['triple_a_b']);
+        $this->assertSame(6000, $porSlug['triple-chance']['premios']['modalidades']['signo_triple']);
 
         // lotto-activo: 38 animales desde tabla juego_opciones
         $this->assertCount(38, $porSlug['lotto-activo']['opciones']);
@@ -252,13 +249,13 @@ class JuegosJsonTest extends TestCase
         // triple-zulia y triple-caliente: premios OFICIALES de sus reglamentos
         // (WU f26; copias en docs/reglamentos/): TRIPLE 600×, cola/terminal 60×,
         // zodiacal 6.000×, terminal zodiacal 600× (antes default 30×).
-        $this->assertSame(600, $porSlug['triple-zulia']['premio_multiplo']);
-        $this->assertSame(600, $porSlug['triple-caliente']['premio_multiplo']);
+        $this->assertSame(600, $porSlug['triple-zulia']['premios']['base']);
+        $this->assertSame(600, $porSlug['triple-caliente']['premios']['base']);
 
         // triple-chance: premio OFICIAL 600 (TRIPLE A/B seco) según el afiche
         // oficial de tuchance.com.ve ("Chance en línea"); fuente migrada al API
         // oficial scalalot en el WU f24.
-        $this->assertSame(600, $porSlug['triple-chance']['premio_multiplo']);
+        $this->assertSame(600, $porSlug['triple-chance']['premios']['base']);
 
         // animalitos sin tabla: 38 animales canónicos desde el plugin Animalitos
         // (el mapa del plugin tiene 38: ballena y delfin comparten numero 0;
@@ -312,7 +309,7 @@ class JuegosJsonTest extends TestCase
         // El catálogo ordena por `numero` (MySQL: NULLs y 0 primero), por lo que
         // se valida por value/label, no por posición.
         $this->assertCount(101, $porSlug['el-guacharito']['opciones']);
-        $this->assertSame(70, $porSlug['el-guacharito']['premio_multiplo']);
+        $this->assertSame(70, $porSlug['el-guacharito']['premios']['base']);
 
         $labelsGuacharito = array_column($porSlug['el-guacharito']['opciones'], 'label');
         $this->assertContains('Ballena', $labelsGuacharito);
@@ -331,7 +328,7 @@ class JuegosJsonTest extends TestCase
         // bundle oficial del sitio — labels CON acentos como viajan en el bundle)
         // y premio oficial 60x (comodín Guácharo 75 → 120x).
         $this->assertCount(77, $porSlug['guacharo-activo']['opciones']);
-        $this->assertSame(60, $porSlug['guacharo-activo']['premio_multiplo']);
+        $this->assertSame(60, $porSlug['guacharo-activo']['premios']['base']);
 
         $labelsGuacharo = array_column($porSlug['guacharo-activo']['opciones'], 'label');
         $this->assertContains('Ballena', $labelsGuacharo);
@@ -356,14 +353,14 @@ class JuegosJsonTest extends TestCase
         $this->assertSame(0, $porSlug['mega-animal-40']['opciones'][1]['numero']);
         $this->assertSame('Culebra', $porSlug['mega-animal-40']['opciones'][37]['label']);
         $this->assertSame(36, $porSlug['mega-animal-40']['opciones'][37]['numero']);
-        $this->assertSame(30, $porSlug['mega-animal-40']['premio_multiplo']);
+        $this->assertSame(30, $porSlug['mega-animal-40']['premios']['base']);
 
         // selva-plus: 103 opciones PROPIAS desde la tabla juego_opciones
         // (101 figuras 0–99 del zoológico propio + 2 comodines con numero null).
         // El catálogo ordena por `numero` (MySQL: NULLs primero) → los comodines
         // quedan al inicio; se valida por value/label, no por posición.
         $this->assertCount(103, $porSlug['selva-plus']['opciones']);
-        $this->assertSame(80, $porSlug['selva-plus']['premio_multiplo']);
+        $this->assertSame(80, $porSlug['selva-plus']['premios']['base']);
 
         $labelsSelva = array_column($porSlug['selva-plus']['opciones'], 'label');
         $this->assertContains('Ballena', $labelsSelva);
@@ -386,7 +383,7 @@ class JuegosJsonTest extends TestCase
         // (patrón triple-caliente) y premios OFICIALES del reglamento
         // G-20004065-3 (A/B 500x, cola 50x, zodiacal 5.000x).
         $this->assertCount(12, $porSlug['triple-tachira']['opciones']);
-        $this->assertSame(500, $porSlug['triple-tachira']['premio_multiplo']);
+        $this->assertSame(500, $porSlug['triple-tachira']['premios']['base']);
         $this->assertSame(
             ['13:15', '16:45', '22:10'],
             $porSlug['triple-tachira']['horarios']
@@ -403,7 +400,7 @@ class JuegosJsonTest extends TestCase
         // INFORMATIVOS documentados (el sitio oficial no publica cifras):
         // triple completo 700×, terminal 60×, aproximación 10×.
         $this->assertCount(100, $porSlug['triple-facil']['opciones']);
-        $this->assertSame(700, $porSlug['triple-facil']['premio_multiplo']);
+        $this->assertSame(700, $porSlug['triple-facil']['premios']['base']);
         $this->assertSame(
             ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'],
             $porSlug['triple-facil']['horarios']
@@ -419,7 +416,7 @@ class JuegosJsonTest extends TestCase
         // TRIPLE 600×, COLA 60×, UÑA 5×, ASTRO 6.000×, COLA+SIGNO 600×, UÑA+SIGNO
         // 60× (resuelve H11). 5 horarios oficiales 10:00/12:00/14:00/16:00/19:00.
         $this->assertCount(12, $porSlug['triple-zamorano']['opciones']);
-        $this->assertSame(600, $porSlug['triple-zamorano']['premio_multiplo']);
+        $this->assertSame(600, $porSlug['triple-zamorano']['premios']['base']);
         $this->assertSame(
             ['10:00', '12:00', '14:00', '16:00', '19:00'],
             $porSlug['triple-zamorano']['horarios']
@@ -452,13 +449,14 @@ class JuegosJsonTest extends TestCase
             'Los slugs generados (por id ascendente) deben seguir el orden del DatabaseSeeder.'
         );
 
+        // El export conserva el hueco histórico del id 3 (D9): los ids
+        // generados son exactamente las claves del contrato, sin extras.
         $idsGenerados = $juegosGenerados->pluck('id')->all();
-        $idsConsecutivos = $idsGenerados;
-        sort($idsConsecutivos);
-        $this->assertSame($idsConsecutivos, $idsGenerados, 'Los ids generados deben ser consecutivos (sin huecos ni juegos extra).');
-        for ($i = 1; $i < count($idsGenerados); $i++) {
-            $this->assertSame(1, $idsGenerados[$i] - $idsGenerados[$i - 1], 'Los ids generados deben ser estrictamente consecutivos.');
-        }
+        $this->assertSame(
+            array_keys(self::SLUGS_POR_ID),
+            $idsGenerados,
+            'Los ids generados deben coincidir con el contrato (hueco del 3 incluido).'
+        );
         $this->assertSame(20, count($idsGenerados), 'Deben ser exactamente 20 juegos.');
     }
 
@@ -592,7 +590,7 @@ class JuegosJsonTest extends TestCase
     public function test_export_con_path_refleja_premios_editados_sin_tocar_docs(): void
     {
         // S1b (D6): `juegos:export --path=<tmp>` genera el catálogo con los
-        // premios editados y sus espejos, SIN reescribir docs/juegos.json del
+        // premios editados, SIN reescribir docs/juegos.json del
         // repo (JuegosJsonTest lo guarda; el side effect queda fuera del HTTP).
         $user = User::where('email', 'super@lotto.com')->firstOrFail();
         $juego = Juego::where('slug', 'triple-zulia')->firstOrFail();
@@ -629,9 +627,10 @@ class JuegosJsonTest extends TestCase
                 $payload + ['posicion_triples' => ['a', 'b', 'c']],
                 $exportado['premios']
             );
-            $this->assertSame(700, $exportado['premio_multiplo'], 'premio_multiplo = base editada.');
-            $this->assertEqualsCanonicalizing(['cola' => 70], $exportado['modalidades'], 'Espejo legacy de modalidades en el export.');
-            $this->assertEqualsCanonicalizing($payload['comodines'], $exportado['comodines']);
+            $this->assertSame(700, $exportado['premios']['base'], 'La base editada viaja en premios.base (v2 sin espejos).');
+            $this->assertArrayNotHasKey('premio_multiplo', $exportado);
+            $this->assertArrayNotHasKey('modalidades', $exportado);
+            $this->assertArrayNotHasKey('comodines', $exportado);
         } finally {
             @unlink($tmp);
         }

@@ -1,12 +1,11 @@
 {
-    "version": 1,
+    "version": 2,
     "juegos": [
         {
             "id": 1,
             "slug": "lotto-activo",
             "nombre": "Lotto Activo",
             "tipo": "animalitos",
-            "premio_multiplo": 30,
             "premios": {
                 "base": 30,
                 "comodines": [],
@@ -15,8 +14,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": null,
             "horarios": [
                 "08:00",
                 "09:00",
@@ -267,7 +264,6 @@
             "slug": "triple-zulia",
             "nombre": "Triple Zulia",
             "tipo": "tripletas",
-            "premio_multiplo": 600,
             "premios": {
                 "base": 600,
                 "comodines": [],
@@ -284,12 +280,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "cola": 60,
-                "zodiacal": 6000,
-                "terminal_zodiacal": 600
-            },
             "horarios": [
                 "12:45",
                 "16:45",
@@ -375,7 +365,6 @@
             "slug": "lotto-activo-rd",
             "nombre": "Lotto Activo RD Internacional",
             "tipo": "animalitos",
-            "premio_multiplo": 30,
             "premios": {
                 "base": 30,
                 "comodines": [],
@@ -384,8 +373,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": null,
             "horarios": [
                 "08:30",
                 "09:30",
@@ -636,7 +623,6 @@
             "slug": "lotto-activo-rep-dom",
             "nombre": "Lotto Activo República Dominicana",
             "tipo": "animalitos",
-            "premio_multiplo": 30,
             "premios": {
                 "base": 30,
                 "comodines": [],
@@ -645,8 +631,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": null,
             "horarios": [
                 "08:00",
                 "09:00",
@@ -899,7 +883,6 @@
             "slug": "monje-millonario",
             "nombre": "Monje Millonario",
             "tipo": "animalitos",
-            "premio_multiplo": 50,
             "premios": {
                 "base": 50,
                 "comodines": {
@@ -921,21 +904,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": {
-                "patronus-75": {
-                    "tipo": "numero",
-                    "nombre": "Patronus",
-                    "numero": 75,
-                    "premio_multiplo": 120
-                },
-                "patronus-palabra": {
-                    "tipo": "palabra",
-                    "nombre": "PATRONUS",
-                    "acumulativo": true,
-                    "premio_multiplo": 20
-                }
-            },
-            "modalidades": null,
             "horarios": [
                 "08:05",
                 "09:05",
@@ -1420,7 +1388,6 @@
             "slug": "trio-activo",
             "nombre": "Trío Activo",
             "tipo": "tripletas",
-            "premio_multiplo": 600,
             "premios": {
                 "base": 600,
                 "comodines": [],
@@ -1434,11 +1401,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "punta": 60,
-                "terminal": 60
-            },
             "horarios": [
                 "08:00",
                 "09:00",
@@ -2061,7 +2023,6 @@
             "slug": "triple-caliente",
             "nombre": "Triple Caliente",
             "tipo": "tripletas",
-            "premio_multiplo": 600,
             "premios": {
                 "base": 600,
                 "comodines": [],
@@ -2078,12 +2039,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "cola": 60,
-                "zodiacal": 6000,
-                "terminal_zodiacal": 600
-            },
             "horarios": [
                 "13:00",
                 "16:30",
@@ -2169,7 +2124,6 @@
             "slug": "cazaloton",
             "nombre": "Cazaloton",
             "tipo": "animalitos",
-            "premio_multiplo": 30,
             "premios": {
                 "base": 30,
                 "comodines": [],
@@ -2180,10 +2134,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "tripleta": 200
-            },
             "horarios": [
                 "09:00",
                 "10:00",
@@ -2433,7 +2383,6 @@
             "slug": "triple-chance",
             "nombre": "Triple Chance",
             "tipo": "tripletas",
-            "premio_multiplo": 600,
             "premios": {
                 "base": 600,
                 "comodines": [],
@@ -2455,18 +2404,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "punta": 60,
-                "signo": 6,
-                "cruzado": 3000,
-                "terminal": 60,
-                "cruzado_10": 10,
-                "triple_a_b": 200000,
-                "triple_a_o_b": 150,
-                "signo_terminal": 600,
-                "triple_c_signo": 6000
-            },
             "horarios": [
                 "09:00",
                 "10:00",
@@ -2560,7 +2497,6 @@
             "slug": "el-arrejuntado",
             "nombre": "El Arrejuntado",
             "tipo": "tripletas",
-            "premio_multiplo": 40,
             "premios": {
                 "base": 40,
                 "comodines": [],
@@ -2575,14 +2511,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "arrimao": 6000,
-                "pegadito": 60000,
-                "triple_a": 600,
-                "triple_b": 600,
-                "signo_triple": 6000
-            },
             "horarios": [
                 "10:00",
                 "13:00",
@@ -2670,7 +2598,6 @@
             "slug": "el-guacharito",
             "nombre": "El Guacharito Millonario",
             "tipo": "animalitos",
-            "premio_multiplo": 70,
             "premios": {
                 "base": 70,
                 "comodines": {
@@ -2686,15 +2613,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": {
-                "guacharito-99": {
-                    "tipo": "numero",
-                    "nombre": "Guacharito",
-                    "numero": 99,
-                    "premio_multiplo": 150
-                }
-            },
-            "modalidades": null,
             "horarios": [
                 "08:30",
                 "09:30",
@@ -3323,7 +3241,6 @@
             "slug": "guacharo-activo",
             "nombre": "Guacharo Activo",
             "tipo": "animalitos",
-            "premio_multiplo": 60,
             "premios": {
                 "base": 60,
                 "comodines": {
@@ -3339,15 +3256,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": {
-                "guacharo-75": {
-                    "tipo": "numero",
-                    "nombre": "Guácharo",
-                    "numero": 75,
-                    "premio_multiplo": 120
-                }
-            },
-            "modalidades": null,
             "horarios": [
                 "08:00",
                 "09:00",
@@ -3832,7 +3740,6 @@
             "slug": "la-granjita",
             "nombre": "La Granjita",
             "tipo": "animalitos",
-            "premio_multiplo": 30,
             "premios": {
                 "base": 30,
                 "comodines": [],
@@ -3841,8 +3748,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": null,
             "horarios": [
                 "08:00",
                 "09:00",
@@ -4093,12 +3998,9 @@
             "slug": "la-ricachona",
             "nombre": "La Ricachona",
             "tipo": "tripletas",
-            "premio_multiplo": null,
             "premios": null,
             "active": false,
             "vendible": false,
-            "comodines": null,
-            "modalidades": null,
             "horarios": [
                 "08:05",
                 "09:05",
@@ -4120,7 +4022,6 @@
             "slug": "loto-chaima",
             "nombre": "Loto Chaima",
             "tipo": "animalitos",
-            "premio_multiplo": 40,
             "premios": {
                 "base": 40,
                 "comodines": [],
@@ -4131,10 +4032,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "tripleta": 50
-            },
             "horarios": [
                 "08:00",
                 "09:00",
@@ -4499,7 +4396,6 @@
             "slug": "mega-animal-40",
             "nombre": "Mega Animal 40",
             "tipo": "animalitos",
-            "premio_multiplo": 30,
             "premios": {
                 "base": 30,
                 "comodines": {
@@ -4514,14 +4410,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": {
-                "mega": {
-                    "tipo": "flag",
-                    "nombre": "MEGA",
-                    "premio_multiplo": 40
-                }
-            },
-            "modalidades": null,
             "horarios": [
                 "09:00",
                 "10:00",
@@ -4772,7 +4660,6 @@
             "slug": "selva-plus",
             "nombre": "Selva Plus",
             "tipo": "animalitos",
-            "premio_multiplo": 80,
             "premios": {
                 "base": 80,
                 "comodines": {
@@ -4794,21 +4681,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": {
-                "comodin-a": {
-                    "tipo": "letra",
-                    "valor": "A",
-                    "nombre": "Leoncito",
-                    "premio_multiplo": 160
-                },
-                "comodin-b": {
-                    "tipo": "letra",
-                    "valor": "B",
-                    "nombre": "Selva Plus",
-                    "premio_multiplo": 200
-                }
-            },
-            "modalidades": null,
             "horarios": [
                 "08:15",
                 "09:15",
@@ -5450,7 +5322,6 @@
             "slug": "triple-tachira",
             "nombre": "Triple Táchira",
             "tipo": "tripletas",
-            "premio_multiplo": 500,
             "premios": {
                 "base": 500,
                 "comodines": [],
@@ -5465,14 +5336,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "zodiacal": 5000,
-                "triple_a_b": 200000,
-                "aproximacion": 10,
-                "triple_a_o_b": 0,
-                "terminal_zodiacal": 500
-            },
             "horarios": [
                 "13:15",
                 "16:45",
@@ -5558,7 +5421,6 @@
             "slug": "triple-facil",
             "nombre": "Triple Fácil",
             "tipo": "tripletas",
-            "premio_multiplo": 700,
             "premios": {
                 "base": 700,
                 "comodines": [],
@@ -5572,11 +5434,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "terminal": 60,
-                "aproximacion": 10
-            },
             "horarios": [
                 "08:00",
                 "09:00",
@@ -6199,7 +6056,6 @@
             "slug": "triple-zamorano",
             "nombre": "Triple Zamorano",
             "tipo": "tripletas",
-            "premio_multiplo": 600,
             "premios": {
                 "base": 600,
                 "comodines": [],
@@ -6217,14 +6073,6 @@
             },
             "active": true,
             "vendible": true,
-            "comodines": null,
-            "modalidades": {
-                "cola": 60,
-                "uña": 5,
-                "zodiacal": 6000,
-                "cola_signo": 600,
-                "uña_signo": 60
-            },
             "horarios": [
                 "10:00",
                 "12:00",
