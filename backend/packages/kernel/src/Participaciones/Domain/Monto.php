@@ -3,7 +3,7 @@
 namespace Lotto\Kernel\Participaciones\Domain;
 
 use InvalidArgumentException;
-use Lotto\Kernel\Limites\Domain\Moneda;
+use Lotto\Kernel\Compartido\Domain\Moneda;
 
 /**
  * Monto en la unidad mínima de la moneda (centavos).

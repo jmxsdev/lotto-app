@@ -2,12 +2,12 @@
 
 namespace App\Audit;
 
-use Lotto\Kernel\Auditoria\Domain\TipoActor;
+use Lotto\Kernel\Auditoria\Domain\TipoActorAuditoria;
 
 /**
  * Tipos de actor que la app persiste en `audit_events.actor_type`.
  */
-enum AuditActorType: string implements TipoActor
+enum AuditActorType: string implements TipoActorAuditoria
 {
     case User = 'user';
     case System = 'system';

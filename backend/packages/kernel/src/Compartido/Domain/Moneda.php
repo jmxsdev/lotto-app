@@ -1,6 +1,6 @@
 <?php
 
-namespace Lotto\Kernel\Limites\Domain;
+namespace Lotto\Kernel\Compartido\Domain;
 
 enum Moneda: string
 {

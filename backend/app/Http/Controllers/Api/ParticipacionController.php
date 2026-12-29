@@ -20,8 +20,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Lotto\Kernel\Compartido\Domain\Moneda;
 use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
-use Lotto\Kernel\Limites\Domain\Moneda;
 use Lotto\Kernel\Participaciones\Domain\Periodo;
 use Lotto\Kernel\Participaciones\Domain\Porcentaje;
 

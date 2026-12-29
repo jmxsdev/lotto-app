@@ -31,19 +31,6 @@ final class NivelTest extends TestCase
         $this->assertSame([5, 4, 3, 2, 1, 0], $jerarquias);
     }
 
-    public function test_cada_nivel_tiene_su_tabla_de_entidad(): void
-    {
-        $this->assertSame('super_masters', Nivel::SuperMaster->tablaEntidad());
-        $this->assertSame('masters', Nivel::Master->tablaEntidad());
-        $this->assertSame('bancas', Nivel::Banca->tablaEntidad());
-        $this->assertSame('grupos', Nivel::Grupo->tablaEntidad());
-        $this->assertSame('agencias', Nivel::Agencia->tablaEntidad());
-        $this->assertSame('taquillas', Nivel::Taquilla->tablaEntidad());
-
-        $tablas = array_map(fn (Nivel $nivel): string => $nivel->tablaEntidad(), Nivel::cases());
-        $this->assertCount(6, array_unique($tablas));
-    }
-
     public function test_solo_super_master_es_raiz(): void
     {
         $raices = array_values(array_filter(

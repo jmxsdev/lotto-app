@@ -2,6 +2,8 @@
 
 namespace Lotto\Kernel\Limites\Domain;
 
+use Lotto\Kernel\Compartido\Domain\Moneda;
+
 /**
  * Límite acumulado de ventas para un juego y moneda.
  */

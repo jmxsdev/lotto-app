@@ -2,10 +2,10 @@
 
 namespace Lotto\Kernel\Tests\Limites;
 
+use Lotto\Kernel\Compartido\Domain\Moneda;
 use Lotto\Kernel\Limites\Domain\ContadorVentas;
 use Lotto\Kernel\Limites\Domain\EvaluadorVenta;
 use Lotto\Kernel\Limites\Domain\LimiteVentas;
-use Lotto\Kernel\Limites\Domain\Moneda;
 use PHPUnit\Framework\TestCase;
 
 final class EvaluadorVentaTest extends TestCase

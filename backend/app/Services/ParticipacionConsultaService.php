@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\Apuesta;
 use App\Models\Pago;
+use Lotto\Kernel\Compartido\Domain\Moneda;
 use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
-use Lotto\Kernel\Limites\Domain\Moneda;
 use Lotto\Kernel\Participaciones\Domain\Distribucion;
 use Lotto\Kernel\Participaciones\Domain\DistribuidorGanancias;
 use Lotto\Kernel\Participaciones\Domain\Monto;

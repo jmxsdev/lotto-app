@@ -4,10 +4,10 @@ namespace App\Services;
 
 use App\Models\ContadorVenta as ContadorModelo;
 use Illuminate\Support\Facades\DB;
+use Lotto\Kernel\Compartido\Domain\Moneda;
 use Lotto\Kernel\Limites\Domain\ContadorVentas as ContadorKernel;
 use Lotto\Kernel\Limites\Domain\EvaluadorVenta;
 use Lotto\Kernel\Limites\Domain\LimiteVentas;
-use Lotto\Kernel\Limites\Domain\Moneda;
 use Lotto\Kernel\Limites\Domain\ResultadoVenta;
 
 /**

@@ -31,7 +31,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lotto\Kernel\Auditoria\Domain\SobreEventoAuditoria;
-use Lotto\Kernel\Auditoria\Domain\TipoActor;
+use Lotto\Kernel\Auditoria\Domain\TipoActorAuditoria;
 use Lotto\KernelLaravel\Auditoria\GrabadorEventosAuditoria;
 use Lotto\KernelLaravel\Auditoria\VerificadorCadenaAuditoria;
 use RuntimeException;
@@ -271,7 +271,7 @@ class AdaptadorAuditoriaTest extends TestCase
 
     public function test_un_tipo_de_actor_desconocido_se_rechaza_sin_dejar_fila(): void
     {
-        $tipoDesconocido = new class implements TipoActor
+        $tipoDesconocido = new class implements TipoActorAuditoria
         {
             public function valor(): string
             {
