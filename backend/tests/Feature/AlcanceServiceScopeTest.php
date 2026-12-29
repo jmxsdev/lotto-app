@@ -264,30 +264,21 @@ class AlcanceServiceScopeTest extends TestCase
         );
     }
 
-    public function test_apply_to_cierres_deniega_vinculos_faltantes(): void
+    public function test_apply_to_cierres_sin_vinculo_devuelve_vacio(): void
     {
+        // Forma única de denegación en listados: rol válido sin raíces
+        // (sin operador/vínculo) responde vacío, nunca aborta. El aborto
+        // queda solo para rol fuera de catálogo (verificado arriba).
         $bancaSinVinculo = User::factory()->withRole('banca')->create();
         $grupoSinVinculo = User::factory()->withRole('grupo')->create();
         $agenciaSinVinculo = User::factory()->withRole('agencia')->create();
         $taquillaSinVinculo = User::factory()->withRole('taquilla')->create();
         $mensaje = 'No tienes permisos para ver cierres de caja.';
 
-        $this->assertDeniega(
-            fn () => $this->cierresDe($bancaSinVinculo, $mensaje),
-            AlcanceService::MENSAJE_SIN_BANCA
-        );
-        $this->assertDeniega(
-            fn () => $this->cierresDe($grupoSinVinculo, $mensaje),
-            AlcanceService::MENSAJE_SIN_GRUPO
-        );
-        $this->assertDeniega(
-            fn () => $this->cierresDe($agenciaSinVinculo, $mensaje),
-            AlcanceService::MENSAJE_SIN_AGENCIA
-        );
-        $this->assertDeniega(
-            fn () => $this->cierresDe($taquillaSinVinculo, $mensaje),
-            AlcanceService::MENSAJE_SIN_TAQUILLA
-        );
+        $this->assertSame([], $this->cierresDe($bancaSinVinculo, $mensaje));
+        $this->assertSame([], $this->cierresDe($grupoSinVinculo, $mensaje));
+        $this->assertSame([], $this->cierresDe($agenciaSinVinculo, $mensaje));
+        $this->assertSame([], $this->cierresDe($taquillaSinVinculo, $mensaje));
     }
 
     // ==================================================
@@ -408,15 +399,12 @@ class AlcanceServiceScopeTest extends TestCase
         );
     }
 
-    public function test_apply_to_entidades_deniega_vinculos_faltantes_y_entidad_desconocida(): void
+    public function test_apply_to_entidades_denega_solo_fuera_de_catalogo_y_devuelve_vacio_sin_vinculo(): void
     {
         $bancaSinVinculo = User::factory()->withRole('banca')->create();
         $mensaje = 'No tienes permiso.';
 
-        $this->assertDeniega(
-            fn () => $this->entidadesDe($bancaSinVinculo, 'grupo', $mensaje),
-            AlcanceService::MENSAJE_SIN_BANCA
-        );
+        $this->assertSame([], $this->entidadesDe($bancaSinVinculo, 'grupo', $mensaje));
         $this->assertDeniega(
             fn () => $this->entidadesDe($this->sinRol, 'grupo', $mensaje),
             $mensaje

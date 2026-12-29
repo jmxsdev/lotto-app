@@ -190,6 +190,20 @@ final class AlcanceService
             $this->denegar('No autorizado.');
         }
 
+        // Rol válido sin vínculo en su nivel: vacío explícito (misma forma
+        // que el resto de los listados), nunca un filtro contra null.
+        $sinVinculo = match ($rol) {
+            'taquilla' => $this->ambito($actor)->taquillaId() === null,
+            'agencia' => $this->ambito($actor)->agenciaId() === null,
+            'grupo' => $this->ambito($actor)->grupoId() === null,
+            'banca' => $this->ambito($actor)->bancaId() === null,
+            default => false,
+        };
+
+        if ($sinVinculo) {
+            return $q->whereRaw('1=0');
+        }
+
         return match ($rol) {
             'taquilla' => $q->where('taquilla_id', $this->ambito($actor)->taquillaId()),
             'agencia' => $q->whereHas(
@@ -223,6 +237,20 @@ final class AlcanceService
         }
 
         $rol = $this->primerRol($actor, self::TICKETS);
+
+        // Rol válido sin vínculo en su nivel: vacío explícito (misma forma
+        // que el resto de los listados), nunca un filtro contra null.
+        $sinVinculo = match ($rol) {
+            'taquilla' => $this->ambito($actor)->taquillaId() === null,
+            'agencia' => $this->ambito($actor)->agenciaId() === null,
+            'grupo' => $this->ambito($actor)->grupoId() === null,
+            'banca' => $this->ambito($actor)->bancaId() === null,
+            default => false,
+        };
+
+        if ($sinVinculo) {
+            return $q->whereRaw('1=0');
+        }
 
         return match ($rol) {
             'taquilla' => $q->where('taquilla_id', $this->ambito($actor)->taquillaId()),
@@ -329,8 +357,9 @@ final class AlcanceService
     /**
      * Acotar un listado de cierres de caja al alcance del actor.
      *
-     * `$mensaje` es el texto de denegación para un rol fuera de catálogo; los
-     * mensajes de vínculo faltante los aporta el servicio como constantes.
+     * `$mensaje` es el texto de denegación para un rol fuera de catálogo.
+     * Rol válido sin vínculo (sin raíces): listado vacío, nunca aborto —
+     * misma forma que `applyToUsuarios`/`applyToAuditoria`.
      */
     public function applyToCierres(Builder $q, User $actor, string $mensaje): Builder
     {
@@ -350,7 +379,7 @@ final class AlcanceService
 
         if ($rol === 'banca') {
             if (! $this->ambito($actor)->bancaId()) {
-                $this->denegar(self::MENSAJE_SIN_BANCA);
+                return $q->whereRaw('1=0');
             }
 
             return $q->whereHas(
@@ -361,7 +390,7 @@ final class AlcanceService
 
         if ($rol === 'grupo') {
             if (! $this->ambito($actor)->grupoId()) {
-                $this->denegar(self::MENSAJE_SIN_GRUPO);
+                return $q->whereRaw('1=0');
             }
 
             return $q->whereHas(
@@ -372,7 +401,7 @@ final class AlcanceService
 
         if ($rol === 'agencia') {
             if (! $this->ambito($actor)->agenciaId()) {
-                $this->denegar(self::MENSAJE_SIN_AGENCIA);
+                return $q->whereRaw('1=0');
             }
 
             return $q->whereHas(
@@ -383,7 +412,7 @@ final class AlcanceService
 
         // taquilla
         if (! $this->ambito($actor)->taquillaId()) {
-            $this->denegar(self::MENSAJE_SIN_TAQUILLA);
+            return $q->whereRaw('1=0');
         }
 
         return $q->where('taquilla_id', $this->ambito($actor)->taquillaId());
@@ -1277,7 +1306,7 @@ final class AlcanceService
 
         if ($rol === 'banca') {
             if (! $this->ambito($actor)->bancaId()) {
-                $this->denegar(self::MENSAJE_SIN_BANCA);
+                return $q->whereRaw('1=0');
             }
 
             return $q->where('id', $this->ambito($actor)->bancaId());
@@ -1304,7 +1333,7 @@ final class AlcanceService
 
         if ($rol === 'banca') {
             if (! $this->ambito($actor)->bancaId()) {
-                $this->denegar(self::MENSAJE_SIN_BANCA);
+                return $q->whereRaw('1=0');
             }
 
             return $q->where('banca_id', $this->ambito($actor)->bancaId());
@@ -1312,7 +1341,7 @@ final class AlcanceService
 
         if ($rol === 'grupo') {
             if (! $this->ambito($actor)->grupoId()) {
-                $this->denegar(self::MENSAJE_SIN_GRUPO);
+                return $q->whereRaw('1=0');
             }
 
             return $q->where('id', $this->ambito($actor)->grupoId());
@@ -1339,7 +1368,7 @@ final class AlcanceService
 
         if ($rol === 'banca') {
             if (! $this->ambito($actor)->bancaId()) {
-                $this->denegar(self::MENSAJE_SIN_BANCA);
+                return $q->whereRaw('1=0');
             }
 
             return $q->whereHas(
@@ -1350,7 +1379,7 @@ final class AlcanceService
 
         if ($rol === 'grupo') {
             if (! $this->ambito($actor)->grupoId()) {
-                $this->denegar(self::MENSAJE_SIN_GRUPO);
+                return $q->whereRaw('1=0');
             }
 
             return $q->where('grupo_id', $this->ambito($actor)->grupoId());
@@ -1358,7 +1387,7 @@ final class AlcanceService
 
         if ($rol === 'agencia') {
             if (! $this->ambito($actor)->agenciaId()) {
-                $this->denegar(self::MENSAJE_SIN_AGENCIA);
+                return $q->whereRaw('1=0');
             }
 
             return $q->whereKey($this->ambito($actor)->agenciaId());
@@ -1385,7 +1414,7 @@ final class AlcanceService
 
         if ($rol === 'banca') {
             if (! $this->ambito($actor)->bancaId()) {
-                $this->denegar(self::MENSAJE_SIN_BANCA);
+                return $q->whereRaw('1=0');
             }
 
             return $q->whereHas(
@@ -1396,7 +1425,7 @@ final class AlcanceService
 
         if ($rol === 'grupo') {
             if (! $this->ambito($actor)->grupoId()) {
-                $this->denegar(self::MENSAJE_SIN_GRUPO);
+                return $q->whereRaw('1=0');
             }
 
             return $q->where('grupo_id', $this->ambito($actor)->grupoId());
@@ -1404,7 +1433,7 @@ final class AlcanceService
 
         if ($rol === 'agencia') {
             if (! $this->ambito($actor)->agenciaId()) {
-                $this->denegar(self::MENSAJE_SIN_AGENCIA);
+                return $q->whereRaw('1=0');
             }
 
             return $q->where('agencia_id', $this->ambito($actor)->agenciaId());

@@ -57,7 +57,7 @@ banca/grupo/taquilla/agencia con comisiones y cierres de caja.
 
 | Subcarpeta | Origen | Contenido |
 |---|---|---|
-| `Console/Commands/` | Negocio | `resultados:reconciliar`, `resultados:metricas`, `juegos:export`, `ScrapeExchangeRate`, `AgenciasBackfill`, `TaquillasSanearActivas`, `ReleasePublishCommand` |
+| `Console/Commands/` | Negocio | `resultados:reconciliar`, `resultados:metricas`, `juegos:export`, `ScrapeExchangeRate`, `TaquillasSanearActivas`, `ReleasePublishCommand` |
 | `Http/Controllers/Api/` | Negocio | ~22 controladores delgados (`ApuestaController`, `TicketController`, `ResultadoController`, `JuegoController`, `CierreController`, `ComisionController`, …): validan, autorizan y delegan en `Services` |
 | `Http/Middleware/` | Negocio | `VerifyMac` (huella MAC del dispositivo de taquilla) |
 | `Http/Requests/` | Negocio | `ApuestaStoreRequest`: pide las reglas de validación **al plugin del juego**, así la forma de `combinacion` cambia por tipo de juego |

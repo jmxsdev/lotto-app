@@ -35,7 +35,7 @@ trabaje con ids de entidad.
   `user_active`/`entity_active`.
 - `CierreService` resuelve el usuario master por
   `banca->master->operador->user_id`.
-- `AgenciasBackfill` usa `master_entity_id`.
+- `AgenciasBackfill` (retirado luego: la agencia obligatoria lo dejó sin objeto) usaba `master_entity_id`.
 - El panel usa `GET /masters` para el select de banca y para la página de
   masters; los contadores del sidebar usan el `total` del paginador.
 
@@ -65,7 +65,7 @@ trabaje con ids de entidad.
 Los detalles por PR están en #106–#111. Los grupos principales:
 
 - **Kernel/app:** `Banca`, `Master`, `User`, `BancaController`,
-  `UserController`, `CierreService`, `AgenciasBackfill`.
+  `UserController`, `CierreService`.
 - **Esquema:** migraciones `super_masters`, `masters`, `operadores` y
   `switch_bancas_master_id_to_masters`.
 - **Seeders/factories:** `UsersSeeder`, `EntidadesRaizSeeder`, `OperadoresSeeder`,
