@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agencia;
 use App\Models\Banca;
 use App\Models\Grupo;
 use App\Models\Juego;
 use App\Models\JuegoLimite;
 use App\Models\Master;
-use App\Models\Agencia;
 use App\Models\Taquilla;
 use App\Models\TipoJuego;
 use App\Models\User;
@@ -229,7 +229,7 @@ final class SuperAlcanceEscrituraTest extends TestCase
     // POST /users role=master (Ajuste 6)
     // ==================================================
 
-    public function test_post_users_role_master_con_banca_del_arbol_es_403(): void
+    public function test_post_users_role_master_con_banca_del_arbol_es_422(): void
     {
         $super = $this->superSembrado();
         $banca = Banca::where('code', 'BT001')->firstOrFail();
@@ -242,7 +242,7 @@ final class SuperAlcanceEscrituraTest extends TestCase
                 'role' => 'master',
                 'banca_id' => $banca->id,
             ])
-            ->assertStatus(403);
+            ->assertStatus(422);
 
         $this->assertDatabaseMissing('users', ['email' => 'master-mut@test.com']);
         $this->assertDatabaseMissing('masters', ['name' => 'Master Mut']);

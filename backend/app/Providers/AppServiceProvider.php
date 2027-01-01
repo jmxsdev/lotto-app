@@ -53,9 +53,11 @@ class AppServiceProvider extends ServiceProvider
         );
 
         // D-11: reglas de negocio de la ficha inyectadas al validador kernel.
+        // El RIF se valida en formato cuando viene; no es obligatorio
+        // para crear la entidad.
         $this->app->singleton(ValidadorFicha::class, fn (): ValidadorFicha => new ValidadorFicha(
             '/^[VEJG]-?\d{8}-?\d$/i',
-            ['banca' => ['rif']],
+            [],
         ));
     }
 

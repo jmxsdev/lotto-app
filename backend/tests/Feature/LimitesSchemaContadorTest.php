@@ -230,7 +230,16 @@ try {
 }
 PHP);
 
-            $mysql = config('database.connections.mysql');
+            // La conexión mysql de Laravel hereda DB_* del entorno (hoy
+            // PostgreSQL para la suite); la carrera usa su propio MySQL
+            // local (contenedor de pruebas, configurable por TEST_MYSQL_*).
+            $mysql = array_merge(config('database.connections.mysql'), [
+                'host' => env('TEST_MYSQL_HOST', '127.0.0.1'),
+                'port' => env('TEST_MYSQL_PORT', '3306'),
+                'database' => env('TEST_MYSQL_DATABASE', 'lotto_kernel_test'),
+                'username' => env('TEST_MYSQL_USERNAME', 'root'),
+                'password' => env('TEST_MYSQL_PASSWORD', ''),
+            ]);
             $envVars = sprintf(
                 'APP_ENV=testing DB_CONNECTION=mysql DB_HOST=%s DB_PORT=%s DB_DATABASE=%s DB_USERNAME=%s DB_PASSWORD=%s',
                 escapeshellarg((string) $mysql['host']),
@@ -289,7 +298,7 @@ PHP);
             $this->assertSame(1, $permitidas, 'Exactamente una venta concurrente debe caber en el límite.');
 
             // Conexión fresca: ve los commits de los procesos hijos.
-            config(['database.connections.race' => config('database.connections.mysql')]);
+            config(['database.connections.race' => $mysql]);
             $race = DB::connection('race');
 
             $this->assertSame(

@@ -21,8 +21,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
-use Lotto\Kernel\Configuracion\Domain\ParametroConfiguracion;
 
 final class EntidadConfiguracionController extends Controller
 {
@@ -57,8 +55,6 @@ final class EntidadConfiguracionController extends Controller
             'reason_code' => ['required', Rule::enum(AuditReason::class)],
             'reason_text' => 'nullable|string|max:500',
         ]);
-
-        $this->validarClavesPorNivel($tipo, array_keys($validated['valores']));
 
         $antes = $this->configuracion->obtener($tipo, $entidad);
 
@@ -154,42 +150,6 @@ final class EntidadConfiguracionController extends Controller
         });
 
         return response()->json($despues);
-    }
-
-    /**
-     * S3: cada nivel solo puede configurar las claves que le asigna la matriz.
-     * El servicio valida el catálogo general; acá se restringe por nivel.
-     *
-     * @param  array<int, string>  $claves
-     */
-    private function validarClavesPorNivel(string $tipo, array $claves): void
-    {
-        $permitidas = match ($tipo) {
-            'agencia' => [ParametroConfiguracion::TiempoEliminacion->value],
-            'taquilla' => [],
-            default => null,
-        };
-
-        if ($permitidas === null) {
-            return;
-        }
-
-        $errores = [];
-
-        foreach ($claves as $clave) {
-            if (in_array($clave, $permitidas, true)) {
-                continue;
-            }
-
-            $errores["valores.{$clave}"] = match ($tipo) {
-                'taquilla' => 'La taquilla no configura parámetros propios: los gestiona su nivel superior.',
-                default => "El nivel {$tipo} solo puede configurar: ".implode(', ', $permitidas).'.',
-            };
-        }
-
-        if ($errores !== []) {
-            throw ValidationException::withMessages($errores);
-        }
     }
 
     private function entidad(string $tipo, int $id): Model

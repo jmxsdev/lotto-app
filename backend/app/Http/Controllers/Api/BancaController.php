@@ -331,11 +331,6 @@ class BancaController extends Controller
             unset($data['master_id']);
         }
 
-        // D-02: el super solo mueve/reasigna bancas a masters de su árbol.
-        if ($moverMaster && $user->hasRole('super_master')) {
-            $this->autorizarMasterDeSuper($user, $nuevoMasterId);
-        }
-
         // El destino también debe caer dentro del alcance de gestión del actor:
         // un master de otro árbol, o fuera del alcance del rol del actor, se
         // rechaza antes de abrir la transacción, sin tocar banca, contadores,

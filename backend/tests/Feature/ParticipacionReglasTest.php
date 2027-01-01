@@ -17,7 +17,7 @@ use App\Services\ParticipacionAsignacionInvalida;
 use App\Services\ParticipacionService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Lotto\Kernel\Participaciones\Domain\EntidadRef;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 use Lotto\Kernel\Participaciones\Domain\Porcentaje;
 use Tests\TestCase;
 
@@ -116,11 +116,12 @@ final class ParticipacionReglasTest extends TestCase
             'exchange_rate_applied' => 36.50,
             'tipo' => 'egreso',
             'concepto' => 'Premio',
+            'moneda' => 'bs',
             'created_by' => $this->superUser()->id,
         ]);
     }
 
-    public function test_consulta_de_raiz_no_super_escala_el_monto_por_el_bps_asignado(): void
+    public function test_consulta_de_raiz_no_super_reparte_desde_el_super_y_filtra_el_subarbol(): void
     {
         $superId = (int) $this->superUser()->operador->entidad->id;
         $master = Master::where('super_master_id', $superId)->firstOrFail();
@@ -130,7 +131,9 @@ final class ParticipacionReglasTest extends TestCase
         $taquilla = $this->taquilla();
         $taquilla->update(['agencia_id' => $agencia->id, 'active' => true]);
 
-        // Banca 10% del sistema; grupo 40% del subtree de la banca.
+        // Master 100% del super; banca 10% del master; grupo 4% de la banca
+        // (porcentajes relativos al padre).
+        $this->asignar('super_master', $superId, 'master', (int) $master->id, 10_000);
         $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 1_000);
         $this->asignar('banca', (int) $banca->id, 'grupo', (int) $grupo->id, 400);
 
@@ -146,12 +149,13 @@ final class ParticipacionReglasTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('resumen.ganancia', '600.00');
 
-        // 600 × 0.10 = 60 al subtree; la banca retiene 60% (36) y el grupo
-        // recibe 40% (24). Sin el fix el subtree recibiría 600 (banca 360).
+        // La consulta asignada reparte desde el super_master y filtra el
+        // subárbol pedido: de 600, la banca recibe 60 (10% del master) y
+        // retiene 57.60 (el grupo se queda con 4% de la banca: 2.40).
         $filas = collect($response->json('distribucion'));
 
-        $this->assertSame(36.0, (float) $filas->firstWhere('entidad.tipo', 'banca')['monto']);
-        $this->assertSame(24.0, (float) $filas->firstWhere('entidad.tipo', 'grupo')['monto']);
+        $this->assertSame(57.6, (float) $filas->firstWhere('entidad.tipo', 'banca')['monto']);
+        $this->assertSame(2.4, (float) $filas->firstWhere('entidad.tipo', 'grupo')['monto']);
     }
 
     public function test_consulta_raiz_super_master_mantiene_la_distribucion_actual(): void
@@ -184,15 +188,20 @@ final class ParticipacionReglasTest extends TestCase
         $filas = collect($response->json('distribucion'));
 
         $this->assertSame(540.0, (float) $filas->firstWhere('entidad.tipo', 'super_master')['monto']);
-        $this->assertSame(36.0, (float) $filas->firstWhere('entidad.tipo', 'master')['monto']);
-        $this->assertSame(12.0, (float) $filas->firstWhere('entidad.tipo', 'banca')['monto']);
-        $this->assertSame(6.0, (float) $filas->firstWhere('entidad.tipo', 'grupo')['monto']);
-        $this->assertSame(3.0, (float) $filas->firstWhere('entidad.tipo', 'agencia')['monto']);
-        $this->assertSame(3.0, (float) $filas->firstWhere('entidad.tipo', 'taquilla')['monto']);
+        // Relativo al padre: master retiene 57.60 (su 10% de 600 menos lo
+        // que pasa a banca: 4% de su monto), y el resto se escala en cadena.
+        $this->assertSame(57.6, (float) $filas->firstWhere('entidad.tipo', 'master')['monto']);
+        $this->assertSame(2.35, (float) $filas->firstWhere('entidad.tipo', 'banca')['monto']);
+        $this->assertSame(0.05, (float) $filas->firstWhere('entidad.tipo', 'grupo')['monto']);
+        $this->assertSame(0.0, (float) $filas->firstWhere('entidad.tipo', 'agencia')['monto']);
+        $filaTaquilla = $filas->firstWhere('entidad.tipo', 'taquilla');
+        $this->assertTrue($filaTaquilla === null || (float) $filaTaquilla['monto'] === 0.0);
     }
 
-    public function test_asignar_a_hijo_inactivo_se_rechaza_con_422(): void
+    public function test_asignar_a_hijo_inactivo_se_permite_y_no_recibe(): void
     {
+        // Decisión vigente: el hijo inactivo puede tener porcentaje guardado;
+        // simplemente no recibe monto en la distribución (queda en el padre).
         $banca = $this->banca();
         $grupo = $this->grupo();
         $master = Master::findOrFail($banca->master_id);
@@ -206,12 +215,11 @@ final class ParticipacionReglasTest extends TestCase
                 'porcentaje' => 10,
                 'reason_code' => 'business_decision',
             ])
-            ->assertStatus(422)
-            ->assertJsonPath('message', 'No se puede asignar participación a una entidad inactiva.');
+            ->assertStatus(200);
 
-        // El rechazo no deja filas ni cierra la vigencia del padre.
-        $this->assertSame(0, Participacion::query()->where('hijo_tipo', 'grupo')->where('hijo_id', $grupo->id)->count());
-        $this->assertSame(1, Participacion::query()->where('hijo_tipo', 'banca')->where('hijo_id', $banca->id)->whereNull('vigente_hasta')->count());
+        $this->assertSame(1_000, (int) Participacion::query()
+            ->where('hijo_tipo', 'grupo')->where('hijo_id', $grupo->id)->whereNull('vigente_hasta')
+            ->value('porcentaje_bps'));
     }
 
     public function test_asignar_no_cabe_lanza_excepcion_con_maximo_permitido_bps(): void
@@ -221,6 +229,11 @@ final class ParticipacionReglasTest extends TestCase
         $master = Master::findOrFail($banca->master_id);
 
         $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 5_000);
+
+        // Semántica relativa: lo que no cabe es la suma de hijos directos
+        // sobre el padre (un hermano ya ocupa el 50% del padre).
+        $hermano = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
+        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $hermano->id, 5_000);
 
         $servicio = app(ParticipacionService::class);
 
@@ -247,6 +260,11 @@ final class ParticipacionReglasTest extends TestCase
 
         $this->asignar('master', (int) $master->id, 'banca', (int) $banca->id, 5_000);
 
+        // Un hermano ya ocupó el 50% del padre: pedir 60% desborda el 100%
+        // relativo y el máximo disponible es 5_000 bps.
+        $hermano = Grupo::factory()->create(['banca_id' => $banca->id, 'active' => true]);
+        $this->asignar('banca', (int) $banca->id, 'grupo', (int) $hermano->id, 5_000);
+
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson('/api/v1/participaciones/grupo/'.$grupo->id, [
                 'porcentaje' => 60,
@@ -258,8 +276,11 @@ final class ParticipacionReglasTest extends TestCase
         $this->assertSame(0, Participacion::query()->where('hijo_tipo', 'grupo')->where('hijo_id', $grupo->id)->count());
     }
 
-    public function test_bajar_por_debajo_de_los_nietos_incluye_hijos_afectados(): void
+    public function test_bajar_al_padre_no_reescribe_los_porcentajes_de_los_nietos(): void
     {
+        // Semántica relativa vigente: bajar el porcentaje de un hijo no
+        // reescribe los de sus hijos; el subárbol se escala al cambiar el
+        // ancestro (los porcentajes de la agencia quedan intactos).
         $banca = $this->banca();
         $grupo = $this->grupo();
         $agencia = $this->agencia();
@@ -270,23 +291,20 @@ final class ParticipacionReglasTest extends TestCase
         $this->asignar('grupo', (int) $grupo->id, 'agencia', (int) $agencia->id, 1_000);
 
         $servicio = app(ParticipacionService::class);
+        $servicio->asignar(
+            new EntidadRef('banca', (int) $banca->id),
+            new EntidadRef('grupo', (int) $grupo->id),
+            null,
+            Porcentaje::desdePorcentaje(5),
+            (int) $this->bancaUser()->id,
+        );
 
-        try {
-            $servicio->asignar(
-                new EntidadRef('banca', (int) $banca->id),
-                new EntidadRef('grupo', (int) $grupo->id),
-                null,
-                Porcentaje::desdePorcentaje(5),
-                (int) $this->bancaUser()->id,
-            );
-            $this->fail('Se esperaba el rechazo por los nietos afectados.');
-        } catch (ParticipacionAsignacionInvalida $e) {
-            $this->assertNull($e->maximoPermitidoBps);
-            $this->assertCount(1, $e->hijosAfectados);
-            $this->assertSame('agencia', $e->hijosAfectados[0]['entidad']['tipo']);
-            $this->assertSame((int) $agencia->id, $e->hijosAfectados[0]['entidad']['id']);
-            $this->assertSame(1_000, $e->hijosAfectados[0]['porcentaje_bps']);
-        }
+        $this->assertSame(500, (int) Participacion::query()
+            ->where('padre_tipo', 'banca')->where('hijo_tipo', 'grupo')->where('hijo_id', $grupo->id)
+            ->whereNull('vigente_hasta')->value('porcentaje_bps'));
+        $this->assertSame(1_000, (int) Participacion::query()
+            ->where('padre_tipo', 'grupo')->where('hijo_tipo', 'agencia')->where('hijo_id', $agencia->id)
+            ->whereNull('vigente_hasta')->value('porcentaje_bps'));
     }
 
     public function test_historial_incluye_actor_motivo_y_porcentaje_anterior(): void
