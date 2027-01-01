@@ -38,9 +38,8 @@ export interface JuegoCatalogo {
   nombre: string;
   tipo: TipoJuego;
   /**
-   * Espejo legacy de `premios.base` (motor-premios). `null` cuando el juego no
-   * está activo/vendible (p. ej. la-ricachona): el catálogo exportado lo lleva
-   * así y la taquilla debe aceptarlo sin romper la carga.
+   * Derivado de `premios.base` al cargar (export v2 sin espejo top-level).
+   * `null` cuando el juego no tiene premios (p. ej. la-ricachona).
    */
   premio_multiplo: number | null;
   /**
@@ -180,10 +179,10 @@ export function cargarCatalogo(raw: unknown): Catalogo {
     if (typeof juego.tipo !== 'string' || !TIPOS_VALIDOS.includes(juego.tipo as TipoJuego)) {
       throw new Error(`juegos[${indice}]: "tipo" inválido`);
     }
-    // Motor-premios: el espejo legacy puede ser null en juegos inactivos/no
-    // vendibles (la-ricachona); la clave debe existir con número o null.
-    if (juego.premio_multiplo !== null && !esNumero(juego.premio_multiplo)) {
-      throw new Error(`juegos[${indice}]: falta "premio_multiplo" numérico o null`);
+    // Export v2: sin espejo top-level; la base vive en premios.base (o
+    // premios null en juegos sin premios, p. ej. la-ricachona).
+    if (juego.premios !== undefined && juego.premios !== null && (typeof juego.premios !== 'object')) {
+      throw new Error(`juegos[${indice}]: "premios" debe ser objeto o null`);
     }
     // Motor-premios: sin campo (pre-motor) se asume activo/vendible; con campo
     // se respeta el estado exportado (vendible cae a active si falta).
@@ -206,18 +205,23 @@ export function cargarCatalogo(raw: unknown): Catalogo {
       return sanitizarOpcion(o as Record<string, unknown>, i);
     });
     const tipo = juego.tipo as TipoJuego;
+    const premiosObj =
+      juego.premios !== null && juego.premios !== undefined && typeof juego.premios === 'object'
+        ? (juego.premios as Record<string, unknown>)
+        : null;
 
     return {
       id: juego.id as number,
       slug: juego.slug,
       nombre: juego.nombre,
       tipo,
-      premio_multiplo: juego.premio_multiplo as number | null,
+      premio_multiplo: premiosObj !== null && esNumero(premiosObj.base) ? (premiosObj.base as number) : null,
       active,
       vendible,
       premios: juego.premios,
-      comodines: (juego.comodines as Record<string, unknown> | null) ?? null,
-      modalidades: (juego.modalidades as Record<string, unknown> | null) ?? null,
+      // v2: modalidades/comodines viven dentro de premios (canónico).
+      comodines: (premiosObj?.comodines as Record<string, unknown> | null) ?? null,
+      modalidades: (premiosObj?.modalidades as Record<string, unknown> | null) ?? null,
       horarios: juego.horarios as string[],
       opciones,
       familia: derivarFamilia(tipo, opciones),

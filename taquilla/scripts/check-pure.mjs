@@ -101,7 +101,7 @@ function ok(condicion, mensaje) {
 }
 
 console.log('== REQ-CL-01: 20 juegos bundled ==');
-ok(catalogo.version === 1, `version === 1 (${catalogo.version})`);
+ok(catalogo.version === 2, `version === 2 (${catalogo.version})`);
 ok(catalogo.juegos.length === 20, `20 juegos (${catalogo.juegos.length})`);
 
 console.log('\n== REQ-CL-02: familias de opciones (11/9 por tipo + split por juego) ==');

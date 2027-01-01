@@ -1949,8 +1949,9 @@ import Icon from '../components/ui/Icon.astro';
       const container = document.getElementById('seleccion-content');
       let header = 'Seleccione el número (00-99):';
       if (juego.familia === 'numerica') {
-        const premios = juego.modalidades
-          ? Object.entries(juego.modalidades).map(([k, v]) => k + ' ' + v + '×').join(' · ')
+        const modalidadesCrud = juego.premios && typeof juego.premios === 'object' ? juego.premios.modalidades : null;
+        const premios = modalidadesCrud
+          ? Object.entries(modalidadesCrud).map(([k, v]) => k + ' ' + v + '×').join(' · ')
           : '';
         header = juego.nombre + (premios ? ' — ' + premios : '') +
           '<br><span class="modalidad-sub">Jugada como triple de 3 cifras: "05" se apuesta como 005</span>';
