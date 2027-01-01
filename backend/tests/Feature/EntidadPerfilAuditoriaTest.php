@@ -160,16 +160,24 @@ final class EntidadPerfilAuditoriaTest extends TestCase
             ->assertJsonValidationErrors('estado');
     }
 
-    public function test_rif_es_requerido_para_banca_pero_no_para_taquilla(): void
+    public function test_rif_es_opcional_para_banca_y_valida_formato_si_viene(): void
     {
         $demo = Taquilla::where('code', 'DEMO01')->firstOrFail();
 
+        // Sin RIF: válido (no es obligatorio para crear/actualizar).
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson('/api/v1/entidades/banca/'.$this->banca()->id.'/perfil', [
                 'contacto' => ['email' => 'ok@example.com'],
             ])
+            ->assertOk();
+
+        // Con RIF de formato inválido: 422 sobre fiscal.rif.
+        $this->actingAs($this->bancaUser(), 'sanctum')
+            ->putJson('/api/v1/entidades/banca/'.$this->banca()->id.'/perfil', [
+                'fiscal' => ['rif' => '123'],
+            ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors('fiscal.rif');
+            ->assertJsonValidationErrors('rif');
 
         $this->actingAs($this->bancaUser(), 'sanctum')
             ->putJson('/api/v1/entidades/taquilla/'.$demo->id.'/perfil', [

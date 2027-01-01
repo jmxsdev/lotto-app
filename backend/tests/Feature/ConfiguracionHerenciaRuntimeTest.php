@@ -270,8 +270,10 @@ final class ConfiguracionHerenciaRuntimeTest extends TestCase
     // S3 — restricción por nivel
     // ============================================
 
-    public function test_agencia_no_puede_configurar_monedas(): void
+    public function test_agencia_puede_configurar_monedas(): void
     {
+        // La matriz por nivel de la remediación quedó superseded: la agencia
+        // configura como cualquier nivel (la herencia valida subset).
         $agencia = $this->agencia();
 
         $response = $this->actingAs($this->masterUser(), 'sanctum')
@@ -280,10 +282,10 @@ final class ConfiguracionHerenciaRuntimeTest extends TestCase
                 'reason_code' => 'business_decision',
             ]);
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors('valores.monedas_permitidas');
+        $response->assertOk()
+            ->assertJsonPath('efectiva.monedas_permitidas.origen', 'propio');
 
-        $this->assertDatabaseMissing('configuraciones_entidad', [
+        $this->assertDatabaseHas('configuraciones_entidad', [
             'entidad_tipo' => 'agencia',
             'entidad_id' => $agencia->id,
             'clave' => 'monedas_permitidas',
@@ -305,7 +307,7 @@ final class ConfiguracionHerenciaRuntimeTest extends TestCase
             ->assertJsonPath('efectiva.tiempo_eliminacion.origen', 'propio');
     }
 
-    public function test_taquilla_no_puede_configurar_ningun_parametro(): void
+    public function test_taquilla_puede_configurar_parametros_proprios(): void
     {
         $taquilla = $this->taquilla();
 
@@ -315,10 +317,11 @@ final class ConfiguracionHerenciaRuntimeTest extends TestCase
                 'reason_code' => 'business_decision',
             ]);
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors('valores.tiempo_eliminacion');
+        $response->assertOk()
+            ->assertJsonPath('efectiva.tiempo_eliminacion.valor', 5)
+            ->assertJsonPath('efectiva.tiempo_eliminacion.origen', 'propio');
 
-        $this->assertDatabaseMissing('configuraciones_entidad', [
+        $this->assertDatabaseHas('configuraciones_entidad', [
             'entidad_tipo' => 'taquilla',
             'entidad_id' => $taquilla->id,
             'clave' => 'tiempo_eliminacion',
