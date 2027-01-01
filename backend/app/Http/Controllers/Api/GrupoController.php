@@ -16,6 +16,7 @@ use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
+use App\Services\ParticipacionMovimientoService;
 use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 class GrupoController extends Controller
 {
@@ -55,6 +57,7 @@ class GrupoController extends Controller
         private readonly PerfilEntidadService $perfil,
         private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
+        private readonly ParticipacionMovimientoService $participacionesMovimiento,
     ) {}
 
     /**
@@ -130,7 +133,7 @@ class GrupoController extends Controller
                 'monedas_permitidas' => $request->input('monedas_permitidas'),
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
-            ], static fn (mixed $valor): bool => $valor !== null), $user);
+            ], static fn (mixed $valor): bool => $valor !== null), $user, $reason, $reasonText);
 
             $camposPerfil = $this->camposDePerfil($request->all());
 
@@ -266,6 +269,17 @@ class GrupoController extends Controller
         DB::transaction(function () use ($grupo, $data, $valoresConfiguracion, $valoresPerfil, $before, $bancaIdBefore, $reason, $reasonText, $user, $moverBanca, $nuevaBancaId): void {
             if ($moverBanca) {
                 $this->movimientos->moverGrupo($grupo, $nuevaBancaId);
+
+                // Diseño participaciones §C: mover el grupo revalida su
+                // participación contra el disponible de la nueva banca.
+                $this->participacionesMovimiento->mover(
+                    new EntidadRef('grupo', (int) $grupo->id),
+                    new EntidadRef('banca', $nuevaBancaId),
+                    $grupo,
+                    $reason,
+                    $reasonText,
+                    (int) $user->id,
+                );
             }
 
             if ($data !== []) {
@@ -273,7 +287,7 @@ class GrupoController extends Controller
             }
 
             if ($valoresConfiguracion !== []) {
-                $this->configuracion->guardarOverrides('grupo', $grupo, $valoresConfiguracion, $user);
+                $this->configuracion->guardarOverrides('grupo', $grupo, $valoresConfiguracion, $user, $reason, $reasonText);
             }
 
             if ($valoresPerfil !== []) {

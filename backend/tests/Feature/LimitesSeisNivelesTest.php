@@ -17,9 +17,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * R4 — límites genéricos y cascada B en los seis niveles.
+ * Límites genéricos por entidad (seis niveles) y cascada B.
  */
-final class R4LimitesSeisNivelesTest extends TestCase
+final class LimitesSeisNivelesTest extends TestCase
 {
     use RefreshDatabase;
 

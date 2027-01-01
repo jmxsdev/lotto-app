@@ -100,13 +100,13 @@ para el campo legacy:
 **Recomendación:** opción 3 hasta que comisiones defina la semántica; si se
 necesita una regla ya, opción 1 (techo simple) es la más barata.
 
-## 5. Preguntas abiertas
+## 5. Preguntas abiertas (resueltas en F3b-06c / R4)
 
-1. Contador: A (entidad), B (taquilla) o C (ambos).
-2. `participacion`: techo, rango o diferir.
-3. ¿El contador se cachea o se consulta en cada apuesta?
-4. ¿Cómo se manejan las ventas concurrentes que superan el límite?
-5. ¿El contador se audita por cada venta o solo por corte?
+1. Contador: **A** — por entidad + juego + moneda; R4 lo extiende a los seis niveles de la cadena.
+2. `participacion`: **retirada** de `juego_limites`; vive en el módulo `participaciones` (D-13).
+3. Sin caché: el contador se lee y actualiza en la misma transacción de la venta.
+4. Concurrencia: venta rechazada si no cabe; creación atómica del contador (`INSERT ... ON DUPLICATE KEY UPDATE` + `lockForUpdate`); R4 serializa por lock de banca y detecta movimientos concurrentes.
+5. Sin evento de auditoría por venta: la evidencia son las apuestas y los eventos de negocio existentes. R4 agrega `php artisan contadores:recontar` (idempotente) para reconstruir contadores desde apuestas no anuladas.
 
 ---
 

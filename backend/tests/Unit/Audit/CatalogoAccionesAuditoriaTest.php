@@ -89,7 +89,7 @@ class CatalogoAccionesAuditoriaTest extends TestCase
         ksort($prioridades);
         ksort($politicas);
 
-        $this->assertSame(['P0' => 43, 'P1' => 31], $prioridades);
+        $this->assertSame(['P0' => 46, 'P1' => 28], $prioridades);
         $this->assertSame(['automatic' => 16, 'optional' => 30, 'required' => 28], $politicas);
     }
 
@@ -217,9 +217,9 @@ class CatalogoAccionesAuditoriaTest extends TestCase
             'clave_operativa.updated' => ['clave_operativa.updated', 'P1', 'required', 'clave_operativa', null],
             'clave_operativa.reset' => ['clave_operativa.reset', 'P0', 'required', 'clave_operativa', null],
             'clave_operativa.deactivated' => ['clave_operativa.deactivated', 'P0', 'required', 'clave_operativa', null],
-            'clave_operativa.validated' => ['clave_operativa.validated', 'P1', 'automatic', 'clave_operativa', 'operational_error'],
-            'clave_operativa.validation_failed' => ['clave_operativa.validation_failed', 'P1', 'automatic', 'clave_operativa', 'security_incident'],
-            'clave_operativa.blocked' => ['clave_operativa.blocked', 'P1', 'automatic', 'clave_operativa', 'security_incident'],
+            'clave_operativa.validated' => ['clave_operativa.validated', 'P0', 'automatic', 'clave_operativa', 'operational_error'],
+            'clave_operativa.validation_failed' => ['clave_operativa.validation_failed', 'P0', 'automatic', 'clave_operativa', 'security_incident'],
+            'clave_operativa.blocked' => ['clave_operativa.blocked', 'P0', 'automatic', 'clave_operativa', 'security_incident'],
             'draw.scrape_requested' => ['draw.scrape_requested', 'P1', 'optional', 'resultado', null],
             'draw.scrape_all_requested' => ['draw.scrape_all_requested', 'P1', 'optional', 'resultado', null],
             'draw.result_corrected' => ['draw.result_corrected', 'P0', 'required', 'resultado', null],

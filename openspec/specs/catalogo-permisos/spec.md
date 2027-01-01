@@ -1,16 +1,16 @@
 # catalogo-permisos Specification
 
-**Estado**: draft
+**Estado**: implementado (sincronizado con F3b-07, D-06, D-01 y la remediación F3b, 2026-12-15)
 
 ## Purpose
 
-Define el catálogo de permisos por capability (view/manage por dominio), la matriz capability × rol (6 roles) como fuente única de asignación, el seeder `RolesAndPermissionsSeeder` idempotente y el bypass `Gate::before` para `super_master`. Establece que los permisos se otorgan solo vía roles, nunca directamente a usuarios. No altera el scoping de filas (#85). Este cambio (#89) añade los permisos de auditoría `view_audit` y `export_audit`.
+Catálogo de permisos por capability (34 permisos, guard `api`), matriz capability × rol (6 roles) como fuente única de asignación, seeder `RolesAndPermissionsSeeder` idempotente y bypass `Gate::before` para `super_master`. Los permisos se otorgan solo vía roles, nunca directamente a usuarios. El bypass cubre capabilities, no el scope de filas (D-02).
 
 ## Requirements
 
 ### Requirement: Catálogo por capability
 
-El sistema MUST mantener un catálogo de permisos organizado por dominio con granularidad view/manage (o create/edit/delete donde el CRUD lo exige). Los nombres existentes MUST preservarse. Además de los 11 de BE-04, este cambio MUST agregar `view_audit` y `export_audit` (dominio Auditoría).
+El catálogo MUST tener **34 permisos** (guard `api`), sin permisos de comisiones. `manage_clave_cierre` existe para clave operativa.
 
 | Dominio | Permisos |
 |---|---|
@@ -25,35 +25,30 @@ El sistema MUST mantener un catálogo de permisos organizado por dominio con gra
 | Pagos | `view_pagos` `create_pago` |
 | Cierres | `view_cierre` `create_cierre` |
 | Límites | `view_limites` `manage_limites` |
-| Comisiones | `view_comisiones` `manage_comisiones` |
 | Exchange rates | `view_exchange_rates` `manage_exchange_rates` |
 | Reportes | `view_reports` |
 | Logs | `view_logs` |
 | Auditoría | `view_audit` `export_audit` |
 | Releases | `download_release` |
-| Clave cierre | `manage_clave_cierre` |
-| Config | `manage_config` |
+| Clave operativa | `manage_clave_cierre` |
+| Configuración | `manage_config` |
 
-#### Scenario: Nombres existentes preservados
-
-- GIVEN el catálogo vigente con `view_users`, `manage_bancas`, `view_exchange_rates`
-- WHEN se aplica BE-04 y #89
-- THEN esos nombres permanecen idénticos y `view_audit`/`export_audit` existen con guard `api`
+Permisos retirados (el seeder los elimina): `manage_users`, `manage_apuestas`, `view_comisiones`, `manage_comisiones`.
 
 #### Scenario: Permisos muertos ausentes
 
-- GIVEN el catálogo aplicado
-- WHEN se inspeccionan los permisos
-- THEN `manage_users` está ausente y `manage_apuestas` no existe
+- GIVEN el seeder ejecutado
+- WHEN se inspeccionan `permissions` con guard `api`
+- THEN hay 34 filas y no existen `manage_users`, `manage_apuestas`, `view_comisiones` ni `manage_comisiones`
 
 ### Requirement: Matriz capability × rol
 
-La matriz capability × rol MUST documentarse en `docs/dev/` y ser la fuente única del seeder. Define qué recibe cada rol (`super_master` queda fuera por bypass).
+La matriz MUST ser la fuente única del seeder (`PerfilLoteria`). `super_master` queda fuera de la matriz (bypass de capability), con scope acotado a su árbol (D-02).
 
 | Dominio | master | banca | grupo | agencia | taquilla |
 |---|---|---|---|---|---|
 | Usuarios | v,c,e,d | v,c,e,d | v,c,e,d | v,c,e,d | v |
-| Bancas | v,m | — | — | — | — |
+| Bancas | v,m | v,m | — | — | — |
 | Grupos | v,m | v,m | — | — | — |
 | Agencias | v,m | v,m | v,m | v,m* | — |
 | Taquillas | v,m | v,m | v,m | v,m | — |
@@ -62,114 +57,79 @@ La matriz capability × rol MUST documentarse en `docs/dev/` y ser la fuente ún
 | Apuestas | v,c,d | v,c,d | v,c,d | v,d | v,c,d |
 | Pagos | v,c | v,c | v,c | — | v,c |
 | Cierres | v,c | v,c | v,c | v,c | v,c |
-| Límites | v,m | v,m | v,m | v | — |
-| Comisiones | v | — | — | — | — |
+| Límites | v,m | v,m | v,m | v,m | — |
 | Exchange rates | v,m | — | — | — | — |
 | Reportes | v | v | v | v | v |
 | Logs | v | — | — | — | — |
-| Auditoría | v,e | — | — | — | — |
+| Auditoría | v,e | v,e | v,e | v,e | v,e |
 | Releases | v | v | v | v | v |
-| Clave cierre | m | m | — | — | — |
-| Config | m | — | — | — | — |
+| Clave operativa | m | m | m | m | — |
+| Configuración | m | — | — | — | — |
 
-`super_master` queda fuera de la matriz (bypass). Conteos: master 35, banca 24,
-grupo 21, agencia 17, taquilla 12, super_master 0.
+Conteos por rol: master **34**, banca **28**, grupo **24**, agencia **21**, taquilla **14**, super_master **0**.
 
-`*` `agencia` recibe `manage_agencias` para editar su propia ficha; `store`,
-`toggle` y `destroy` siguen bloqueados por el controller para ese rol.
+`*` `agencia` recibe `manage_agencias` para editar su propia ficha; `store`, `toggle` y `destroy` siguen bloqueados para ese rol. `agencia` también recibe `manage_limites` (gestiona límites de su nodo y de sus taquillas; R4).
 
-`view_audit` y `export_audit` se asignan solo a `master` (super_master vía
-bypass). El alcance de lectura lo acota `AlcanceService` a las bancas que el
-master administra; la capability no amplía el scope de filas (#85).
+#### Scenario: Conteos exactos
 
-`/tickets*` no tiene permiso propio: usa `create_apuesta`, que **no** se asigna
-a `agencia`. `AlcanceService` no filtra tickets por agencia, así que otorgarle
-`view_apuestas` abriría una fuga de tickets de todo el sistema.
+- GIVEN el seeder ejecutado
+- WHEN se cuentan permisos por rol
+- THEN master 34, banca 28, grupo 24, agencia 21, taquilla 14, super_master 0
 
-#### Scenario: Matriz documentada
+### Requirement: Auditoría para los seis roles (D-06)
 
-- GIVEN #89 cerrado
-- WHEN un desarrollador consulta `docs/dev/`
-- THEN encuentra la matriz capability × rol actualizada con Auditoría (v,e solo master)
+`view_audit` y `export_audit` MUST asignarse a master, banca, grupo, agencia y taquilla (super_master por bypass). El alcance de lectura/export lo acota `AlcanceService::applyToAuditoria` por nivel: super_master su árbol más eventos globales; master sus bancas; banca/grupo/agencia/taquilla su columna denormalizada.
 
-#### Scenario: Auditoría solo master
+#### Scenario: Lectura por nivel
 
-- GIVEN usuarios `banca`, `grupo`, `agencia` y `taquilla`
+- GIVEN usuarios de los seis roles
 - WHEN consultan `/audit-events`
-- THEN reciben 403 (solo `master` tiene `view_audit`, y `super_master` por bypass)
+- THEN los seis acceden y cada uno ve solo su scope
 
-### Requirement: Reconciliación con el acceso efectivo
+#### Scenario: Sin permiso 403
 
-La matriz MUST preservar el acceso efectivo previo a BE-04 salvo las
-concesiones explícitas. En concreto:
+- GIVEN un usuario sin `view_audit`
+- WHEN consulta `/audit-events`
+- THEN recibe 403
 
-- `view_users` MUST asignarse a `taquilla` para conservar la lectura de su
-  propia ficha.
-- `delete_users` MUST asignarse a `master`, `banca`, `grupo` y `agencia`
-  (borrado jerárquico de #84).
-- `manage_agencias` MUST asignarse a `agencia` para editar su propia ficha.
-- `agencia` MUST NOT recibir `view_pagos`, `create_pago` ni `create_apuesta`.
-- `view_exchange_rates` MUST asignarse solo a `master`.
-- `manage_config` MUST asignarse a `master`.
-- `view_audit` y `export_audit` MUST asignarse solo a `master`.
+### Requirement: Tickets y pagos
 
-#### Scenario: agencia edita su ficha pero no toca tickets ni pagos
+`/tickets*` (GET) MUST usar `view_apuestas` y admitir a los seis roles con filtro por árbol (`AlcanceService::TICKETS`); el alta/anulación (`POST`/`DELETE /tickets`) MUST usar `create_apuesta` (agencia fuera). `agencia` MUST NOT recibir `view_pagos` ni `create_pago`.
 
-- GIVEN un usuario `agencia`
-- WHEN actualiza su propia agencia
-- THEN pasa por `manage_agencias`
-- AND al consultar tickets o pagos recibe 403 (no tiene `create_apuesta` ni
-  `view_pagos`/`create_pago`)
+#### Scenario: Agencia lee tickets de su ámbito
 
-#### Scenario: exchange rates y configuración solo master
+- GIVEN un usuario agencia
+- WHEN consulta `GET /tickets`
+- THEN pasa `view_apuestas` y ve solo tickets de su árbol
 
-- GIVEN usuarios `banca`, `grupo`, `agencia` y `taquilla`
-- WHEN consultan `/exchange-rates`
-- THEN reciben 403 (solo `master` tiene `view_exchange_rates`)
-- AND solo `master` pasa `permission:manage_config`
+#### Scenario: Agencia no crea tickets ni pagos
 
-### Requirement: Bypass total para super_master
+- GIVEN un usuario agencia
+- WHEN intenta `POST /tickets` o `/pagos`
+- THEN recibe 403
 
-`super_master` MUST disponer de bypass total vía `Gate::before`, sin depender de permisos asignados. El bypass MUST cubrir cualquier permiso presente o futuro (incluidos `view_audit` y `export_audit`).
+### Requirement: Bypass de super_master acotado a capabilities
 
-#### Scenario: super_master sin permisos asignados
+`Gate::before` MUST autorizar a `super_master` cualquier permission del catálogo, sin depender de permisos asignados. El bypass MUST NOT ampliar el scope de filas: el super_master sin operador activo queda fail-closed y con operador ve solo su árbol (D-02).
 
-- GIVEN un usuario con rol `super_master` sin permisos de matriz
-- WHEN accede a un recurso protegido por `permission:`
-- THEN el gate autoriza (true) sin evaluar permisos
+#### Scenario: Permission concedido por bypass
 
-### Requirement: Asignación solo vía roles
+- GIVEN un super_master sin permisos de matriz
+- WHEN accede a una ruta con `permission:`
+- THEN el gate autoriza
 
-Los permisos MUST asignarse únicamente a roles. `givePermissionTo` y `syncPermissions` sobre un `User` MUST NOT usarse; todo permiso de usuario llega por su rol.
+#### Scenario: Scope no ampliado
 
-#### Scenario: Scan prohíbe asignación directa
-
-- GIVEN el código aplicado
-- WHEN un test/scan busca `givePermissionTo`/`syncPermissions` sobre `User`
-- THEN no encuentra ocurrencias en `app/`
+- GIVEN un super_master con operador en su árbol
+- WHEN lista bancas
+- THEN ve solo las bancas de su árbol
 
 ### Requirement: Seeder idempotente
 
-`RolesAndPermissionsSeeder` MUST ser idempotente: `Permission::firstOrCreate` + `syncPermissions` de la matriz conocida (incluidos `view_audit`/`export_audit`), y MUST invocar `forgetCachedPermissions()` para invalidar el cache de Spatie.
+`RolesAndPermissionsSeeder` MUST ser idempotente: `firstOrCreate` del catálogo, eliminación de `RETIRED_PERMISSIONS` (incluidas `view_comisiones` y `manage_comisiones`), `syncPermissions` de la matriz por rol y `forgetCachedPermissions()`. `permissions:sync` proviene el seeder y es idempotente.
 
 #### Scenario: Re-ejecución segura
 
 - GIVEN el seeder ya ejecutado
-- WHEN se re-ejecuta (deploy o rollback)
-- THEN no duplica permisos/roles y el cache de Spatie se refresca
-
-### Requirement: Concesiones puntuales
-
-`master` MUST recibir `manage_config` (la ruta de configuraciones hoy lo permite por rol). `taquilla` MUST recibir `view_reports` (reportes propios, alcance ya acotado por #85) y `download_release` (descarga de releases).
-
-#### Scenario: master gestiona configuración
-
-- GIVEN un usuario `master`
-- WHEN lee o edita `configuraciones/apuestas-vencimiento`
-- THEN pasa por `permission:manage_config`
-
-#### Scenario: taquilla reportes propios y releases
-
-- GIVEN un usuario `taquilla`
-- WHEN descarga un release o consulta sus reportes
-- THEN pasa por `download_release` y `view_reports`, con filas acotadas por #85
+- WHEN se re-ejecuta
+- THEN no duplica permisos/roles y refresca la caché de Spatie

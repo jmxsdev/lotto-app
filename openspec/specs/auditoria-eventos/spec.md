@@ -41,7 +41,7 @@ El catálogo MUST cubrir los dominios y prioridades resumidos en la tabla; la li
 | Dominio | Eventos representativos | Prioridad |
 |---|---|---|
 | Auth API | `auth.login_succeeded`, `auth.login_failed`, `auth.logout`, `auth.token_revoked` | P0/P1 |
-| Usuarios/roles/permisos/password/clave | `user.created`, `user.updated`, `user.role_changed`, `user.permissions_changed`, `user.activated`, `user.deactivated`, `user.deleted`, `user.password_reset_by_admin`, `clave_cierre.updated` | P0 |
+| Usuarios/roles/permisos/password/clave | `user.created`, `user.updated`, `user.role_changed`, `user.permissions_changed`, `user.activated`, `user.deactivated`, `user.deleted`, `user.password_reset_by_admin`, `clave_cierre.updated` (fachada legacy), `clave_operativa.updated/reset/deactivated/validated/validation_failed/blocked` (validación fail-closed) | P0 |
 | Jerarquía | `banca\|grupo\|agencia\|taquilla` `.created/.updated/.toggled/.deleted`, `.banca_changed`, `.group_changed` | P1/P0 |
 | Dinero | `exchange_rate.*`, `commission_defaults.updated`, `cierre.created`, `cierre.reclosed`, `pago.prize_paid`, `ticket.voided`, `bet.voided` | P0/P1 |
 | Juegos/límites/config | `game.updated/toggled/prizes_updated/limits_*`, `config.bet_expiration_window_updated` | P0/P1 |

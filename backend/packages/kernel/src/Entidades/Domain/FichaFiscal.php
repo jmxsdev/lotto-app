@@ -52,7 +52,9 @@ final readonly class FichaFiscal
             return null;
         }
 
-        $texto = trim((string) $valor);
+        // Solo espacios en blanco visibles: los caracteres de control quedan
+        // para que `ValidadorFicha` los rechace con 422.
+        $texto = trim((string) $valor, " \t\n\r");
 
         return $texto === '' ? null : $texto;
     }

@@ -154,41 +154,43 @@ unique(entidad_tipo, entidad_id, vigente_desde)
 
 ## 7. Casos especiales
 
-- **Entidad desactivada:** ¿su participación vuelve al padre, queda suspendida
-  o se conserva para cuando se reactive? A definir.
-- **Reactivación:** si la participación volvió al padre, al reactivar hay que
-  reasignarla; si se conservó, se restaura.
-- **Movimiento de entidad:** el porcentaje debe caber en el disponible del nuevo
-  padre; si no, se rechaza o se ajusta con advertencia.
-- **Redondeo:** con montos que no dividen exacto, usar centavos + largest
-  remainder; el residuo puede ir al root o al ancestro. A definir.
+- **Entidad desactivada:** su porcentaje queda en el padre como escrow mientras
+  dure la suspensión (los hijos inactivos no reciben en `DistribuidorGanancias`);
+  no se puede asignar participación a un hijo inactivo (422) hasta reactivarlo.
+- **Reactivación:** la asignación se conserva; al reactivar vuelve a repartirse
+  si sigue cabiendo.
+- **Movimiento de entidad:** implementado según §C — se **rechaza** (422 con
+  `maximo_permitido_bps`) si el porcentaje no cabe en el disponible del nuevo
+  padre; si cabe, se re-parenta la fila y se audita con actor/motivo.
+- **Redondeo:** `DistribuidorGanancias` reparte en centavos con **largest
+  remainder**; el residuo va a los mayores restos y los empates se resuelven por
+  clave ascendente.
 - **Dos sistemas:** comparten el árbol de participación, pero cada uno calcula
   sus ganancias y llama al distribuidor con su monto.
 
-## 8. Preguntas abiertas
+## 8. Preguntas abiertas (resueltas en F3b-10/11 y remediación 2026-12-15)
 
-1. ¿La participación se guarda con historial por período o solo el valor
-   actual?
-2. ¿Qué pasa con la participación de una entidad desactivada: vuelve al padre,
-   se suspende o se conserva?
-3. ¿Al mover una entidad, se rechaza el movimiento si no cabe en el nuevo padre,
-   o se ajusta con advertencia?
-4. Regla de redondeo del residuo: root, ancestro o largest remainder.
-5. ¿El hijo puede asignar a sus hijos aunque él no tenga participación (0%)?
-   La respuesta natural es no.
-6. ¿La participación se puede cambiar en cualquier momento o solo antes de un
-   período de ganancias?
-7. ¿El campo `juego_limites.participacion` (0-100, dato muerto) se retira o se
-   deja como legacy? No es el mismo concepto que esta participación.
+1. **Historial:** append-only por fila con vigencia (`participaciones`); cada
+   asignación guarda `porcentaje_anterior_bps`, `reason_code`, `reason_text` y
+   actor (`created_by`); la API `historial` expone actor/motivo/porcentaje
+   anterior. La consulta usa la vigencia del período consultado.
+2. **Entidad desactivada:** el porcentaje queda en escrow en el padre; no se
+   asigna a hijos inactivos (422); la asignación se conserva al reactivar.
+3. **Movimiento:** se rechaza con 422 (`maximo_permitido_bps`) si no cabe; si
+   cabe, se re-parenta y audita.
+4. **Redondeo:** largest remainder en centavos, empate por clave ascendente.
+5. **Hijo con 0%:** no puede asignar a sus hijos (suma cero; disponible 0).
+6. **Cuándo se cambia:** en cualquier momento; el período cerrado se recalcula
+   con la vigencia a su fecha (`arbol(..., fechaFin)`).
+7. **`juego_limites.participacion`:** **retirado** (F3b-05d y migración
+   genérica R4); la participación vive solo en `participaciones`.
 
 ---
 
-# Decisiones de diseño propuestas (2026-12-08)
+# Decisiones de diseño (2026-12-08)
 
-**Estado:** propuesta completa, pendiente de aprobación. No implementado.
-
-Cierran las preguntas abiertas de la sección 8. Ninguna se considera tomada
-hasta la aprobación.
+**Estado:** implementado (F3b-10a/10b/10c/11) y reforzado en la remediación
+F3b (2026-12-15). Las preguntas abiertas de la sección 8 quedaron resueltas.
 
 ## A. Historial y período
 

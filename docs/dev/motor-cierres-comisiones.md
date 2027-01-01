@@ -1,5 +1,11 @@
 # Motor de cierres de caja y comisiones
 
+> **Documento histórico (F3b-10c, 2026-12-09):** el modelo de comisiones fue
+> retirado y reemplazado por la participación de ganancias (D-13). La clave de
+> cierre ya no es `users.clave_cierre`: vive en `claves_operativas` por entidad
+> y la taquilla usa la del ancestro más cercano (R7). Se conserva como
+> referencia histórica del motor anterior.
+
 > Cómo funciona el bloque de negocio de **cierres de caja** y **comisiones**:
 > modelo de dominio, flujo de un cierre, el motor de tasas, la estructura de
 > datos y los reportes asociados.

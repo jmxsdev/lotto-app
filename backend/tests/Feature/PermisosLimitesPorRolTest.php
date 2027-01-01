@@ -19,12 +19,9 @@ use Illuminate\Support\Facades\Gate;
 use Tests\TestCase;
 
 /**
- * Auditoría externa A5 — regla de negocio de límites por rol:
- * - taquilla NO gestiona límites (ni manage_limites ni endpoints de escritura);
- * - agencia SÍ gestiona su propio nodo agencia y sus taquillas, nunca
- *   ancestros (banca/grupo/master/super) ni otros locales/taquillas.
+ * Regla de límites por rol: la taquilla no gestiona límites; la agencia gestiona su propio nodo y sus taquillas, nunca ancestros.
  */
-final class R4PermisosLimitesTest extends TestCase
+final class PermisosLimitesPorRolTest extends TestCase
 {
     use RefreshDatabase;
 

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Services\MovimientoEntidadService;
+use App\Services\ParticipacionMovimientoService;
 use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 class TaquillaController extends Controller
 {
@@ -55,6 +57,7 @@ class TaquillaController extends Controller
         private readonly ConfiguracionEntidadService $configuracion,
         private readonly PerfilEntidadService $perfil,
         private readonly MovimientoEntidadService $movimientos,
+        private readonly ParticipacionMovimientoService $participacionesMovimiento,
     ) {}
 
     /**
@@ -189,7 +192,7 @@ class TaquillaController extends Controller
             $this->configuracion->guardarOverrides('taquilla', $taquilla, array_filter([
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
-            ], static fn (mixed $valor): bool => $valor !== null), $user);
+            ], static fn (mixed $valor): bool => $valor !== null), $user, $reason, $reasonText);
 
             $camposPerfil = $this->camposDePerfil($request->all());
 
@@ -353,6 +356,21 @@ class TaquillaController extends Controller
         DB::transaction(function () use ($taquilla, $data, $valoresConfiguracion, $valoresPerfil, $before, $grupoIdBefore, $agenciaIdBefore, $reason, $reasonText, $user, $moverPadres, $nuevoGrupoId, $nuevaAgenciaId): void {
             if ($moverPadres) {
                 $this->movimientos->moverTaquilla($taquilla, $nuevoGrupoId, $nuevaAgenciaId);
+
+                $agenciaDestino = $taquilla->agencia_id !== null ? (int) $taquilla->agencia_id : null;
+
+                if ($agenciaDestino !== null) {
+                    // Diseño participaciones §C: mover la taquilla revalida su
+                    // participación contra el disponible del nuevo local.
+                    $this->participacionesMovimiento->mover(
+                        new EntidadRef('taquilla', (int) $taquilla->id),
+                        new EntidadRef('agencia', $agenciaDestino),
+                        $taquilla,
+                        $reason,
+                        $reasonText,
+                        (int) $user->id,
+                    );
+                }
             }
 
             if ($data !== []) {
@@ -360,7 +378,7 @@ class TaquillaController extends Controller
             }
 
             if ($valoresConfiguracion !== []) {
-                $this->configuracion->guardarOverrides('taquilla', $taquilla, $valoresConfiguracion, $user);
+                $this->configuracion->guardarOverrides('taquilla', $taquilla, $valoresConfiguracion, $user, $reason, $reasonText);
             }
 
             if ($valoresPerfil !== []) {

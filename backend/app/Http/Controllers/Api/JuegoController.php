@@ -532,9 +532,6 @@ class JuegoController extends Controller
             abort(422, 'El juego_id del cuerpo no coincide con el juego de la ruta.');
         }
 
-        // El schema del tipo de juego manda sobre las claves aceptadas.
-        $this->limites->validarClavesEsquema(['juego_id' => $juego->id] + $request->all());
-
         [$tipo, $entidadId] = $this->resolverEntidadObjetivo($request->all());
 
         if ($this->modeloEntidad($tipo, $entidadId) === null) {
@@ -545,6 +542,9 @@ class JuegoController extends Controller
         // un actor fuera de alcance recibe 403 y nunca 422 con datos del
         // padre ajeno (spec limites, "Autorización antes que validación").
         $this->authorizeEscrituraEntidad($user, $tipo, $entidadId);
+
+        // El schema del tipo de juego manda sobre las claves aceptadas.
+        $this->limites->validarClavesEsquema(['juego_id' => $juego->id] + $request->all());
 
         // Validar jerarquía de restricción: hijo ≤ padre
         $this->limites->validarRestrictividad(
@@ -920,9 +920,10 @@ class JuegoController extends Controller
      * Eliminar un límite configurado.
      * DELETE /api/limites/{limite}
      *
-     * super_master/master eliminan cualquier límite; banca solo los de su
-     * banca; grupo solo los de su grupo o sus taquillas; agencia solo los de
-     * su agencia o sus taquillas.
+     * Cada rol elimina solo límites de entidades de su alcance de gestión:
+     * super_master los de su árbol (fail-closed sin operador activo); master
+     * sus bancas; banca su banca; grupo su grupo y taquillas; agencia su
+     * agencia y sus taquillas.
      * El modelo se resuelve por binding implícito (404 si no existe).
      */
     public function destroyLimite(Request $request, JuegoLimite $limite)

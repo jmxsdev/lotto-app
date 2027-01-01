@@ -16,11 +16,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Auditoría externa A3 — restrictividad por campo contra toda la cadena de
- * ancestros: cada campo toma el valor no nulo del ancestro más cercano, sin
- * cortar la búsqueda en una fila intermedia que solo tenga otro campo.
+ * Restrictividad de límites por campo contra toda la cadena de ancestros (el valor no nulo del ancestro más cercano manda por campo).
  */
-final class R4LimitesAuditoriaTest extends TestCase
+final class LimitesRestrictividadCadenaTest extends TestCase
 {
     use RefreshDatabase;
 

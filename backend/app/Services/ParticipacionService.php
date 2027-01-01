@@ -55,6 +55,8 @@ final class ParticipacionService
         ?int $juegoId,
         Porcentaje $porcentaje,
         int $actorId,
+        ?string $reasonCode = null,
+        ?string $reasonText = null,
     ): NodoParticipacion {
         $padreModel = $this->arbol->entidad($padre);
 
@@ -75,6 +77,12 @@ final class ParticipacionService
             throw new \InvalidArgumentException('La entidad no es hija directa del padre.');
         }
 
+        $modeloHijo = $this->arbol->entidad($hijo);
+
+        if ($modeloHijo === null) {
+            throw new ParticipacionAsignacionInvalida('La entidad hija no existe.');
+        }
+
         $ahora = new DateTimeImmutable('now');
         $mapa = $this->mapaPorcentajes($juegoId, $ahora);
 
@@ -89,7 +97,17 @@ final class ParticipacionService
         $decision = $this->politica->validarAsignacion($porcentaje, ...$otros);
 
         if ($decision->esDenegado()) {
-            throw new \InvalidArgumentException($decision->motivo() ?? 'Asignación inválida.');
+            $sumaOtrosBps = 0;
+
+            foreach ($otros as $otro) {
+                $sumaOtrosBps += $otro->bps;
+            }
+
+            throw new ParticipacionAsignacionInvalida(
+                $decision->motivo() ?? 'Asignación inválida.',
+                max(0, Porcentaje::TOTAL_BPS - $sumaOtrosBps),
+                [],
+            );
         }
 
         // Bajar o subir el porcentaje de un hijo no reescribe los porcentajes
@@ -97,7 +115,19 @@ final class ParticipacionService
         // subárbol se escala al cambiar el ancestro. Si el padre no tiene
         // participación efectiva, la configuración queda latente.
 
-        DB::transaction(function () use ($padre, $hijo, $juegoId, $porcentaje, $actorId, $ahora): void {
+        DB::transaction(function () use ($padre, $hijo, $juegoId, $porcentaje, $actorId, $ahora, $reasonCode, $reasonText): void {
+            $anterior = Participacion::query()
+                ->where('padre_tipo', $padre->tipo)
+                ->where('padre_id', $padre->id)
+                ->where('hijo_tipo', $hijo->tipo)
+                ->where('hijo_id', $hijo->id)
+                ->where('juego_id', $juegoId)
+                ->whereNull('vigente_hasta')
+                ->orderByDesc('id')
+                ->first();
+
+            $porcentajeAnteriorBps = $anterior !== null ? (int) $anterior->porcentaje_bps : null;
+
             Participacion::query()
                 ->where('padre_tipo', $padre->tipo)
                 ->where('padre_id', $padre->id)
@@ -115,6 +145,9 @@ final class ParticipacionService
                     'hijo_id' => $hijo->id,
                     'juego_id' => $juegoId,
                     'porcentaje_bps' => $porcentaje->bps,
+                    'porcentaje_anterior_bps' => $porcentajeAnteriorBps,
+                    'reason_code' => $reasonCode,
+                    'reason_text' => $reasonText,
                     'vigente_desde' => $ahora,
                     'vigente_hasta' => null,
                     'created_by' => $actorId,

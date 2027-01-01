@@ -214,7 +214,7 @@ final class ContadorVentasTest extends TestCase
         $juego = $this->juego();
         $service = app(ContadorVentasService::class);
 
-        // Venta anterior con máximo: acumuló 5.000 centavos.
+        // Venta anterior: acumuló 5.000 centavos.
         JuegoLimite::updateOrCreate([
             'juego_id' => $juego->id,
             'entidad_tipo' => 'banca',
@@ -224,7 +224,7 @@ final class ContadorVentasTest extends TestCase
 
         $service->evaluarYRegistrar('banca', (int) $banca->id, (int) $juego->id, 'bs', 5_000, 100_000);
 
-        // R4: al quitar el máximo, la venta siguiente SÍ se acumula.
+        // Al quitar el máximo, la venta siguiente SÍ se acumula.
         JuegoLimite::where([
             'juego_id' => $juego->id,
             'entidad_tipo' => 'banca',

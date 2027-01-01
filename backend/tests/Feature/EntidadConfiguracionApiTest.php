@@ -311,7 +311,7 @@ final class EntidadConfiguracionApiTest extends TestCase
 
         $this->actingAs($bancaUser, 'sanctum')
             ->putJson("/api/v1/entidades/banca/{$otra->id}/configuracion", [
-                'valores' => ['max_ventas_totales' => 10],
+                'valores' => ['vigencia_premios' => 10],
             ])
             ->assertStatus(403);
     }

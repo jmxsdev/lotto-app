@@ -1,151 +1,92 @@
 # alcance-super-banca Specification
 
-**Estado**: draft
+**Estado**: implementado (sincronizado con D-02/F3b-01 y la remediación F3b, 2026-12-15)
 
 ## Purpose
 
-Restringe al master (super banca) a sus propias bancas y descendientes, e incorpora el rol agencia al panel (X-Panel). Introduce `bancas.master_id` y acota los ~10 queries globales de master.
+Alcance jerárquico por árbol para todos los roles, incluido `super_master` (D-02): cada actor ve y gestiona solo su subárbol; sin operador activo el alcance es vacío (fail-closed). `master` queda acotado a sus bancas y descendientes; `agencia` se incorpora al panel (`X-Panel`).
 
 ## Requirements
 
+### Requirement: Alcance del super_master
+
+`super_master` MUST quedar acotado a su árbol en visibilidad y gestión (D-02). Sin operador activo (`super_master` sin entidad/operador) MUST recibir resultado vacío/403 (fail-closed). Las mutaciones de límites y bancas MUST respetar ese alcance:
+- `DELETE /api/v1/limites/{limite}`: solo límites de bancas de su árbol.
+- `POST /bancas` y `PUT /bancas/{id}`: `master_id` solo masters de su árbol.
+- `POST /users` con `role=master`: 403 siempre hasta F4 (Ajuste 6).
+
+#### Scenario: Super ve solo su árbol
+
+- GIVEN un super_master con dos árboles de masters
+- WHEN lista entidades o tickets
+- THEN solo ve los de su árbol
+
+#### Scenario: Super sin operador
+
+- GIVEN un super_master sin operador activo
+- WHEN lista o intenta mutar una entidad
+- THEN recibe vacío o 403
+
+#### Scenario: Super no borra límite ajeno
+
+- GIVEN un límite de una banca de otro árbol
+- WHEN el super intenta eliminarlo
+- THEN 403 y la fila permanece
+
+#### Scenario: Super no crea/mueve banca fuera de su árbol
+
+- GIVEN un super_master y un `master_id` de otro árbol
+- WHEN crea o reasigna una banca
+- THEN 403
+
+#### Scenario: Alta de master bloqueada
+
+- GIVEN un super_master y un `banca_id` de su árbol
+- WHEN hace `POST /users` con `role=master`
+- THEN 403 y no se crea el usuario
+
 ### Requirement: Asociación master↔banca
 
-El sistema MUST persistir `bancas.master_id` (nullable, FK a users) y rellenarla desde `created_by` (backfill). Un master sin bancas asignadas MUST NOT ver entidades ajenas.
-
-#### Scenario: Backfill de master
-
-- GIVEN una banca creada por un master
-- WHEN se ejecuta el backfill
-- THEN `master_id` referencia al master
+El sistema MUST persistir `bancas.master_id` (FK a `masters`). Un master sin bancas asignadas MUST NOT ver entidades ajenas (resultado vacío, nunca global).
 
 #### Scenario: Master sin bancas
 
 - GIVEN un master sin bancas asignadas
 - WHEN consulta entidades
-- THEN no ve entidades de otras bancas
+- THEN obtiene resultado vacío
 
-### Requirement: Alcance master en entidades
+### Requirement: Alcance en entidades, apuestas, cierres y límites
 
-El master MUST ver solo sus bancas y sus grupos/taquillas/usuarios en los queries de entidades (bancas, grupos, taquillas, usuarios).
+Todos los roles MUST quedar acotados por `AlcanceService` en listados y decisiones sobre modelos:
+- entidades, usuarios, límites y cierres: contexto `ENTIDADES`/`LIMITES`;
+- apuestas: `APUESTAS` y `ApuestaPolicy` (super_master y master incluidos en su árbol);
+- tickets: `TICKETS` con los seis roles filtrados por árbol (D-03/F3b-02);
+- auditoría: `applyToAuditoria` por nivel (D-06), globales solo para super_master.
 
-#### Scenario: Listado scoped
+#### Scenario: Master acotado
 
 - GIVEN un master con bancas propias
-- WHEN lista bancas/grupos/taquillas/usuarios
-- THEN solo ve sus bancas y descendientes
+- WHEN lista bancas/grupos/taquillas/tickets
+- THEN solo ve su subárbol
 
-#### Scenario: Super master global
+#### Scenario: Sin vínculo
 
-- GIVEN un super_master
-- WHEN lista entidades
-- THEN sigue viendo todo
-
-### Requirement: Alcance master en reportes y estadísticas
-
-El master MUST quedar acotado a sus bancas en reportes (ventas, cuadre, rendimiento) y estadísticas (time series), en lugar de ser global.
-
-#### Scenario: Reporte scoped
-
-- GIVEN un master
-- WHEN consulta un reporte
-- THEN solo ve datos de sus bancas
-
-#### Scenario: Serie temporal scoped
-
-- GIVEN un master
-- WHEN consulta estadísticas de serie temporal
-- THEN el alcance se limita a sus bancas
-
-### Requirement: Alcance master en apuestas, cierre y límites
-
-El master MUST quedar acotado a sus bancas en apuestas, cierre de caja y límites.
-
-#### Scenario: Consultas scoped
-
-- GIVEN un master
-- WHEN lista apuestas/cierres/límites
-- THEN solo ve los de sus bancas
-
-#### Scenario: Sin bancas
-
-- GIVEN un master sin bancas asignadas
-- WHEN consulta apuestas/cierres/límites
-- THEN obtiene resultado vacío (no global)
+- GIVEN un usuario sin la cadena de vínculos requerida
+- WHEN consulta un listado o un modelo
+- THEN falla cerrado (vacío o 403)
 
 ### Requirement: Login X-Panel admite rol agencia
 
-El login con `X-Panel` MUST admitir el rol `agencia` y aplicar la rama agencia en el mensaje de cadena inactiva.
+El login con `X-Panel` MUST admitir el rol `agencia` y aplicar el mensaje de cadena inactiva; la taquilla MUST usar la app de escritorio.
 
 #### Scenario: Agencia admitida
 
-- GIVEN un usuario rol agencia activo
+- GIVEN un usuario agencia activo
 - WHEN inicia sesión con `X-Panel`
 - THEN accede al panel
 
-#### Scenario: Local inactivo
-
-- GIVEN un usuario rol agencia con local inactivo
-- WHEN inicia sesión con `X-Panel`
-- THEN recibe el mensaje de cadena inactiva (agencia/grupo/banca)
-
 #### Scenario: Taquilla rechazada
 
-- GIVEN un usuario rol taquilla
+- GIVEN un usuario taquilla
 - WHEN inicia sesión con `X-Panel`
-- THEN se rechaza (debe usar la app de escritorio)
-
-### Requirement: ApuestaPolicy::view/delete acotado para master
-
-`ApuestaPolicy::view` y `ApuestaPolicy::delete` MUST autorizar a un `master` solo cuando la apuesta pertenece a una de sus bancas administradas; para apuestas de banca ajena MUST denegar (403). `super_master` MUST conservar acceso global. Un master sin bancas MUST quedar denegado.
-
-#### Scenario: Master ve apuesta de su banca
-
-- GIVEN un master con banca administrada y una apuesta de esa banca
-- WHEN evalúa `view`/`delete`
-- THEN se autoriza
-
-#### Scenario: Master ve apuesta de banca ajena
-
-- GIVEN un master y una apuesta de una banca que no administra
-- WHEN evalúa `view`/`delete`
-- THEN se deniega (403)
-
-#### Scenario: Master sin bancas
-
-- GIVEN un master sin bancas asignadas
-- WHEN evalúa `view`/`delete` sobre cualquier apuesta
-- THEN se deniega
-
-#### Scenario: Super_master global
-
-- GIVEN un `super_master`
-- WHEN evalúa `view`/`delete`
-- THEN se autoriza siempre
-
-### Requirement: Alcance master en tickets
-
-`TicketController::index`, `show` y `ganadores` MUST acotar al master a los tickets/apuestas de sus bancas administradas; un master sin bancas MUST ver resultado vacío y `show` de un ticket ajeno MUST devolver 403. `super_master` MUST conservar alcance global.
-
-#### Scenario: Master lista tickets de sus bancas
-
-- GIVEN un master con bancas propias
-- WHEN consulta `GET /tickets`
-- THEN solo ve tickets de sus bancas
-
-#### Scenario: Master consulta ticket ajeno
-
-- GIVEN un master y un ticket de una banca que no administra
-- WHEN consulta `GET /tickets/{id}`
-- THEN 403
-
-#### Scenario: Master consulta ganadores de sus bancas
-
-- GIVEN un master con bancas propias
-- WHEN consulta `GET /tickets/ganadores`
-- THEN solo ve ganadores de sus bancas
-
-#### Scenario: Super_master global en tickets
-
-- GIVEN un `super_master`
-- WHEN consulta tickets/ganadores
-- THEN ve todo
+- THEN se rechaza

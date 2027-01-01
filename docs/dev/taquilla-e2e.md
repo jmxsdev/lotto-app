@@ -24,8 +24,8 @@ docker exec lotto_mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" \
 DB_DATABASE=lotto_e2e php artisan migrate:fresh --seed --force
 ```
 
-El fixture E2E (taquilla `E2E01`, usuario `e2e@lotto.com`, `clave_cierre`,
-resultado + ticket ganador) lo crea **`E2eSeeder`** (opt-in, idempotente):
+El fixture E2E (taquilla `E2E01`, usuario `e2e@lotto.com`, clave operativa
+de cierre en la banca del grupo (`claves_operativas`, R7), resultado + ticket ganador) lo crea **`E2eSeeder`** (opt-in, idempotente):
 
 ```bash
 pnpm e2e:seed     # usa DB_DATABASE (default: lotto_e2e) — NUNCA apuntarlo a lotto_db

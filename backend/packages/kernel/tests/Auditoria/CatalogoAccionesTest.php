@@ -72,7 +72,7 @@ final class CatalogoAccionesTest extends TestCase
         ksort($prioridades);
         ksort($politicas);
 
-        $this->assertSame(['P0' => 32, 'P1' => 26], $prioridades);
+        $this->assertSame(['P0' => 35, 'P1' => 23], $prioridades);
         $this->assertSame(['automatic' => 11, 'optional' => 23, 'required' => 24], $politicas);
     }
 

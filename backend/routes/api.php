@@ -110,6 +110,8 @@ Route::prefix('v1')->middleware([CaptureAuditContext::class])->group(function ()
             ->middleware('permission:view_users');
         Route::put('/entidades/{tipo}/{id}/configuracion', [EntidadConfiguracionController::class, 'update'])
             ->middleware('permission:edit_users');
+        Route::delete('/entidades/{tipo}/{id}/configuracion/{clave}', [EntidadConfiguracionController::class, 'destroy'])
+            ->middleware('permission:edit_users');
 
         // ==================================================
         // PERFIL DE ENTIDAD (D-11; autorización fina en el controller)

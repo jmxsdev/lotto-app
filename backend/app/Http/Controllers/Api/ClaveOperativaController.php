@@ -107,33 +107,41 @@ final class ClaveOperativaController extends Controller
         $tipo = $this->tipoClave($request);
 
         try {
+            // `validar()` persiste intentos/lockout en autocommit: si la
+            // auditoría del fallo falla, el intento igual queda registrado.
             $resultado = $this->claves->validar(
                 $entidad,
                 $tipo,
                 (string) $validated['clave'],
                 $request->user(),
             );
-
-            $this->auditarValidacion($entidad, AuditAction::ClaveOperativaValidated, ['valida' => true]);
-
-            return response()->json($resultado);
         } catch (ClaveOperativaBloqueadaException $e) {
-            $this->auditarValidacion($entidad, AuditAction::ClaveOperativaBlocked, [
-                'motivo' => 'lockout',
-                'bloqueada_hasta' => $e->bloqueadaHasta->format('c'),
-            ]);
+            DB::transaction(function () use ($entidad, $e): void {
+                $this->auditarValidacion($entidad, AuditAction::ClaveOperativaBlocked, [
+                    'motivo' => 'lockout',
+                    'bloqueada_hasta' => $e->bloqueadaHasta->format('c'),
+                ]);
+            });
 
             return response()->json([
                 'message' => 'La clave operativa está bloqueada temporalmente.',
                 'bloqueada_hasta' => $e->bloqueadaHasta->format('c'),
             ], 423);
         } catch (RuntimeException $e) {
-            $this->auditarValidacion($entidad, AuditAction::ClaveOperativaValidationFailed, [
-                'motivo' => 'clave_incorrecta',
-            ]);
+            DB::transaction(function () use ($entidad): void {
+                $this->auditarValidacion($entidad, AuditAction::ClaveOperativaValidationFailed, [
+                    'motivo' => 'clave_incorrecta',
+                ]);
+            });
 
             return response()->json(['message' => $e->getMessage()], 422);
         }
+
+        DB::transaction(function () use ($entidad): void {
+            $this->auditarValidacion($entidad, AuditAction::ClaveOperativaValidated, ['valida' => true]);
+        });
+
+        return response()->json($resultado);
     }
 
     public function reset(Request $request, string $tipo, int $id): JsonResponse
@@ -282,7 +290,10 @@ final class ClaveOperativaController extends Controller
     {
         $modelo = $this->entidades->entidad($entidad);
 
-        $this->recorder->record($action, new AuditEventData(
+        // S6: la evidencia de validación de clave es fail-closed (diseño
+        // clave-operativa): si la auditoría no se puede escribir, la
+        // validación no devuelve un resultado válido.
+        $this->recorder->critical($action, new AuditEventData(
             action: $action,
             entityType: 'clave_operativa',
             entityId: $entidad->id,

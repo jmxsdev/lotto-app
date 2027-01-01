@@ -16,6 +16,7 @@ use App\Services\ConfiguracionEntidadService;
 use App\Services\JuegoLimiteService;
 use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
+use App\Services\ParticipacionMovimientoService;
 use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use App\Support\Scope\UsuariosPorOperador;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 class BancaController extends Controller
 {
@@ -58,6 +60,7 @@ class BancaController extends Controller
         private readonly PerfilEntidadService $perfil,
         private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
+        private readonly ParticipacionMovimientoService $participacionesMovimiento,
     ) {}
 
     public function index(Request $request)
@@ -94,6 +97,16 @@ class BancaController extends Controller
 
         if ($authUser->hasRole('banca')) {
             return response()->json(['message' => 'No puedes crear bancas.'], 403);
+        }
+
+        // D-02: el super solo crea bancas bajo masters de su árbol; sin
+        // operador activo no tiene árbol. Se verifica antes de validar:
+        // un actor fuera de alcance recibe 403, nunca 422.
+        if ($authUser->hasRole('super_master')) {
+            $this->autorizarMasterDeSuper(
+                $authUser,
+                $request->filled('master_id') ? (int) $request->master_id : null,
+            );
         }
 
         $creadorEsMaster = $authUser->hasRole('master');
@@ -159,7 +172,7 @@ class BancaController extends Controller
                 'monedas_permitidas' => $request->input('monedas_permitidas'),
                 'vigencia_premios' => $request->input('vigencia_premios'),
                 'tiempo_eliminacion' => $request->input('tiempo_eliminacion'),
-            ], static fn (mixed $valor): bool => $valor !== null), $authUser);
+            ], static fn (mixed $valor): bool => $valor !== null), $authUser, $reason, $reasonText);
 
             $camposPerfil = $this->camposDePerfil($request->all());
 
@@ -318,6 +331,11 @@ class BancaController extends Controller
             unset($data['master_id']);
         }
 
+        // D-02: el super solo mueve/reasigna bancas a masters de su árbol.
+        if ($moverMaster && $user->hasRole('super_master')) {
+            $this->autorizarMasterDeSuper($user, $nuevoMasterId);
+        }
+
         // El destino también debe caer dentro del alcance de gestión del actor:
         // un master de otro árbol, o fuera del alcance del rol del actor, se
         // rechaza antes de abrir la transacción, sin tocar banca, contadores,
@@ -337,6 +355,20 @@ class BancaController extends Controller
         DB::transaction(function () use ($banca, $data, $valoresConfiguracion, $valoresPerfil, $before, $reason, $reasonText, $user, $moverMaster, $nuevoMasterId): void {
             if ($moverMaster) {
                 $this->movimientos->moverBanca($banca, (int) $nuevoMasterId);
+
+                // Diseño participaciones §C: el movimiento revalida la
+                // participación vigente contra el nuevo master en la misma
+                // transacción (422 con maximo_permitido_bps si no cabe).
+                if ($nuevoMasterId !== null) {
+                    $this->participacionesMovimiento->mover(
+                        new EntidadRef('banca', (int) $banca->id),
+                        new EntidadRef('master', $nuevoMasterId),
+                        $banca,
+                        $reason,
+                        $reasonText,
+                        (int) $user->id,
+                    );
+                }
             }
 
             if ($data !== []) {
@@ -344,7 +376,7 @@ class BancaController extends Controller
             }
 
             if ($valoresConfiguracion !== []) {
-                $this->configuracion->guardarOverrides('banca', $banca, $valoresConfiguracion, $user);
+                $this->configuracion->guardarOverrides('banca', $banca, $valoresConfiguracion, $user, $reason, $reasonText);
             }
 
             if ($valoresPerfil !== []) {
@@ -497,6 +529,29 @@ class BancaController extends Controller
             is_string($code) ? AuditReason::tryFrom($code) : null,
             is_string($text) ? $text : null,
         ];
+    }
+
+    /**
+     * D-02: un super_master sin operador activo no tiene árbol (fail-closed)
+     * y solo puede ubicar bancas bajo masters de su propio árbol.
+     */
+    private function autorizarMasterDeSuper(User $super, ?int $masterId): void
+    {
+        if ($super->operador === null) {
+            abort(403, 'No tienes acceso a este master.');
+        }
+
+        if ($masterId === null) {
+            return;
+        }
+
+        $master = Master::find($masterId);
+
+        // Un master inexistente lo reporta la validación (422 exists), no
+        // esta guarda; uno existente pero ajeno es 403 de alcance.
+        if ($master !== null && ! $this->alcance->puedeGestionar($super, 'master', $master)) {
+            abort(403, 'No tienes acceso a este master.');
+        }
     }
 
     /**

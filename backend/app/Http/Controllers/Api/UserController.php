@@ -621,10 +621,7 @@ class UserController extends Controller
             return;
         }
 
-        throw ValidationException::withMessages(array_fill_keys(
-            $presentes,
-            "Un usuario con rol 'master' no puede vincularse a una entidad: su vínculo es su operador.",
-        ));
+        abort(403, "Un usuario con rol 'master' no puede vincularse a una entidad: su vínculo es su operador.");
     }
 
     /**

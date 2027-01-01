@@ -58,7 +58,7 @@ Todo endpoint de `api.php` MUST tener colección, incluidos los faltantes: carpe
 
 ### Requirement: Requests de auditoría
 
-La colección MUST añadir `GET /api/v1/audit-events` y `GET /api/v1/audit-events/export` en una carpeta Auditoría. Los requests MUST documentar filtros (action/domain, actor, entity, rango de fechas, request_id), `per_page` con tope, cursor pagination (`{data, next_cursor, prev_cursor}`) y auth (`view_audit`/`export_audit`, scope super_master global / master su banca).
+La colección MUST añadir `GET /api/v1/audit-events` y `GET /api/v1/audit-events/export` en una carpeta Auditoría. Los requests MUST documentar filtros (action/domain, actor, entity, rango de fechas, request_id), `per_page` con tope, cursor pagination (`{data, next_cursor, prev_cursor}`) y auth (`view_audit`/`export_audit`, scope por nivel D-06: seis roles; super_master su árbol + eventos globales; master sus bancas; banca/grupo/agencia/taquilla su columna denormalizada).
 
 #### Scenario: Request de lectura presente
 
@@ -84,7 +84,7 @@ Los ejemplos MUST ser fieles al contrato de `main` (autoridad: controladores, no
 
 | Área | Contrato vigente |
 |---|---|
-| Límites | sin `fraccion`/`limite_tiempo`; PUT `banca_id` required; batch modo `scope` |
+| Límites | `fraccion` se ignora; `limite_tiempo` aceptado; entidad genérica `entidad_tipo`/`entidad_id` (seis niveles, R4) con payload legacy `banca_id`/`grupo_id`/`taquilla_id`; schema del tipo por juego; batch modo `scope` |
 | Apuestas/Tickets | `selecciones[]`; modalidades single-draw |
 | Pagos | `POST /pagos` egreso-only; `ingreso`/`devolucion` → 422; montos opcionales (premio autoritativo); pagable `pendiente\|ganadora` |
 | Tickets | `DELETE /tickets/{id}` anula el ticket y registra `devolucion` `Pago`(s) |
@@ -98,7 +98,7 @@ Los ejemplos MUST ser fieles al contrato de `main` (autoridad: controladores, no
 
 - GIVEN `PUT /api/v1/limites/{juego}`
 - WHEN se inspecciona el body
-- THEN no incluye `fraccion` ni `limite_tiempo`, y `banca_id` es required
+- THEN `fraccion` se ignora sin error y `limite_tiempo` es aceptado; la entidad puede enviarse como legado (`banca_id`) o genérica (`entidad_tipo`/`entidad_id`)
 
 #### Scenario: Pago autoritativo (egreso)
 

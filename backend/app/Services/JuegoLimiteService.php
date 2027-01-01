@@ -199,18 +199,22 @@ class JuegoLimiteService
     {
         $juego = Juego::with('tipoJuego')->find($item['juego_id'] ?? null);
 
-        if ($juego === null || $juego->tipoJuego === null) {
-            return;
+        $tipo = null;
+
+        if ($juego !== null && $juego->tipoJuego !== null) {
+            $tipo = TipoJuego::desdeArray([
+                'codigo' => $juego->tipoJuego->codigo,
+                'nombre' => $juego->tipoJuego->nombre,
+                'activo' => $juego->tipoJuego->activo,
+                'limites_schema' => $juego->tipoJuego->limites_schema,
+            ]);
+
+            $permitidas = array_values(array_intersect($tipo->esquema->claves(), self::CAMPOS));
+        } else {
+            // Fail-closed (F3b-05c): un juego sin tipo con schema solo acepta
+            // las columnas básicas de límite; una clave desconocida es 422.
+            $permitidas = self::CAMPOS;
         }
-
-        $tipo = TipoJuego::desdeArray([
-            'codigo' => $juego->tipoJuego->codigo,
-            'nombre' => $juego->tipoJuego->nombre,
-            'activo' => $juego->tipoJuego->activo,
-            'limites_schema' => $juego->tipoJuego->limites_schema,
-        ]);
-
-        $permitidas = array_values(array_intersect($tipo->esquema->claves(), self::CAMPOS));
 
         $estructurales = [
             'juego_id', 'entidad_tipo', 'entidad_id', 'moneda',
@@ -222,12 +226,14 @@ class JuegoLimiteService
                 continue;
             }
 
-            if ($tipo->esquema->campo($clave)?->esParticipacion()) {
+            if ($tipo !== null && $tipo->esquema->campo($clave)?->esParticipacion()) {
                 $this->rechazar($clave, "El campo de límite {$clave} se configura en participaciones, no como límite de juego.");
             }
 
             if (! in_array($clave, $permitidas, true)) {
-                $this->rechazar($clave, "El campo de límite {$clave} no está soportado por el tipo de juego {$tipo->codigo}.");
+                $this->rechazar($clave, $tipo !== null
+                    ? "El campo de límite {$clave} no está soportado por el tipo de juego {$tipo->codigo}."
+                    : "El campo de límite {$clave} no está soportado: el juego no tiene un tipo con schema.");
             }
         }
     }

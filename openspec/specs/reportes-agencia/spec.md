@@ -92,33 +92,15 @@ Los tests que fijan `nivel=agencia`≡taquillas (`CuadreCajaReportTest`, `Report
 - WHEN se ejecuta `composer test`
 - THEN los tests de reportes pasan con la nueva semántica
 
-### Requirement: Columna de comisión en ventasTotales
+### Requirement: Sin columna de comisión en ventasTotales (retirado en F3b-10c)
 
-`ventasTotales` MUST exponer una columna de comisión (bs-equivalente) por fila de reporte, calculada según la capability `comisiones`. Los niveles que cobran (`banca`/`grupo`/`taquilla`) MUST exponer su monto liquidable propio (la banca, sin ancestros con tasa, expone su propia tasa). El nivel `agencia` (local) SHALL exponer un rollup informativo Σgrupo + Σtaquilla de su subárbol, porque el local no cobra comisión propia. La columna SHALL ser aditiva y MUST NOT alterar la agrupación existente por `nivel` (agencia=local, taquilla=máquina).
+El modelo de comisiones fue retirado y reemplazado por la participación de ganancias (D-13). `ventasTotales` MUST NOT calcular ni exponer una columna de comisión; la agrupación existente por `nivel` (agencia=local, taquilla=máquina) se mantiene intacta. El reparto de ganancias vive en el módulo `participaciones`, fuera de los reportes.
 
-#### Scenario: Columna de comisión presente
+#### Scenario: Reporte sin comisión
 
 - GIVEN un reporte `ventasTotales` para un rango
 - WHEN se calcula
-- THEN cada fila incluye la comisión bs-equivalente del período
-
-#### Scenario: Banca con monto liquidable propio
-
-- GIVEN un reporte con `nivel=banca` y una banca con tasa propia
-- WHEN se calcula la comisión de su fila
-- THEN muestra el monto liquidable de la banca (no el rollup de sus descendientes)
-
-#### Scenario: Agencia con rollup informativo
-
-- GIVEN un reporte con `nivel=agencia`
-- WHEN se calcula la comisión de cada local
-- THEN muestra Σgrupo + Σtaquilla de su subárbol (el local no cobra comisión propia)
-
-#### Scenario: Agrupación intacta
-
-- GIVEN `nivel=agencia`
-- WHEN se calcula `ventasTotales` con comisión
-- THEN sigue agrupando por local (semántica existente sin cambios)
+- THEN no incluye columna de comisión y la agrupación por `nivel` no cambia
 
 ### Requirement: Reversal-pair exclusion in cuadreCaja and timeSeriesData
 

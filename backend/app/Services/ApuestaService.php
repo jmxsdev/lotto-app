@@ -138,6 +138,10 @@ class ApuestaService
             ParametroConfiguracion::MonedasPermitidas,
         );
 
+        if (! is_array($valor)) {
+            return ['bs' => true, 'usd' => true];
+        }
+
         return [
             'bs' => (bool) ($valor['bs'] ?? true),
             'usd' => (bool) ($valor['usd'] ?? true),
@@ -175,6 +179,8 @@ class ApuestaService
             $montoCentavos = (int) round($monto * 100);
 
             foreach ($objetivos as $objetivo) {
+                // S9: la reversión no depende del límite actual — la venta se
+                // acumuló siempre y la anulación resta siempre (piso 0).
                 $this->contadores->revertir(
                     $objetivo['tipo'],
                     $objetivo['id'],
@@ -187,8 +193,8 @@ class ApuestaService
     }
 
     /**
-     * R4: la venta valida contra TODOS los niveles con máximo y acumula
-     * SIEMPRE en todos los niveles aplicables (haya o no límite).
+     * La venta valida contra TODOS los niveles con máximo y acumula SIEMPRE
+     * en todos los niveles aplicables (haya o no límite).
      */
     private function validarYRegistrarContadores(
         int $taquillaId,
@@ -217,6 +223,8 @@ class ApuestaService
                     $moneda,
                 );
 
+                // Se acumula siempre en todos los niveles; el límite
+                // solo decide si la venta cabe (sin máximo = siempre permitida).
                 $maximoCentavos = $limite?->limite_maximo !== null
                     ? (int) round((float) $limite->limite_maximo * 100)
                     : null;

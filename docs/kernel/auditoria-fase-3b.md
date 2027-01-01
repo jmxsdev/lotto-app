@@ -14,7 +14,7 @@
 | A4 | M | Anular venta no revertía el contador acumulado | `ContadorVentasService::revertir` + `ApuestaService::revertirContadores`, invocado por `TicketAnulacionService` | `ContadorVentasTest` (reversión por servicio y por anulación real) |
 | A5 | M | Histórico no encontraba tickets anulados ni taquillas soft-deleted | `TicketController::show` con `withTrashed`; `Ticket::taquilla()` incluye soft-deleted; sin loads duplicados | `TicketHistoricoSoftDeletedTest` |
 | A6 | M | Permisos retirados de comisiones no estaban en `RETIRED_PERMISSIONS` | `view_comisiones` y `manage_comisiones` agregados al retiro | `SyncPermissionsCommandTest`, `PermissionCatalogTest` |
-| A7 | M | `created_by` concedía/negaba acceso en `UserPolicy` | La autorización sigue el árbol; `created_by` no concede ni niega | `CreatedByTest`, `UserPolicy` |
+| A7 | M | `created_by` concedía/negaba acceso en `UserPolicy` | La autorización sigue el árbol; `created_by` no concede ni niega | `UserPolicy`, `AlcanceService`, `AlcancePoliciesTest` (nota: `CreatedByTest` cubre solo la metadata `created_by`, no autorización) |
 | A8 | M | `limite_tiempo` sin validar ni cascadear | Validación y cascada en `JuegoLimiteService`; controllers lo envían | `CascadaLimitesTest`, `JuegoLimiteServiceTest` |
 | A9 | M | `limites_schema` mandaba solo en el panel; backend aceptaba columnas fijas | `validarClavesEsquema` fail-closed sobre columnas soportadas; el panel filtra con `CAMPOS_SOPORTADOS` | `TipoJuegoEsquemaTest`, `panel/src/utils/limites.ts` |
 | A10 | M | Taquilla legacy sin `agencia_id` rompía la cadena de configuración/participación | El padre directo es el grupo; `hijosDe(Grupo)` incluye taquillas sin agencia | `ParticipacionTaquillaSinAgenciaTest` |
@@ -22,15 +22,26 @@
 | A12 | D | Docs de fase desactualizados (estado, conteos 36/34, matriz de auditoría) | `phase-3b.md`, `decisiones-tomadas.md`, `decisiones-pendientes.md`, `incidencias-suite-f3b.md` y este documento | — |
 | A13 | D | Docblocks stale; `MaxVentasTotales` sin implementación; VOs del kernel sin uso; operadores runtime | Deuda documentada; no bloquea F3b (ver abajo) | — |
 
-## A13 — deuda aceptada al cierre
+## A13 — deuda aceptada al cierre (resuelta 2026-12-15)
 
-- `ParametroConfiguracion::MaxVentasTotales` sigue en el catálogo del kernel,
-  pero no se persiste por entidad: el límite efectivo de ventas es
-  `juego_limites.limite_maximo` (contador A). Se retira o implementa cuando se
-  decida el nivel agencia/taquilla.
+- `ParametroConfiguracion::MaxVentasTotales` **retirado** del catálogo del
+  kernel en la remediación F3b (S10): el límite efectivo de ventas es
+  `juego_limites.limite_maximo` por juego y moneda (contador A).
 - Los VOs de `Lotto\Kernel\Juegos` (`TipoJuego`, `EsquemaLimites`,
   `CampoLimite`) se usan en la validación del schema; no quedan VOs sin uso.
 - Docblocks y operadores runtime se revisan en la limpieza de F4.
+
+## Auditoría independiente y remediación (2026-12-15)
+
+Una auditoría read-only de `feat/f3b-remaining` @ `b031c72` encontró brechas
+reales que la suite de 1924 tests no cubría (bypasses de `super_master` en
+mutaciones, consulta de participación no-super sin escalar, herencia de
+configuración no consumida en runtime, `null` de configuración tapando al
+padre, PII en auditoría de perfil, schema fail-open sin tipo, `E2eSeeder` roto
+por R7) y cobertura sobredeclarada (`SuperAlcanceTest` sin mutaciones,
+`CreatedByTest` solo metadata, `EntidadConfiguracionApiTest` sin runtime).
+Todo quedó corregido en `feat/f3b-fixes-auditoria` con tests de regresión
+(tests de regresión descriptivos, ver `incidencias-suite-f3b.md` §10), detalle en `phase-3b.md` § Remediación de auditoría.
 
 ## Segunda pasada (2026-12-10) — hallazgos residuales
 

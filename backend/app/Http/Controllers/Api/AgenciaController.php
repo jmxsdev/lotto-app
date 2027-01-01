@@ -13,6 +13,7 @@ use App\Models\Grupo;
 use App\Models\User;
 use App\Services\MarcaDesactivacionAncestroService;
 use App\Services\MovimientoEntidadService;
+use App\Services\ParticipacionMovimientoService;
 use App\Services\PerfilEntidadService;
 use App\Support\Scope\AlcanceService;
 use App\Support\Scope\UsuariosPorOperador;
@@ -20,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Lotto\Kernel\Jerarquia\Domain\EntidadRef;
 
 /**
  * CRUD de agencias (locales físicos) con alcance jerárquico por rol.
@@ -55,6 +57,7 @@ class AgenciaController extends Controller
         private readonly PerfilEntidadService $perfil,
         private readonly MarcaDesactivacionAncestroService $marcas,
         private readonly MovimientoEntidadService $movimientos,
+        private readonly ParticipacionMovimientoService $participacionesMovimiento,
     ) {}
 
     /**
@@ -247,6 +250,17 @@ class AgenciaController extends Controller
         DB::transaction(function () use ($agencia, $data, $valoresPerfil, $before, $grupoIdBefore, $bancaIdBefore, $reason, $reasonText, $user, $moverGrupo, $nuevoGrupoId): void {
             if ($moverGrupo) {
                 $this->movimientos->moverAgencia($agencia, $nuevoGrupoId);
+
+                // Diseño participaciones §C: mover la agencia revalida su
+                // participación contra el disponible del nuevo grupo.
+                $this->participacionesMovimiento->mover(
+                    new EntidadRef('agencia', (int) $agencia->id),
+                    new EntidadRef('grupo', $nuevoGrupoId),
+                    $agencia,
+                    $reason,
+                    $reasonText,
+                    (int) $user->id,
+                );
             }
 
             if ($data !== []) {

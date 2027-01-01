@@ -92,6 +92,73 @@ final class ValidadorFichaTest extends TestCase
         $this->assertTrue($validador->validarPerfil($perfil)->esValido());
     }
 
+    public function test_longitudes_excedidas_se_rechazan(): void
+    {
+        $perfil = new PerfilEntidad(
+            nombre: 'Banca',
+            codigo: 'BT001',
+            contacto: new FichaContacto(
+                email: 'banca@example.com',
+                telefono: '0414-1234567',
+                direccion: str_repeat('a', 256),
+                estado: str_repeat('b', 101),
+            ),
+            fiscal: new FichaFiscal(
+                rif: 'J-12345678-9',
+                razonSocial: str_repeat('c', 256),
+            ),
+        );
+
+        $resultado = $this->validador->validarPerfil($perfil);
+
+        $this->assertFalse($resultado->esValido());
+        $this->assertArrayHasKey('direccion', $resultado->errores());
+        $this->assertArrayHasKey('estado', $resultado->errores());
+        $this->assertArrayHasKey('razon_social', $resultado->errores());
+    }
+
+    public function test_caracteres_de_control_se_rechazan(): void
+    {
+        $perfil = new PerfilEntidad(
+            nombre: 'Banca',
+            codigo: 'BT001',
+            contacto: new FichaContacto(estado: "Zulia\x00"),
+            fiscal: new FichaFiscal,
+        );
+
+        $resultado = $this->validador->validarPerfil($perfil);
+
+        $this->assertFalse($resultado->esValido());
+        $this->assertArrayHasKey('estado', $resultado->errores());
+    }
+
+    public function test_campos_requeridos_por_tipo_son_inyectables(): void
+    {
+        $validador = new ValidadorFicha('/^[VEJG]-?\d{8}-?\d$/i', ['banca' => ['rif']]);
+
+        $sinRif = new PerfilEntidad(
+            nombre: 'Banca',
+            codigo: 'BT001',
+            contacto: new FichaContacto,
+            fiscal: new FichaFiscal,
+        );
+
+        $this->assertFalse($validador->validarPerfil($sinRif, 'banca')->esValido());
+        $this->assertArrayHasKey('rif', $validador->validarPerfil($sinRif, 'banca')->errores());
+
+        // Sin tipo de entidad no se aplican requeridos: contrato actual intacto.
+        $this->assertTrue($validador->validarPerfil($sinRif)->esValido());
+
+        $conRif = new PerfilEntidad(
+            nombre: 'Banca',
+            codigo: 'BT001',
+            contacto: new FichaContacto,
+            fiscal: new FichaFiscal(rif: 'J-12345678-9'),
+        );
+
+        $this->assertTrue($validador->validarPerfil($conRif, 'banca')->esValido());
+    }
+
     private function perfil(
         ?string $email = null,
         ?string $telefono = null,
